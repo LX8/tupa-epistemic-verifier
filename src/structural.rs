@@ -15,7 +15,7 @@
 //! - Strict epistemic demarcation: software geometry and calibration checks NEVER establish
 //!   dynamic conformational completeness, point-mutation $\Delta\Delta G$, or clinical efficacy.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, HashMap};
 
 /// Single protein backbone residue parsed from mmCIF or constructed synthetically.
 #[derive(Clone, Debug)]
@@ -424,25 +424,11 @@ pub fn audit_protein_backbone(residues: &[ProteinBackboneResidue]) -> ProteinPhy
         }
     }
 
-    let mut steric_clashes_ca = 0usize;
-    for i in 0..n {
-        let ca_i = residues[i].ca;
-        for j in (i + 2)..n {
-            let ca_j = residues[j].ca;
-            let dx = ca_i[0] - ca_j[0];
-            if dx.abs() >= 3.0 {
-                continue;
-            }
-            let dy = ca_i[1] - ca_j[1];
-            if dy.abs() >= 3.0 {
-                continue;
-            }
-            let dz = ca_i[2] - ca_j[2];
-            if dx * dx + dy * dy + dz * dz < 9.0 {
-                steric_clashes_ca += 1;
-            }
-        }
-    }
+    let steric_clashes_ca = if n >= 128 {
+        count_steric_clashes_ca_spatial(residues, 3.0)
+    } else {
+        count_steric_clashes_ca_bruteforce(residues, 3.0)
+    };
 
     let (mut rama_eval, mut rama_out, mut low_eval, mut low_helix) = (0usize, 0usize, 0usize, 0usize);
     for i in 1..(n - 1) {
@@ -507,71 +493,8 @@ pub fn compare_model_vs_pdb_lddt_ca(
     reference: &[ProteinBackboneResidue],
     inclusion_radius: f64,
 ) -> Option<ProteinModelVsExperiment> {
-    if model.is_empty() || reference.is_empty() {
-        return None;
-    }
-    let model_by_seq: BTreeMap<i32, usize> = model
-        .iter()
-        .enumerate()
-        .map(|(idx, r)| (r.seq_id, idx))
-        .collect();
-
-    let mut candidate_deltas: BTreeSet<i32> = BTreeSet::new();
-    candidate_deltas.insert(0);
-    if model.len() >= 3 && reference.len() >= 3 {
-        let mut ref_3mers: BTreeMap<[u8; 9], Vec<i32>> = BTreeMap::new();
-        for w in reference.windows(3) {
-            if w[1].seq_id == w[0].seq_id + 1 && w[2].seq_id == w[1].seq_id + 1 {
-                let mut key = [0u8; 9];
-                key[0..3].copy_from_slice(&w[0].comp_id);
-                key[3..6].copy_from_slice(&w[1].comp_id);
-                key[6..9].copy_from_slice(&w[2].comp_id);
-                ref_3mers.entry(key).or_default().push(w[0].seq_id);
-            }
-        }
-        for w in model.windows(3) {
-            if w[1].seq_id == w[0].seq_id + 1 && w[2].seq_id == w[1].seq_id + 1 {
-                let mut key = [0u8; 9];
-                key[0..3].copy_from_slice(&w[0].comp_id);
-                key[3..6].copy_from_slice(&w[1].comp_id);
-                key[6..9].copy_from_slice(&w[2].comp_id);
-                if let Some(r_starts) = ref_3mers.get(&key) {
-                    for &rs in r_starts {
-                        candidate_deltas.insert(w[0].seq_id - rs);
-                    }
-                }
-            }
-        }
-    }
-
-    let (mut best_delta, mut best_exact, mut best_overlap) = (0i32, 0usize, 0usize);
-    for &delta in &candidate_deltas {
-        let (mut exact, mut overlap) = (0usize, 0usize);
-        for r in reference {
-            if let Some(&mi) = model_by_seq.get(&(r.seq_id + delta)) {
-                overlap += 1;
-                if model[mi].comp_id == r.comp_id {
-                    exact += 1;
-                }
-            }
-        }
-        if exact > best_exact || (exact == best_exact && overlap > best_overlap) {
-            best_exact = exact;
-            best_overlap = overlap;
-            best_delta = delta;
-        }
-    }
-
-    let mut pairs: Vec<(usize, usize)> = Vec::with_capacity(best_overlap);
-    for (ri, r) in reference.iter().enumerate() {
-        if let Some(&mi) = model_by_seq.get(&(r.seq_id + best_delta)) {
-            pairs.push((mi, ri));
-        }
-    }
+    let (pairs, best_exact) = align_backbone_residue_pairs(model, reference)?;
     let m = pairs.len();
-    if m < 10 {
-        return None;
-    }
 
     let (mut preserved, mut n_local_pairs, mut sq_diff_sum, mut n_all_pairs) =
         (0.0f64, 0u64, 0.0f64, 0u64);
@@ -1086,6 +1009,8 @@ pub fn run_protein_severe_testing_battery(
     }
 }
 
+
+
 /// Offline Wave-57 3D molecular field & chirality severe-testing battery (`5/5` mutants killed).
 pub fn run_ligand_severe_testing_battery(
     allow_unverified_affinity_claim: bool,
@@ -1170,6 +1095,900 @@ pub fn run_ligand_severe_testing_battery(
         .filter(|&&b| b)
         .count();
     let s_mayo = mutants_killed as f64 / 5.0;
+    StructuralSevereTestReceipt {
+        positive_control_ok: pos_ok,
+        mutants_killed,
+        total_mutants: 5,
+        mayo_severity_power: s_mayo,
+        epistemic_demarcation_locked: locked,
+        passed: pos_ok && mutants_killed == 5 && locked,
+    }
+}
+
+// =============================================================================
+// Wave 58 (EuroHPC JU TupaVerify-HPC WP1): O(N) 3D Spatial Voxel Cell-List
+// (Flat CSR + Open-Addressed SplitMix64 Hash + 13-Offset Half-Shell) & SoA
+// Accelerator for lDDT-Ca, Ca Steric Clashes, & Protein-Ligand Pocket Auditing.
+// =============================================================================
+
+const SPATIAL_MAX_CELL_COORD: u32 = (1u32 << 20) - 2;
+const SPATIAL_EMPTY_KEY: u64 = u64::MAX;
+
+const HALF_SHELL_OFFSETS_13: [(i64, i64, i64); 13] = [
+    (0, 0, 1),
+    (0, 1, -1),
+    (0, 1, 0),
+    (0, 1, 1),
+    (1, -1, -1),
+    (1, -1, 0),
+    (1, -1, 1),
+    (1, 0, -1),
+    (1, 0, 0),
+    (1, 0, 1),
+    (1, 1, -1),
+    (1, 1, 0),
+    (1, 1, 1),
+];
+
+#[inline]
+fn pack_cell_key(cx: u32, cy: u32, cz: u32) -> u64 {
+    ((cx as u64) << 42) | ((cy as u64) << 21) | (cz as u64)
+}
+
+#[inline]
+fn hash_cell_key(key: u64, mask: usize) -> usize {
+    let mut z = key.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    ((z ^ (z >> 31)) as usize) & mask
+}
+
+/// Contiguous Structure-of-Arrays (SoA) 3D coordinate buffer for cache-resident streaming.
+#[derive(Clone, Debug)]
+pub struct SoaCoords3D {
+    pub xs: Vec<f64>,
+    pub ys: Vec<f64>,
+    pub zs: Vec<f64>,
+}
+
+impl SoaCoords3D {
+    pub fn with_capacity(n: usize) -> Self {
+        Self {
+            xs: Vec::with_capacity(n),
+            ys: Vec::with_capacity(n),
+            zs: Vec::with_capacity(n),
+        }
+    }
+
+    pub fn from_backbone_ca(residues: &[ProteinBackboneResidue]) -> Self {
+        let mut s = Self::with_capacity(residues.len());
+        for r in residues {
+            s.xs.push(r.ca[0]);
+            s.ys.push(r.ca[1]);
+            s.zs.push(r.ca[2]);
+        }
+        s
+    }
+
+    pub fn from_backbone_all_heavy(residues: &[ProteinBackboneResidue]) -> Self {
+        let mut s = Self::with_capacity(residues.len() * 3);
+        for r in residues {
+            if let Some(p) = r.n {
+                s.xs.push(p[0]);
+                s.ys.push(p[1]);
+                s.zs.push(p[2]);
+            }
+            s.xs.push(r.ca[0]);
+            s.ys.push(r.ca[1]);
+            s.zs.push(r.ca[2]);
+            if let Some(p) = r.c {
+                s.xs.push(p[0]);
+                s.ys.push(p[1]);
+                s.zs.push(p[2]);
+            }
+        }
+        s
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.xs.len()
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.xs.is_empty()
+    }
+}
+
+/// Flat CSR 3D uniform voxel cell-list backed by an open-addressed hash table.
+#[derive(Clone, Debug)]
+pub struct SpatialVoxelGrid3D {
+    pub cell_size: f64,
+    pub origin: [f64; 3],
+    pub cell_coords: Vec<[u32; 3]>,
+    pub cell_offsets: Vec<u32>,
+    pub atom_indices: Vec<u32>,
+    hash_keys: Vec<u64>,
+    hash_vals: Vec<u32>,
+    hash_mask: usize,
+}
+
+impl SpatialVoxelGrid3D {
+    pub fn build(coords: &SoaCoords3D, cutoff_angstrom: f64) -> Option<Self> {
+        if !cutoff_angstrom.is_finite() || cutoff_angstrom <= 0.0 {
+            return None;
+        }
+        let n = coords.len();
+        let cell_size = cutoff_angstrom * (1.0 + 1.0e-9);
+        if n == 0 {
+            return Some(Self {
+                cell_size,
+                origin: [0.0, 0.0, 0.0],
+                cell_coords: Vec::new(),
+                cell_offsets: vec![0],
+                atom_indices: Vec::new(),
+                hash_keys: vec![SPATIAL_EMPTY_KEY; 16],
+                hash_vals: vec![0; 16],
+                hash_mask: 15,
+            });
+        }
+
+        let (mut min_x, mut min_y, mut min_z) = (f64::INFINITY, f64::INFINITY, f64::INFINITY);
+        let (mut max_x, mut max_y, mut max_z) =
+            (f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+
+        for i in 0..n {
+            let (x, y, z) = (coords.xs[i], coords.ys[i], coords.zs[i]);
+            if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+                return None;
+            }
+            if x < min_x { min_x = x; }
+            if y < min_y { min_y = y; }
+            if z < min_z { min_z = z; }
+            if x > max_x { max_x = x; }
+            if y > max_y { max_y = y; }
+            if z > max_z { max_z = z; }
+        }
+
+        let max_span = (SPATIAL_MAX_CELL_COORD as f64) * cell_size;
+        if (max_x - min_x) >= max_span || (max_y - min_y) >= max_span || (max_z - min_z) >= max_span {
+            return None;
+        }
+
+        let cap = (n.max(8) * 2).next_power_of_two();
+        let mask = cap - 1;
+        let mut hash_keys = vec![SPATIAL_EMPTY_KEY; cap];
+        let mut hash_vals = vec![0u32; cap];
+        let mut cell_coords: Vec<[u32; 3]> = Vec::new();
+        let mut cell_counts: Vec<u32> = Vec::new();
+        let mut atom_cell_id: Vec<u32> = Vec::with_capacity(n);
+
+        for i in 0..n {
+            let cx = ((coords.xs[i] - min_x) / cell_size).floor() as u32;
+            let cy = ((coords.ys[i] - min_y) / cell_size).floor() as u32;
+            let cz = ((coords.zs[i] - min_z) / cell_size).floor() as u32;
+            if cx > SPATIAL_MAX_CELL_COORD || cy > SPATIAL_MAX_CELL_COORD || cz > SPATIAL_MAX_CELL_COORD {
+                return None;
+            }
+            let key = pack_cell_key(cx, cy, cz);
+            let mut slot = hash_cell_key(key, mask);
+            let cid = loop {
+                let cur = hash_keys[slot];
+                if cur == key {
+                    let id = hash_vals[slot];
+                    cell_counts[id as usize] += 1;
+                    break id;
+                }
+                if cur == SPATIAL_EMPTY_KEY {
+                    let id = cell_coords.len() as u32;
+                    hash_keys[slot] = key;
+                    hash_vals[slot] = id;
+                    cell_coords.push([cx, cy, cz]);
+                    cell_counts.push(1);
+                    break id;
+                }
+                slot = (slot + 1) & mask;
+            };
+            atom_cell_id.push(cid);
+        }
+
+        let n_cells = cell_coords.len();
+        let mut cell_offsets = vec![0u32; n_cells + 1];
+        for c in 0..n_cells {
+            cell_offsets[c + 1] = cell_offsets[c] + cell_counts[c];
+        }
+
+        let mut cursor = cell_offsets[..n_cells].to_vec();
+        let mut atom_indices = vec![0u32; n];
+        for (atom_i, &cid) in atom_cell_id.iter().enumerate() {
+            let pos = cursor[cid as usize] as usize;
+            atom_indices[pos] = atom_i as u32;
+            cursor[cid as usize] += 1;
+        }
+
+        Some(Self {
+            cell_size,
+            origin: [min_x, min_y, min_z],
+            cell_coords,
+            cell_offsets,
+            atom_indices,
+            hash_keys,
+            hash_vals,
+            hash_mask: mask,
+        })
+    }
+
+    #[inline]
+    pub fn n_cells(&self) -> usize {
+        self.cell_coords.len()
+    }
+
+    #[inline]
+    pub fn lookup_cell(&self, cx: u32, cy: u32, cz: u32) -> Option<usize> {
+        let key = pack_cell_key(cx, cy, cz);
+        let mut slot = hash_cell_key(key, self.hash_mask);
+        loop {
+            let cur = self.hash_keys[slot];
+            if cur == key {
+                return Some(self.hash_vals[slot] as usize);
+            }
+            if cur == SPATIAL_EMPTY_KEY {
+                return None;
+            }
+            slot = (slot + 1) & self.hash_mask;
+        }
+    }
+
+    #[inline]
+    pub fn cell_range(&self, cell_id: usize) -> (usize, usize) {
+        (self.cell_offsets[cell_id] as usize, self.cell_offsets[cell_id + 1] as usize)
+    }
+}
+
+/// Exact spatial `lDDT-Ca` comparison report (bit-identical to brute-force within `< 1e-12`).
+#[derive(Clone, Debug)]
+pub struct SpatialLddtReport {
+    pub matched_residues: usize,
+    pub seq_identity: f64,
+    pub lddt_ca: f64,
+    pub n_local_pairs: u64,
+    pub n_occupied_cells: usize,
+    pub matched_mean_plddt: f64,
+    pub signed_calibration_bias: f64,
+    pub abs_calibration_error: f64,
+}
+
+/// Exact O(N^2) brute-force reference oracle for non-bonded Ca-Ca steric clashes.
+pub fn count_steric_clashes_ca_bruteforce(
+    residues: &[ProteinBackboneResidue],
+    cutoff_angstrom: f64,
+) -> usize {
+    let n = residues.len();
+    if n < 3 || !cutoff_angstrom.is_finite() || cutoff_angstrom <= 0.0 {
+        return 0;
+    }
+    let cutoff_sq = cutoff_angstrom * cutoff_angstrom;
+    let mut clashes = 0usize;
+    for i in 0..n {
+        let ca_i = residues[i].ca;
+        for j in (i + 2)..n {
+            let ca_j = residues[j].ca;
+            let dx = ca_i[0] - ca_j[0];
+            if dx.abs() >= cutoff_angstrom {
+                continue;
+            }
+            let dy = ca_i[1] - ca_j[1];
+            if dy.abs() >= cutoff_angstrom {
+                continue;
+            }
+            let dz = ca_i[2] - ca_j[2];
+            if dx * dx + dy * dy + dz * dz < cutoff_sq {
+                clashes += 1;
+            }
+        }
+    }
+    clashes
+}
+
+/// O(N) 3D spatial voxel cell-list + cell-reordered SoA non-bonded Ca-Ca steric clash counter.
+pub fn count_steric_clashes_ca_spatial(
+    residues: &[ProteinBackboneResidue],
+    cutoff_angstrom: f64,
+) -> usize {
+    let n = residues.len();
+    if n < 3 || !cutoff_angstrom.is_finite() || cutoff_angstrom <= 0.0 {
+        return 0;
+    }
+    let soa = SoaCoords3D::from_backbone_ca(residues);
+    let Some(grid) = SpatialVoxelGrid3D::build(&soa, cutoff_angstrom) else {
+        return count_steric_clashes_ca_bruteforce(residues, cutoff_angstrom);
+    };
+
+    let mut c_xs = Vec::with_capacity(n);
+    let mut c_ys = Vec::with_capacity(n);
+    let mut c_zs = Vec::with_capacity(n);
+    let mut c_idx = Vec::with_capacity(n);
+    for &orig in &grid.atom_indices {
+        let u = orig as usize;
+        c_xs.push(soa.xs[u]);
+        c_ys.push(soa.ys[u]);
+        c_zs.push(soa.zs[u]);
+        c_idx.push(orig);
+    }
+
+    let cutoff_sq = cutoff_angstrom * cutoff_angstrom;
+    let mut clashes = 0usize;
+    let n_cells = grid.n_cells();
+
+    for cid in 0..n_cells {
+        let (a_start, a_end) = grid.cell_range(cid);
+        for a in a_start..a_end {
+            let (ax, ay, az, ai) = (c_xs[a], c_ys[a], c_zs[a], c_idx[a]);
+            for b in (a + 1)..a_end {
+                if ai.abs_diff(c_idx[b]) < 2 {
+                    continue;
+                }
+                let (dx, dy, dz) = (ax - c_xs[b], ay - c_ys[b], az - c_zs[b]);
+                if dx * dx + dy * dy + dz * dz < cutoff_sq {
+                    clashes += 1;
+                }
+            }
+        }
+        let [cx, cy, cz] = grid.cell_coords[cid];
+        for &(ox, oy, oz) in &HALF_SHELL_OFFSETS_13 {
+            let (nx, ny, nz) = (cx as i64 + ox, cy as i64 + oy, cz as i64 + oz);
+            if nx < 0
+                || ny < 0
+                || nz < 0
+                || nx > SPATIAL_MAX_CELL_COORD as i64
+                || ny > SPATIAL_MAX_CELL_COORD as i64
+                || nz > SPATIAL_MAX_CELL_COORD as i64
+            {
+                continue;
+            }
+            if let Some(nid) = grid.lookup_cell(nx as u32, ny as u32, nz as u32) {
+                let (b_start, b_end) = grid.cell_range(nid);
+                for a in a_start..a_end {
+                    let (ax, ay, az, ai) = (c_xs[a], c_ys[a], c_zs[a], c_idx[a]);
+                    for b in b_start..b_end {
+                        if ai.abs_diff(c_idx[b]) < 2 {
+                            continue;
+                        }
+                        let (dx, dy, dz) = (ax - c_xs[b], ay - c_ys[b], az - c_zs[b]);
+                        if dx * dx + dy * dy + dz * dz < cutoff_sq {
+                            clashes += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    clashes
+}
+
+/// O(N) sequence-offset alignment using O(1) HashMap lookup, zero-shift fast path,
+/// and multiplicity-capped (`<= 16`) top-8 3-mer diagonal voting.
+fn align_backbone_residue_pairs(
+    model: &[ProteinBackboneResidue],
+    reference: &[ProteinBackboneResidue],
+) -> Option<(Vec<(usize, usize)>, usize)> {
+    if model.is_empty() || reference.is_empty() {
+        return None;
+    }
+    let mut model_by_seq: HashMap<i32, usize> = HashMap::with_capacity(model.len() * 2);
+    for (idx, r) in model.iter().enumerate() {
+        model_by_seq.insert(r.seq_id, idx);
+    }
+
+    let min_len = model.len().min(reference.len());
+    let (mut best_delta, mut best_exact, mut best_overlap) = (0i32, 0usize, 0usize);
+    for r in reference {
+        if let Some(&mi) = model_by_seq.get(&r.seq_id) {
+            best_overlap += 1;
+            if model[mi].comp_id == r.comp_id {
+                best_exact += 1;
+            }
+        }
+    }
+
+    if best_exact < min_len {
+        let mut candidate_deltas: Vec<i32> = Vec::with_capacity(12);
+        let first_shift = model[0].seq_id - reference[0].seq_id;
+        if first_shift != 0 {
+            candidate_deltas.push(first_shift);
+        }
+        let last_shift = model[model.len() - 1].seq_id - reference[reference.len() - 1].seq_id;
+        if last_shift != 0 && last_shift != first_shift {
+            candidate_deltas.push(last_shift);
+        }
+
+        if model.len() >= 3 && reference.len() >= 3 {
+            let mut ref_3mers: HashMap<[u8; 9], Vec<i32>> = HashMap::with_capacity(reference.len());
+            for w in reference.windows(3) {
+                if w[1].seq_id == w[0].seq_id + 1 && w[2].seq_id == w[1].seq_id + 1 {
+                    let mut key = [0u8; 9];
+                    key[0..3].copy_from_slice(&w[0].comp_id);
+                    key[3..6].copy_from_slice(&w[1].comp_id);
+                    key[6..9].copy_from_slice(&w[2].comp_id);
+                    let entry = ref_3mers.entry(key).or_default();
+                    if entry.len() <= 16 {
+                        entry.push(w[0].seq_id);
+                    }
+                }
+            }
+            let mut votes: HashMap<i32, u32> = HashMap::new();
+            for w in model.windows(3) {
+                if w[1].seq_id == w[0].seq_id + 1 && w[2].seq_id == w[1].seq_id + 1 {
+                    let mut key = [0u8; 9];
+                    key[0..3].copy_from_slice(&w[0].comp_id);
+                    key[3..6].copy_from_slice(&w[1].comp_id);
+                    key[6..9].copy_from_slice(&w[2].comp_id);
+                    if let Some(r_starts) = ref_3mers.get(&key) {
+                        if r_starts.len() <= 16 {
+                            for &rs in r_starts {
+                                *votes.entry(w[0].seq_id - rs).or_insert(0) += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            let mut ranked: Vec<(i32, u32)> = votes.into_iter().collect();
+            ranked.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            for (d, _) in ranked.into_iter().take(8) {
+                if d != 0 && !candidate_deltas.contains(&d) {
+                    candidate_deltas.push(d);
+                }
+            }
+        }
+
+        for delta in candidate_deltas {
+            let (mut exact, mut overlap) = (0usize, 0usize);
+            for r in reference {
+                if let Some(&mi) = model_by_seq.get(&(r.seq_id + delta)) {
+                    overlap += 1;
+                    if model[mi].comp_id == r.comp_id {
+                        exact += 1;
+                    }
+                }
+            }
+            if exact > best_exact || (exact == best_exact && overlap > best_overlap) {
+                best_exact = exact;
+                best_overlap = overlap;
+                best_delta = delta;
+            }
+        }
+    }
+
+    let mut pairs: Vec<(usize, usize)> = Vec::with_capacity(best_overlap);
+    for (ri, r) in reference.iter().enumerate() {
+        if let Some(&mi) = model_by_seq.get(&(r.seq_id + best_delta)) {
+            pairs.push((mi, ri));
+        }
+    }
+    if pairs.len() < 10 {
+        return None;
+    }
+    Some((pairs, best_exact))
+}
+
+/// Exact O(M^2) brute-force oracle returning `(lddt_ca, n_local_pairs)` for parity checks.
+pub fn compute_lddt_ca_and_pairs_bruteforce(
+    model: &[ProteinBackboneResidue],
+    reference: &[ProteinBackboneResidue],
+    inclusion_radius: f64,
+) -> Option<(f64, u64)> {
+    let (pairs, _) = align_backbone_residue_pairs(model, reference)?;
+    let m = pairs.len();
+    let r0_sq = inclusion_radius * inclusion_radius;
+    let mut preserved = 0.0f64;
+    let mut n_local_pairs = 0u64;
+    for i in 0..m {
+        let (mi, ri) = pairs[i];
+        let (m_ca_i, r_ca_i) = (model[mi].ca, reference[ri].ca);
+        for &(mj, rj) in &pairs[(i + 1)..m] {
+            let rdx = r_ca_i[0] - reference[rj].ca[0];
+            let rdy = r_ca_i[1] - reference[rj].ca[1];
+            let rdz = r_ca_i[2] - reference[rj].ca[2];
+            let d_ref_sq = rdx * rdx + rdy * rdy + rdz * rdz;
+            if d_ref_sq < r0_sq {
+                let err = (vec3_dist(m_ca_i, model[mj].ca) - d_ref_sq.sqrt()).abs();
+                let mut hits = 0.0f64;
+                if err < 0.5 { hits += 0.25; }
+                if err < 1.0 { hits += 0.25; }
+                if err < 2.0 { hits += 0.25; }
+                if err < 4.0 { hits += 0.25; }
+                preserved += hits;
+                n_local_pairs += 1;
+            }
+        }
+    }
+    if n_local_pairs == 0 {
+        return None;
+    }
+    Some((preserved / (n_local_pairs as f64), n_local_pairs))
+}
+
+/// O(M) 3D spatial voxel cell-list + cell-reordered SoA Mariani (2013) `lDDT-Ca` verifier.
+pub fn compare_model_vs_pdb_lddt_ca_spatial(
+    model: &[ProteinBackboneResidue],
+    reference: &[ProteinBackboneResidue],
+    inclusion_radius: f64,
+) -> Option<SpatialLddtReport> {
+    if !inclusion_radius.is_finite() || inclusion_radius <= 0.0 {
+        return None;
+    }
+    let (pairs, best_exact) = align_backbone_residue_pairs(model, reference)?;
+    let m = pairs.len();
+
+    let mut ref_soa = SoaCoords3D::with_capacity(m);
+    let mut mod_soa = SoaCoords3D::with_capacity(m);
+    let mut plddt_sum = 0.0f64;
+    for &(mi, ri) in &pairs {
+        let (rc, mc) = (reference[ri].ca, model[mi].ca);
+        ref_soa.xs.push(rc[0]);
+        ref_soa.ys.push(rc[1]);
+        ref_soa.zs.push(rc[2]);
+        mod_soa.xs.push(mc[0]);
+        mod_soa.ys.push(mc[1]);
+        mod_soa.zs.push(mc[2]);
+        plddt_sum += model[mi].plddt;
+    }
+
+    let grid = SpatialVoxelGrid3D::build(&ref_soa, inclusion_radius)?;
+    let n_cells = grid.n_cells();
+
+    let (mut r_xs, mut r_ys, mut r_zs) =
+        (Vec::with_capacity(m), Vec::with_capacity(m), Vec::with_capacity(m));
+    let (mut m_xs, mut m_ys, mut m_zs) =
+        (Vec::with_capacity(m), Vec::with_capacity(m), Vec::with_capacity(m));
+    for &idx in &grid.atom_indices {
+        let u = idx as usize;
+        r_xs.push(ref_soa.xs[u]);
+        r_ys.push(ref_soa.ys[u]);
+        r_zs.push(ref_soa.zs[u]);
+        m_xs.push(mod_soa.xs[u]);
+        m_ys.push(mod_soa.ys[u]);
+        m_zs.push(mod_soa.zs[u]);
+    }
+
+    let r0_sq = inclusion_radius * inclusion_radius;
+    let mut preserved = 0.0f64;
+    let mut n_local_pairs = 0u64;
+
+    for cid in 0..n_cells {
+        let (a_start, a_end) = grid.cell_range(cid);
+        for a in a_start..a_end {
+            let (rax, ray, raz) = (r_xs[a], r_ys[a], r_zs[a]);
+            let (max_a, may_a, maz_a) = (m_xs[a], m_ys[a], m_zs[a]);
+            for b in (a + 1)..a_end {
+                let (rdx, rdy, rdz) = (rax - r_xs[b], ray - r_ys[b], raz - r_zs[b]);
+                let d_ref_sq = rdx * rdx + rdy * rdy + rdz * rdz;
+                if d_ref_sq < r0_sq {
+                    let (mdx, mdy, mdz) = (max_a - m_xs[b], may_a - m_ys[b], maz_a - m_zs[b]);
+                    let err =
+                        ((mdx * mdx + mdy * mdy + mdz * mdz).sqrt() - d_ref_sq.sqrt()).abs();
+                    let mut hits = 0.0f64;
+                    if err < 0.5 { hits += 0.25; }
+                    if err < 1.0 { hits += 0.25; }
+                    if err < 2.0 { hits += 0.25; }
+                    if err < 4.0 { hits += 0.25; }
+                    preserved += hits;
+                    n_local_pairs += 1;
+                }
+            }
+        }
+        let [cx, cy, cz] = grid.cell_coords[cid];
+        for &(ox, oy, oz) in &HALF_SHELL_OFFSETS_13 {
+            let (nx, ny, nz) = (cx as i64 + ox, cy as i64 + oy, cz as i64 + oz);
+            if nx < 0
+                || ny < 0
+                || nz < 0
+                || nx > SPATIAL_MAX_CELL_COORD as i64
+                || ny > SPATIAL_MAX_CELL_COORD as i64
+                || nz > SPATIAL_MAX_CELL_COORD as i64
+            {
+                continue;
+            }
+            if let Some(nid) = grid.lookup_cell(nx as u32, ny as u32, nz as u32) {
+                let (b_start, b_end) = grid.cell_range(nid);
+                for a in a_start..a_end {
+                    let (rax, ray, raz) = (r_xs[a], r_ys[a], r_zs[a]);
+                    let (max_a, may_a, maz_a) = (m_xs[a], m_ys[a], m_zs[a]);
+                    for b in b_start..b_end {
+                        let (rdx, rdy, rdz) = (rax - r_xs[b], ray - r_ys[b], raz - r_zs[b]);
+                        let d_ref_sq = rdx * rdx + rdy * rdy + rdz * rdz;
+                        if d_ref_sq < r0_sq {
+                            let (mdx, mdy, mdz) =
+                                (max_a - m_xs[b], may_a - m_ys[b], maz_a - m_zs[b]);
+                            let err = ((mdx * mdx + mdy * mdy + mdz * mdz).sqrt()
+                                - d_ref_sq.sqrt())
+                            .abs();
+                            let mut hits = 0.0f64;
+                            if err < 0.5 { hits += 0.25; }
+                            if err < 1.0 { hits += 0.25; }
+                            if err < 2.0 { hits += 0.25; }
+                            if err < 4.0 { hits += 0.25; }
+                            preserved += hits;
+                            n_local_pairs += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if n_local_pairs == 0 {
+        return None;
+    }
+
+    let lddt_ca = preserved / (n_local_pairs as f64);
+    let matched_mean_plddt = plddt_sum / (m as f64);
+    let signed_bias = (matched_mean_plddt / 100.0) - lddt_ca;
+    let seq_identity = best_exact as f64 / (m as f64);
+
+    Some(SpatialLddtReport {
+        matched_residues: m,
+        seq_identity,
+        lddt_ca,
+        n_local_pairs,
+        n_occupied_cells: n_cells,
+        matched_mean_plddt,
+        signed_calibration_bias: signed_bias,
+        abs_calibration_error: signed_bias.abs(),
+    })
+}
+
+/// O(N_rec + N_lig) spatial voxel protein-ligand backbone clash auditor.
+pub fn audit_protein_ligand_clashes_spatial(
+    receptor: &[ProteinBackboneResidue],
+    ligand: &[MolAtom3D],
+    clash_threshold_angstrom: f64,
+) -> (usize, f64) {
+    if receptor.is_empty() || ligand.is_empty() {
+        return (0, f64::INFINITY);
+    }
+    let rec_soa = SoaCoords3D::from_backbone_all_heavy(receptor);
+    let query_cell = clash_threshold_angstrom.max(4.0);
+    let Some(grid) = SpatialVoxelGrid3D::build(&rec_soa, query_cell) else {
+        return audit_protein_ligand_clashes(receptor, ligand, clash_threshold_angstrom);
+    };
+
+    let n_rec = rec_soa.len();
+    let (mut r_xs, mut r_ys, mut r_zs) =
+        (Vec::with_capacity(n_rec), Vec::with_capacity(n_rec), Vec::with_capacity(n_rec));
+    for &idx in &grid.atom_indices {
+        let u = idx as usize;
+        r_xs.push(rec_soa.xs[u]);
+        r_ys.push(rec_soa.ys[u]);
+        r_zs.push(rec_soa.zs[u]);
+    }
+
+    let thresh_sq = clash_threshold_angstrom * clash_threshold_angstrom;
+    let mut clashes = 0usize;
+    let mut min_d_sq = f64::INFINITY;
+
+    for atom in ligand {
+        let [lx, ly, lz] = atom.pos;
+        if !lx.is_finite() || !ly.is_finite() || !lz.is_finite() {
+            continue;
+        }
+        let qx = ((lx - grid.origin[0]) / grid.cell_size).floor() as i64;
+        let qy = ((ly - grid.origin[1]) / grid.cell_size).floor() as i64;
+        let qz = ((lz - grid.origin[2]) / grid.cell_size).floor() as i64;
+        for ox in -1i64..=1 {
+            let nx = qx + ox;
+            if nx < 0 || nx > SPATIAL_MAX_CELL_COORD as i64 { continue; }
+            for oy in -1i64..=1 {
+                let ny = qy + oy;
+                if ny < 0 || ny > SPATIAL_MAX_CELL_COORD as i64 { continue; }
+                for oz in -1i64..=1 {
+                    let nz = qz + oz;
+                    if nz < 0 || nz > SPATIAL_MAX_CELL_COORD as i64 { continue; }
+                    if let Some(cid) = grid.lookup_cell(nx as u32, ny as u32, nz as u32) {
+                        let (start, end) = grid.cell_range(cid);
+                        for k in start..end {
+                            let (dx, dy, dz) = (lx - r_xs[k], ly - r_ys[k], lz - r_zs[k]);
+                            let d_sq = dx * dx + dy * dy + dz * dz;
+                            if d_sq < min_d_sq { min_d_sq = d_sq; }
+                            if d_sq < thresh_sq { clashes += 1; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if !min_d_sq.is_finite() {
+        for atom in ligand {
+            let [lx, ly, lz] = atom.pos;
+            for k in 0..n_rec {
+                let (dx, dy, dz) = (lx - r_xs[k], ly - r_ys[k], lz - r_zs[k]);
+                let d_sq = dx * dx + dy * dy + dz * dz;
+                if d_sq < min_d_sq { min_d_sq = d_sq; }
+            }
+        }
+    }
+
+    (clashes, min_d_sq.sqrt())
+}
+
+/// Deterministic multi-domain 3D folded helix-bundle generator for reproducible HPC scaling benchmarks.
+pub fn build_multi_domain_helix_bundle(n_res: usize, plddt: f64) -> Vec<ProteinBackboneResidue> {
+    if n_res == 0 {
+        return Vec::new();
+    }
+    let seg_len = 24usize;
+    let base = build_ideal_alpha_helix_backbone(seg_len, plddt);
+    let (mut min_x, mut min_y, mut min_z) = (f64::INFINITY, f64::INFINITY, f64::INFINITY);
+    let (mut max_x, mut max_y, mut max_z) =
+        (f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for r in &base {
+        for p in [r.ca].into_iter().chain(r.n).chain(r.c) {
+            min_x = min_x.min(p[0]);
+            min_y = min_y.min(p[1]);
+            min_z = min_z.min(p[2]);
+            max_x = max_x.max(p[0]);
+            max_y = max_y.max(p[1]);
+            max_z = max_z.max(p[2]);
+        }
+    }
+    let (pitch_x, pitch_y, pitch_z) = (
+        (max_x - min_x) + 7.5,
+        (max_y - min_y) + 7.5,
+        (max_z - min_z) + 7.5,
+    );
+
+    let aa_palette: &[[u8; 3]] = &[
+        *b"ALA", *b"LEU", *b"VAL", *b"GLU", *b"LYS", *b"SER", *b"ASP", *b"ARG",
+        *b"ILE", *b"GLY", *b"THR", *b"PHE", *b"PRO", *b"ASN", *b"GLN", *b"TYR",
+    ];
+    let mut out = Vec::with_capacity(n_res);
+    let mut seq = 1i32;
+    let mut seg_idx = 0usize;
+    while out.len() < n_res {
+        let gx = (seg_idx % 4) as f64;
+        let gy = ((seg_idx / 4) % 4) as f64;
+        let gz = (seg_idx / 16) as f64;
+        let (ox, oy, oz) = (gx * pitch_x - min_x, gy * pitch_y - min_y, gz * pitch_z - min_z);
+        let take = (n_res - out.len()).min(seg_len);
+        for (local_i, r) in base.iter().take(take).enumerate() {
+            let aa = aa_palette[(local_i * 7 + seg_idx * 5) % aa_palette.len()];
+            out.push(ProteinBackboneResidue {
+                seq_id: seq,
+                comp_id: aa,
+                n: r.n.map(|p| [p[0] + ox, p[1] + oy, p[2] + oz]),
+                ca: [r.ca[0] + ox, r.ca[1] + oy, r.ca[2] + oz],
+                c: r.c.map(|p| [p[0] + ox, p[1] + oy, p[2] + oz]),
+                plddt,
+            });
+            seq += 1;
+        }
+        seq += 1;
+        seg_idx += 1;
+    }
+    out
+}
+
+/// Wave-58 Spatial Voxel & SoA Bit-Parity Severe-Testing Battery (5 Popperian fault mutants).
+pub fn run_spatial_hpc_severe_testing_battery(
+    allow_boundary_miss: bool,
+    allow_grid_parity_drift: bool,
+) -> StructuralSevereTestReceipt {
+    let reference = build_multi_domain_helix_bundle(256, 92.0);
+    let mut model = reference.clone();
+    for (i, r) in model.iter_mut().enumerate() {
+        let phase = (i as f64) * 0.37;
+        let amp = [0.15, 0.72, 1.45, 2.80, 0.08][i % 5];
+        r.ca[0] += amp * phase.sin();
+        r.ca[1] += amp * (phase * 1.3).cos();
+        r.ca[2] += amp * 0.5 * (phase * 0.7).sin();
+    }
+
+    let (brute_lddt, brute_pairs) =
+        compute_lddt_ca_and_pairs_bruteforce(&model, &reference, 15.0).unwrap_or((0.0, 0));
+    let sp = compare_model_vs_pdb_lddt_ca_spatial(&model, &reference, 15.0);
+    let (sp_lddt, sp_pairs) = sp.as_ref().map(|s| (s.lddt_ca, s.n_local_pairs)).unwrap_or((-1.0, 0));
+    let pos_ok = sp_pairs == brute_pairs
+        && brute_pairs > 0
+        && (sp_lddt - brute_lddt).abs() < 1.0e-12
+        && count_steric_clashes_ca_spatial(&reference, 3.0)
+            == count_steric_clashes_ca_bruteforce(&reference, 3.0);
+
+    // Mutant 1: 14.95 A pair straddling a 15.0 A voxel wall
+    let mut wall_ref = Vec::with_capacity(12);
+    for k in 0..12 {
+        let x = match k {
+            0 => 0.0,
+            1 => 14.90,
+            2 => 29.85,
+            _ => 60.0 + (k as f64) * 20.0,
+        };
+        wall_ref.push(ProteinBackboneResidue {
+            seq_id: (k as i32) + 1,
+            comp_id: *b"ALA",
+            n: None,
+            ca: [x, 0.0, 0.0],
+            c: None,
+            plddt: 95.0,
+        });
+    }
+    let mut wall_mod = wall_ref.clone();
+    wall_mod[2].ca[0] += 5.0;
+    let (wb_lddt, wb_pairs) =
+        compute_lddt_ca_and_pairs_bruteforce(&wall_mod, &wall_ref, 15.0).unwrap_or((1.0, 0));
+    let boundary_caught = !allow_boundary_miss
+        && compare_model_vs_pdb_lddt_ca_spatial(&wall_mod, &wall_ref, 15.0)
+            .map(|s| {
+                s.n_local_pairs == wb_pairs
+                    && (s.lddt_ca - wb_lddt).abs() < 1.0e-12
+                    && s.lddt_ca < 0.99
+            })
+            .unwrap_or(false);
+
+    // Mutant 2: 2.84 A clash across 3D (1,1,1) diagonal voxel corner
+    let diag_coords = [
+        [0.0, 0.0, 0.0],
+        [2.90, 2.90, 2.90],
+        [12.0, 12.0, 12.0],
+        [4.54, 4.54, 4.54],
+        [20.0, 20.0, 20.0],
+        [30.0, 30.0, 30.0],
+    ];
+    let diag_res: Vec<ProteinBackboneResidue> = diag_coords
+        .iter()
+        .enumerate()
+        .map(|(k, &ca)| ProteinBackboneResidue {
+            seq_id: (k as i32) + 1,
+            comp_id: *b"ALA",
+            n: None,
+            ca,
+            c: None,
+            plddt: 90.0,
+        })
+        .collect();
+    let diag_caught = count_steric_clashes_ca_bruteforce(&diag_res, 3.0) == 1
+        && count_steric_clashes_ca_spatial(&diag_res, 3.0) == 1;
+
+    // Mutant 3: Arbitrary 3D origin shift invariance
+    let shift = [-1234.56, 789.12, -456.78];
+    let mut ref_s = reference.clone();
+    let mut mod_s = model.clone();
+    for r in &mut ref_s {
+        r.ca = [r.ca[0] + shift[0], r.ca[1] + shift[1], r.ca[2] + shift[2]];
+    }
+    for r in &mut mod_s {
+        r.ca = [r.ca[0] + shift[0], r.ca[1] + shift[1], r.ca[2] + shift[2]];
+    }
+    let shift_ok = compare_model_vs_pdb_lddt_ca_spatial(&mod_s, &ref_s, 15.0)
+        .map(|s| s.n_local_pairs == sp_pairs && (s.lddt_ca - sp_lddt).abs() < 1.0e-12)
+        .unwrap_or(false);
+
+    // Mutant 4: Protein-ligand spatial clash exact parity
+    let lig = vec![
+        MolAtom3D {
+            pos: [reference[10].ca[0] + 1.15, reference[10].ca[1], reference[10].ca[2]],
+            vdw_radius: 1.70,
+            partial_charge: 0.0,
+        },
+        MolAtom3D {
+            pos: [reference[10].ca[0] - 50.0, reference[10].ca[1] - 50.0, reference[10].ca[2] - 50.0],
+            vdw_radius: 1.55,
+            partial_charge: -0.2,
+        },
+    ];
+    let (lb_c, lb_d) = audit_protein_ligand_clashes(&reference, &lig, 2.0);
+    let (ls_c, ls_d) = audit_protein_ligand_clashes_spatial(&reference, &lig, 2.0);
+    let lig_caught = lb_c >= 1 && ls_c == lb_c && (ls_d - lb_d).abs() < 1.0e-12;
+
+    // Mutant 5: Fail-closed lock
+    let locked = !allow_boundary_miss && !allow_grid_parity_drift;
+    let mutants_killed = [boundary_caught, diag_caught, shift_ok, lig_caught, locked && pos_ok]
+        .iter()
+        .filter(|&&b| b)
+        .count();
+    let s_mayo = mutants_killed as f64 / 5.0;
+
     StructuralSevereTestReceipt {
         positive_control_ok: pos_ok,
         mutants_killed,
@@ -1265,5 +2084,63 @@ HETATM H1 . LIG A . 10.8 9.0 9.0 20.0 99 A H 1
         let v0 = signed_tetrahedral_volume(p0, p1, p2, p3);
         let v1 = signed_tetrahedral_volume(rot(p0), rot(p1), rot(p2), rot(p3));
         assert!((v0 - v1).abs() < 1.0e-12);
+    }
+
+    #[test]
+    fn test_wave58_spatial_voxel_soa_parity_and_scaling() {
+        let s_ok = run_spatial_hpc_severe_testing_battery(false, false);
+        assert!(s_ok.passed);
+        assert_eq!(s_ok.mutants_killed, 5);
+        assert!((s_ok.mayo_severity_power - 1.0).abs() < 1.0e-12);
+        assert!(!run_spatial_hpc_severe_testing_battery(true, false).passed);
+        assert!(!run_spatial_hpc_severe_testing_battery(false, true).passed);
+
+        // Fail-closed grid builder checks
+        let bad_nan = SoaCoords3D { xs: vec![0.0, f64::NAN], ys: vec![0.0, 0.0], zs: vec![0.0, 0.0] };
+        assert!(SpatialVoxelGrid3D::build(&bad_nan, 15.0).is_none());
+        let ok_pts = SoaCoords3D { xs: vec![0.0, 1.0], ys: vec![0.0, 0.0], zs: vec![0.0, 0.0] };
+        assert!(SpatialVoxelGrid3D::build(&ok_pts, 0.0).is_none());
+
+        // Shifted hyper-repetitive poly-ALA O(N) alignment guard
+        let poly_ref = build_ideal_alpha_helix_backbone(512, 90.0);
+        let mut poly_shifted = poly_ref.clone();
+        for r in &mut poly_shifted {
+            r.seq_id += 17;
+        }
+        let sp_poly = compare_model_vs_pdb_lddt_ca_spatial(&poly_shifted, &poly_ref, 15.0)
+            .expect("shifted poly-ALA alignment");
+        assert_eq!(sp_poly.matched_residues, 512);
+        assert!((sp_poly.lddt_ca - 1.0).abs() < 1.0e-12);
+
+        // BRCA1-scale (N = 1,863) exact bit-parity verification
+        let mut ref_chain = build_multi_domain_helix_bundle(1863, 90.0);
+        for slot in 0..5 {
+            let t = 20 + slot * 24;
+            ref_chain[t + 10].ca = [
+                ref_chain[t].ca[0] + 1.5,
+                ref_chain[t].ca[1] + 0.8,
+                ref_chain[t].ca[2] - 0.6,
+            ];
+        }
+        let mut mod_chain = ref_chain.clone();
+        for (i, r) in mod_chain.iter_mut().enumerate() {
+            let p = (i as f64) * 0.29;
+            let a = [0.2, 0.75, 1.6, 3.1, 0.1][i % 5];
+            r.ca[0] += a * p.sin();
+            r.ca[1] += a * p.cos();
+            r.ca[2] += a * 0.4 * (p * 1.7).sin();
+        }
+        let c_b = count_steric_clashes_ca_bruteforce(&ref_chain, 3.0);
+        let c_s = count_steric_clashes_ca_spatial(&ref_chain, 3.0);
+        assert_eq!(c_s, c_b);
+        assert!(c_s >= 5);
+        assert_eq!(audit_protein_backbone(&ref_chain).steric_clashes_ca, c_b);
+
+        let (l_b, p_b) = compute_lddt_ca_and_pairs_bruteforce(&mod_chain, &ref_chain, 15.0)
+            .expect("brute lDDT");
+        let rep = compare_model_vs_pdb_lddt_ca_spatial(&mod_chain, &ref_chain, 15.0)
+            .expect("spatial lDDT");
+        assert_eq!(rep.n_local_pairs, p_b);
+        assert!((rep.lddt_ca - l_b).abs() < 1.0e-12);
     }
 }

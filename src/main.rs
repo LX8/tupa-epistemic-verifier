@@ -6,14 +6,17 @@ use std::fs;
 use std::time::Instant;
 use tupa_epistemic_verifier::{
     adjudicate_lean4_submission_trust_boundary, audit_protein_backbone,
-    audit_protein_ligand_clashes, calibrated_cross_entropy_bits, compare_model_vs_pdb_lddt_ca,
+    audit_protein_ligand_clashes_spatial, build_multi_domain_helix_bundle,
+    calibrated_cross_entropy_bits, compare_model_vs_pdb_lddt_ca,
+    compare_model_vs_pdb_lddt_ca_spatial, compute_lddt_ca_and_pairs_bruteforce,
+    count_steric_clashes_ca_bruteforce, count_steric_clashes_ca_spatial,
     detect_synthetic_citation_hallucination, electrostatic_esp_similarity,
     evaluate_zeta23_montgomery_taylor_bounds, fisher_rao_geodesic_rad, gaussian_shape_tanimoto,
     jtms_grounded_closure, parse_mmcif_backbone_chain, parse_mmcif_hetatm_ligand,
     run_ligand_severe_testing_battery, run_protein_severe_testing_battery,
-    scan_lean4_solution_source, sha256_hex, sqrt_jensen_shannon_metric,
-    tsallis_proper_score_bits, validate_orcid_iso7064, vovk_ctw_compress_rate_bpb,
-    JtmsJustification, LeanSourceStaticScan,
+    run_spatial_hpc_severe_testing_battery, scan_lean4_solution_source, sha256_hex,
+    sqrt_jensen_shannon_metric, tsallis_proper_score_bits, validate_orcid_iso7064,
+    vovk_ctw_compress_rate_bpb, JtmsJustification, LeanSourceStaticScan,
 };
 
 fn flag_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
@@ -29,8 +32,9 @@ fn print_help() {
     println!("  tupa-epistemic-verifier                              Run core epistemic self-check");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--toolchain <tc>] [--comparator-verified] [--nanoda-verified]");
-    println!("  tupa-epistemic-verifier structural-selftest          Offline Wave-56/57 protein & 3D ligand severe-testing battery");
-    println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A]");
+    println!("  tupa-epistemic-verifier structural-selftest          Offline Wave-56/57/58 protein, ligand & spatial HPC severe-testing battery");
+    println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
+    println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A] [--spatial]");
     println!("  tupa-epistemic-verifier audit-ligand <complex.cif> --ligand <COMP_ID> [--chain A] [--clash-threshold 2.0]");
     println!("  tupa-epistemic-verifier compress <file>              5-order Vovk/CTW rate & FIPS 180-4 SHA-256 digest");
 }
@@ -47,9 +51,10 @@ fn main() {
     if args.len() >= 2 && args[1] == "structural-selftest" {
         let prot = run_protein_severe_testing_battery(false, false);
         let lig = run_ligand_severe_testing_battery(false, false);
-        let total_killed = prot.mutants_killed + lig.mutants_killed;
-        let total_mutants = prot.total_mutants + lig.total_mutants;
-        println!("Tupã Epistemic Verifier v0.4.0 — Biomolecular & 3D Field Severe-Testing Battery");
+        let hpc = run_spatial_hpc_severe_testing_battery(false, false);
+        let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed;
+        let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants;
+        println!("Tupã Epistemic Verifier v0.4.0 — Biomolecular, 3D Field & Spatial HPC Severe-Testing Battery");
         println!(
             "  [1] Protein Geometry & lDDT-Ca (Wave 56): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
             prot.passed, prot.mutants_killed, prot.total_mutants, prot.mayo_severity_power, prot.epistemic_demarcation_locked
@@ -59,13 +64,77 @@ fn main() {
             lig.passed, lig.mutants_killed, lig.total_mutants, lig.mayo_severity_power, lig.epistemic_demarcation_locked
         );
         println!(
-            "  Combined Severe-Testing Power: {}/{} mutants killed (S_Mayo = {:.4}) · Elapsed: {:.2} µs",
+            "  [3] 3D Spatial Voxel & SoA Bit-Parity (Wave 58 / EuroHPC WP1): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+            hpc.passed, hpc.mutants_killed, hpc.total_mutants, hpc.mayo_severity_power, hpc.epistemic_demarcation_locked
+        );
+        println!(
+            "  Combined Severe-Testing Power: {}/{} mutants killed (S_Mayo = {:.4}) · Elapsed: {:.2} ms",
             total_killed,
             total_mutants,
             total_killed as f64 / total_mutants as f64,
-            t0.elapsed().as_secs_f64() * 1e6
+            t0.elapsed().as_secs_f64() * 1e3
         );
-        if !prot.passed || !lig.passed {
+        if !prot.passed || !lig.passed || !hpc.passed {
+            std::process::exit(2);
+        }
+        return;
+    }
+
+    if args.len() >= 2 && args[1] == "bench-spatial" {
+        let n_res: usize = flag_value(&args, "--residues")
+            .and_then(|s| s.parse::<usize>().ok())
+            .unwrap_or(1863)
+            .max(32);
+        let mut ref_chain = build_multi_domain_helix_bundle(n_res, 90.0);
+        for slot in 0..5 {
+            let idx = 20 + slot * 24;
+            if idx + 10 < n_res {
+                ref_chain[idx + 10].ca = [
+                    ref_chain[idx].ca[0] + 1.5,
+                    ref_chain[idx].ca[1] + 0.8,
+                    ref_chain[idx].ca[2] - 0.6,
+                ];
+            }
+        }
+        let mut mod_chain = ref_chain.clone();
+        for (i, r) in mod_chain.iter_mut().enumerate() {
+            let p = (i as f64) * 0.29;
+            let a = [0.2, 0.75, 1.6, 3.1, 0.1][i % 5];
+            r.ca[0] += a * p.sin();
+            r.ca[1] += a * p.cos();
+            r.ca[2] += a * 0.4 * (p * 1.7).sin();
+        }
+        let tc0 = Instant::now();
+        let c_brute = count_steric_clashes_ca_bruteforce(&ref_chain, 3.0);
+        let ms_c_brute = tc0.elapsed().as_secs_f64() * 1e3;
+        let tc1 = Instant::now();
+        let c_spatial = count_steric_clashes_ca_spatial(&ref_chain, 3.0);
+        let ms_c_spatial = tc1.elapsed().as_secs_f64() * 1e3;
+
+        let tl0 = Instant::now();
+        let (l_brute, p_brute) =
+            compute_lddt_ca_and_pairs_bruteforce(&mod_chain, &ref_chain, 15.0)
+                .expect("brute-force lDDT-Ca");
+        let ms_l_brute = tl0.elapsed().as_secs_f64() * 1e3;
+        let tl1 = Instant::now();
+        let rep = compare_model_vs_pdb_lddt_ca_spatial(&mod_chain, &ref_chain, 15.0)
+            .expect("spatial lDDT-Ca");
+        let ms_l_spatial = tl1.elapsed().as_secs_f64() * 1e3;
+        let lddt_diff = (rep.lddt_ca - l_brute).abs();
+
+        println!("Tupã Epistemic Verifier v0.4.0 — Wave-58 Spatial Voxel & SoA Benchmark (EuroHPC WP1)");
+        println!("  Residues        : {} (multi-domain 3D helix bundle, {} occupied 15A voxels)", n_res, rep.n_occupied_cells);
+        println!(
+            "  Ca Clashes (<3A): brute={} ({:.3} ms) vs spatial={} ({:.3} ms) · speedup={:.2}x",
+            c_brute, ms_c_brute, c_spatial, ms_c_spatial, ms_c_brute / ms_c_spatial.max(1e-6)
+        );
+        println!(
+            "  Mariani lDDT-Ca : brute={:.6} ({} pairs, {:.3} ms) vs spatial={:.6} ({} pairs, {:.3} ms) · speedup={:.2}x · |diff|={:.2e}",
+            l_brute, p_brute, ms_l_brute, rep.lddt_ca, rep.n_local_pairs, ms_l_spatial,
+            ms_l_brute / ms_l_spatial.max(1e-6), lddt_diff
+        );
+        if c_brute != c_spatial || p_brute != rep.n_local_pairs || lddt_diff >= 1.0e-12 {
+            eprintln!("error: spatial parity violation detected");
             std::process::exit(2);
         }
         return;
@@ -122,30 +191,61 @@ fn main() {
                 }
             };
             let ref_res = parse_mmcif_backbone_chain(&ref_src, ref_chain);
-            match compare_model_vs_pdb_lddt_ca(&residues, &ref_res, 15.0) {
-                Some(cmp) => {
-                    println!(
-                        "  vs Experimental : {} (matched={} res, seq_id={:.1}%)",
-                        rp,
-                        cmp.matched_residues,
-                        cmp.seq_identity * 100.0
-                    );
-                    println!(
-                        "  Mariani lDDT-Ca : {:.4} · dRMSD-Ca: {:.3} A · matched_pLDDT: {:.2} · cal_bias: {:+.4} (|err|={:.4})",
-                        cmp.lddt_ca,
-                        cmp.drmsd_ca,
-                        cmp.matched_mean_plddt,
-                        cmp.signed_calibration_bias,
-                        cmp.abs_calibration_error
-                    );
-                    if cmp.abs_calibration_error > 0.25 {
-                        println!("  [!] OVERCONFIDENCE / FOLD-SWITCH ALERT: |pLDDT/100 - lDDT-Ca| = {:.4} > 0.25", cmp.abs_calibration_error);
-                        gate_failed = true;
+            let use_spatial = args.iter().any(|a| a == "--spatial");
+            if use_spatial {
+                match compare_model_vs_pdb_lddt_ca_spatial(&residues, &ref_res, 15.0) {
+                    Some(cmp) => {
+                        println!(
+                            "  vs Experimental : {} (matched={} res, seq_id={:.1}%, {} 15A voxels, {} local pairs)",
+                            rp,
+                            cmp.matched_residues,
+                            cmp.seq_identity * 100.0,
+                            cmp.n_occupied_cells,
+                            cmp.n_local_pairs
+                        );
+                        println!(
+                            "  Mariani lDDT-Ca : {:.4} (spatial O(M)) · matched_pLDDT: {:.2} · cal_bias: {:+.4} (|err|={:.4})",
+                            cmp.lddt_ca,
+                            cmp.matched_mean_plddt,
+                            cmp.signed_calibration_bias,
+                            cmp.abs_calibration_error
+                        );
+                        if cmp.abs_calibration_error > 0.25 {
+                            println!("  [!] OVERCONFIDENCE / FOLD-SWITCH ALERT: |pLDDT/100 - lDDT-Ca| = {:.4} > 0.25", cmp.abs_calibration_error);
+                            gate_failed = true;
+                        }
+                    }
+                    None => {
+                        eprintln!("error: fewer than 10 aligned backbone residues against '{}'", rp);
+                        std::process::exit(1);
                     }
                 }
-                None => {
-                    eprintln!("error: fewer than 10 aligned backbone residues against '{}'", rp);
-                    std::process::exit(1);
+            } else {
+                match compare_model_vs_pdb_lddt_ca(&residues, &ref_res, 15.0) {
+                    Some(cmp) => {
+                        println!(
+                            "  vs Experimental : {} (matched={} res, seq_id={:.1}%)",
+                            rp,
+                            cmp.matched_residues,
+                            cmp.seq_identity * 100.0
+                        );
+                        println!(
+                            "  Mariani lDDT-Ca : {:.4} · dRMSD-Ca: {:.3} A · matched_pLDDT: {:.2} · cal_bias: {:+.4} (|err|={:.4})",
+                            cmp.lddt_ca,
+                            cmp.drmsd_ca,
+                            cmp.matched_mean_plddt,
+                            cmp.signed_calibration_bias,
+                            cmp.abs_calibration_error
+                        );
+                        if cmp.abs_calibration_error > 0.25 {
+                            println!("  [!] OVERCONFIDENCE / FOLD-SWITCH ALERT: |pLDDT/100 - lDDT-Ca| = {:.4} > 0.25", cmp.abs_calibration_error);
+                            gate_failed = true;
+                        }
+                    }
+                    None => {
+                        eprintln!("error: fewer than 10 aligned backbone residues against '{}'", rp);
+                        std::process::exit(1);
+                    }
                 }
             }
         }
@@ -189,7 +289,7 @@ fn main() {
             );
             std::process::exit(1);
         }
-        let (clashes, min_d) = audit_protein_ligand_clashes(&prot, &lig, clash_th);
+        let (clashes, min_d) = audit_protein_ligand_clashes_spatial(&prot, &lig, clash_th);
         let self_shape = gaussian_shape_tanimoto(&lig, &lig);
         let mut inv_lig = lig.clone();
         for a in &mut inv_lig {
