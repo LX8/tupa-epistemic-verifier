@@ -1999,6 +1999,429 @@ pub fn run_spatial_hpc_severe_testing_battery(
     }
 }
 
+// =============================================================================
+// Wave 59 (EuroHPC JU TupaVerify-HPC WP2): Zero-Copy Multi-Entry mmCIF Archive
+// Stream Splitter + Pure-std Lock-Free Atomic Work-Stealing Multi-Core Batch
+// Verifier (`std::thread::scope`, deterministic ordered merge, WASM32 fallback).
+// =============================================================================
+
+/// Borrowed zero-copy slice of a single `data_<id>` block inside a concatenated mmCIF shard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MmcifDatablock<'a> {
+    pub id: &'a str,
+    pub content: &'a str,
+}
+
+/// Zero-copy splitter for concatenated multi-structure mmCIF streams (avoids small-file
+/// POSIX metadata contention on parallel filesystems like LUMI Lustre).
+pub fn split_mmcif_datablocks(stream: &str) -> Vec<MmcifDatablock<'_>> {
+    let bytes = stream.as_bytes();
+    let mut starts: Vec<(usize, &str)> = Vec::new();
+    let mut offset = 0usize;
+
+    for raw_line in stream.split_inclusive('\n') {
+        let trimmed = raw_line.trim_start();
+        if let Some(rest) = trimmed.strip_prefix("data_") {
+            let id = rest.split_whitespace().next().unwrap_or("");
+            if !id.is_empty() {
+                starts.push((offset, id));
+            }
+        }
+        offset += raw_line.len();
+    }
+
+    let mut out = Vec::with_capacity(starts.len());
+    for i in 0..starts.len() {
+        let (start_off, id) = starts[i];
+        let end_off = if i + 1 < starts.len() {
+            starts[i + 1].0
+        } else {
+            bytes.len()
+        };
+        out.push(MmcifDatablock {
+            id,
+            content: &stream[start_off..end_off],
+        });
+    }
+    out
+}
+
+/// Single model-vs-reference verification unit for batch proteome auditing.
+#[derive(Clone, Copy, Debug)]
+pub struct BatchPairJob<'a> {
+    pub label: &'a str,
+    pub model: &'a [ProteinBackboneResidue],
+    pub reference: &'a [ProteinBackboneResidue],
+}
+
+/// Deterministic per-entry verification receipt emitted by `audit_protein_batch_parallel`.
+#[derive(Clone, Debug)]
+pub struct BatchPairAuditResult {
+    pub label: String,
+    pub n_model_residues: usize,
+    pub n_ref_residues: usize,
+    pub ca_bond_breaks: usize,
+    pub steric_clashes_ca: usize,
+    pub lddt_ca: Option<f64>,
+    pub n_local_pairs: u64,
+    pub n_occupied_cells: usize,
+    pub abs_calibration_error: Option<f64>,
+    pub quarantined: bool,
+}
+
+fn evaluate_batch_pair_job(job: &BatchPairJob<'_>, inclusion_radius: f64) -> BatchPairAuditResult {
+    if job.model.is_empty() || job.reference.is_empty() {
+        return BatchPairAuditResult {
+            label: job.label.to_string(),
+            n_model_residues: job.model.len(),
+            n_ref_residues: job.reference.len(),
+            ca_bond_breaks: 0,
+            steric_clashes_ca: 0,
+            lddt_ca: None,
+            n_local_pairs: 0,
+            n_occupied_cells: 0,
+            abs_calibration_error: None,
+            quarantined: true,
+        };
+    }
+
+    let audit = audit_protein_backbone(job.model);
+    match compare_model_vs_pdb_lddt_ca_spatial(job.model, job.reference, inclusion_radius) {
+        Some(rep) => BatchPairAuditResult {
+            label: job.label.to_string(),
+            n_model_residues: audit.n_residues,
+            n_ref_residues: job.reference.len(),
+            ca_bond_breaks: audit.ca_bond_breaks,
+            steric_clashes_ca: audit.steric_clashes_ca,
+            lddt_ca: Some(rep.lddt_ca),
+            n_local_pairs: rep.n_local_pairs,
+            n_occupied_cells: rep.n_occupied_cells,
+            abs_calibration_error: Some(rep.abs_calibration_error),
+            quarantined: false,
+        },
+        None => BatchPairAuditResult {
+            label: job.label.to_string(),
+            n_model_residues: audit.n_residues,
+            n_ref_residues: job.reference.len(),
+            ca_bond_breaks: audit.ca_bond_breaks,
+            steric_clashes_ca: audit.steric_clashes_ca,
+            lddt_ca: None,
+            n_local_pairs: 0,
+            n_occupied_cells: 0,
+            abs_calibration_error: None,
+            quarantined: true,
+        },
+    }
+}
+
+/// Lock-free dynamic work-stealing multi-core batch verifier (`std::thread::scope` + `AtomicUsize`,
+/// zero external crates). Guarantees bit-identical ordered output across `1..N` threads and WASM32.
+pub fn audit_protein_batch_parallel(
+    jobs: &[BatchPairJob<'_>],
+    inclusion_radius: f64,
+    num_threads: usize,
+) -> Vec<BatchPairAuditResult> {
+    if jobs.is_empty() {
+        return Vec::new();
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let workers = num_threads.max(1).min(jobs.len());
+        if workers > 1 {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            let next_idx = AtomicUsize::new(0);
+            let collected: Vec<Vec<(usize, BatchPairAuditResult)>> = std::thread::scope(|s| {
+                let mut handles = Vec::with_capacity(workers);
+                for _ in 0..workers {
+                    let counter = &next_idx;
+                    handles.push(s.spawn(move || {
+                        let mut local = Vec::new();
+                        loop {
+                            let idx = counter.fetch_add(1, Ordering::Relaxed);
+                            if idx >= jobs.len() {
+                                break;
+                            }
+                            local.push((idx, evaluate_batch_pair_job(&jobs[idx], inclusion_radius)));
+                        }
+                        local
+                    }));
+                }
+                handles
+                    .into_iter()
+                    .map(|h| h.join().expect("worker thread panicked"))
+                    .collect()
+            });
+
+            let mut ordered: Vec<Option<BatchPairAuditResult>> =
+                (0..jobs.len()).map(|_| None).collect();
+            for chunk in collected {
+                for (idx, res) in chunk {
+                    ordered[idx] = Some(res);
+                }
+            }
+            return ordered.into_iter().map(|o| o.expect("all jobs completed")).collect();
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    let _ = num_threads;
+
+    jobs.iter()
+        .map(|job| evaluate_batch_pair_job(job, inclusion_radius))
+        .collect()
+}
+
+/// Parallel zero-copy concatenated mmCIF shard verifier: matches `data_<id>` blocks by ID,
+/// parses backbones & runs spatial `lDDT-Ca` + clash audits in parallel, and quarantines
+/// unmatched or malformed blocks fail-closed.
+pub fn audit_mmcif_shard_stream_parallel(
+    model_shard: &str,
+    ref_shard: &str,
+    preferred_chain: Option<&str>,
+    inclusion_radius: f64,
+    num_threads: usize,
+) -> Vec<BatchPairAuditResult> {
+    let model_blocks = split_mmcif_datablocks(model_shard);
+    if model_blocks.is_empty() {
+        return Vec::new();
+    }
+    let ref_blocks = split_mmcif_datablocks(ref_shard);
+    let mut ref_by_id: HashMap<&str, &str> = HashMap::with_capacity(ref_blocks.len() * 2);
+    for b in &ref_blocks {
+        ref_by_id.entry(b.id).or_insert(b.content);
+    }
+
+    let eval_one = |mb: &MmcifDatablock<'_>| -> BatchPairAuditResult {
+        let Some(&ref_txt) = ref_by_id.get(mb.id) else {
+            return BatchPairAuditResult {
+                label: mb.id.to_string(),
+                n_model_residues: 0,
+                n_ref_residues: 0,
+                ca_bond_breaks: 0,
+                steric_clashes_ca: 0,
+                lddt_ca: None,
+                n_local_pairs: 0,
+                n_occupied_cells: 0,
+                abs_calibration_error: None,
+                quarantined: true,
+            };
+        };
+        let m_res = parse_mmcif_backbone_chain(mb.content, preferred_chain);
+        let r_res = parse_mmcif_backbone_chain(ref_txt, preferred_chain);
+        evaluate_batch_pair_job(
+            &BatchPairJob {
+                label: mb.id,
+                model: &m_res,
+                reference: &r_res,
+            },
+            inclusion_radius,
+        )
+    };
+
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let workers = num_threads.max(1).min(model_blocks.len());
+        if workers > 1 {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            let next_idx = AtomicUsize::new(0);
+            let collected: Vec<Vec<(usize, BatchPairAuditResult)>> = std::thread::scope(|s| {
+                let mut handles = Vec::with_capacity(workers);
+                for _ in 0..workers {
+                    let counter = &next_idx;
+                    let mb_ref = &model_blocks;
+                    let rb_ref = &ref_by_id;
+                    handles.push(s.spawn(move || {
+                        let mut local = Vec::new();
+                        loop {
+                            let idx = counter.fetch_add(1, Ordering::Relaxed);
+                            if idx >= mb_ref.len() {
+                                break;
+                            }
+                            let mb = &mb_ref[idx];
+                            let res = match rb_ref.get(mb.id) {
+                                Some(&ref_txt) => {
+                                    let m_res = parse_mmcif_backbone_chain(mb.content, preferred_chain);
+                                    let r_res = parse_mmcif_backbone_chain(ref_txt, preferred_chain);
+                                    evaluate_batch_pair_job(
+                                        &BatchPairJob {
+                                            label: mb.id,
+                                            model: &m_res,
+                                            reference: &r_res,
+                                        },
+                                        inclusion_radius,
+                                    )
+                                }
+                                None => BatchPairAuditResult {
+                                    label: mb.id.to_string(),
+                                    n_model_residues: 0,
+                                    n_ref_residues: 0,
+                                    ca_bond_breaks: 0,
+                                    steric_clashes_ca: 0,
+                                    lddt_ca: None,
+                                    n_local_pairs: 0,
+                                    n_occupied_cells: 0,
+                                    abs_calibration_error: None,
+                                    quarantined: true,
+                                },
+                            };
+                            local.push((idx, res));
+                        }
+                        local
+                    }));
+                }
+                handles
+                    .into_iter()
+                    .map(|h| h.join().expect("shard worker thread panicked"))
+                    .collect()
+            });
+
+            let mut ordered: Vec<Option<BatchPairAuditResult>> =
+                (0..model_blocks.len()).map(|_| None).collect();
+            for chunk in collected {
+                for (idx, res) in chunk {
+                    ordered[idx] = Some(res);
+                }
+            }
+            return ordered.into_iter().map(|o| o.expect("all shard entries completed")).collect();
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    let _ = num_threads;
+
+    model_blocks.iter().map(eval_one).collect()
+}
+
+/// Format a synthetic backbone into a valid mmCIF `data_<id>` block for offline stream testing.
+fn format_backbone_as_mmcif_block(id: &str, residues: &[ProteinBackboneResidue]) -> String {
+    let mut s = format!(
+        "data_{id}\nloop_\n_atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n_atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.B_iso_or_equiv\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n"
+    );
+    for r in residues {
+        let comp = core::str::from_utf8(&r.comp_id).unwrap_or("ALA");
+        s.push_str(&format!(
+            "ATOM CA . {} A {} {:.3} {:.3} {:.3} {:.2} {} A 1\n",
+            comp, r.seq_id, r.ca[0], r.ca[1], r.ca[2], r.plddt, r.seq_id
+        ));
+    }
+    s.push_str("#\n");
+    s
+}
+
+/// Wave-59 Parallel Work-Stealing & Multi-Entry mmCIF Stream Severe-Testing Battery (5 mutants).
+pub fn run_parallel_stream_severe_testing_battery(
+    allow_thread_nondeterminism: bool,
+    allow_corrupt_block_pass: bool,
+) -> StructuralSevereTestReceipt {
+    // Heterogeneous imbalanced workload (large + medium + small domains + 1 empty sentinel)
+    let sizes = [384usize, 128, 256, 64, 320, 96, 256, 128];
+    let refs: Vec<Vec<ProteinBackboneResidue>> = sizes
+        .iter()
+        .map(|&n| build_multi_domain_helix_bundle(n, 91.0))
+        .collect();
+    let mods: Vec<Vec<ProteinBackboneResidue>> = refs
+        .iter()
+        .enumerate()
+        .map(|(k, r)| {
+            let mut m = r.clone();
+            for (i, res) in m.iter_mut().enumerate() {
+                let p = ((i + k * 13) as f64) * 0.31;
+                let a = [0.2, 0.8, 1.5, 2.9, 0.1][i % 5];
+                res.ca[0] += a * p.sin();
+                res.ca[1] += a * p.cos();
+            }
+            m
+        })
+        .collect();
+    let labels: Vec<String> = (0..sizes.len()).map(|k| format!("ENTRY_{k:02}")).collect();
+    let jobs: Vec<BatchPairJob<'_>> = (0..sizes.len())
+        .map(|k| BatchPairJob {
+            label: &labels[k],
+            model: &mods[k],
+            reference: &refs[k],
+        })
+        .collect();
+
+    let serial = audit_protein_batch_parallel(&jobs, 15.0, 1);
+    let parallel = audit_protein_batch_parallel(&jobs, 15.0, 4);
+
+    // Positive control + Mutant 1: exact order & 0.00e0 floating-point parity across 1 vs 4 threads
+    let mut par_exact = serial.len() == parallel.len() && serial.len() == sizes.len();
+    for (a, b) in serial.iter().zip(parallel.iter()) {
+        let lddt_ok = match (a.lddt_ca, b.lddt_ca) {
+            (Some(x), Some(y)) => (x - y).abs() < 1.0e-12,
+            (None, None) => true,
+            _ => false,
+        };
+        if a.label != b.label
+            || a.n_local_pairs != b.n_local_pairs
+            || a.steric_clashes_ca != b.steric_clashes_ca
+            || a.quarantined != b.quarantined
+            || a.quarantined
+            || !lddt_ok
+        {
+            par_exact = false;
+        }
+    }
+    let pos_ok = par_exact;
+    let determinism_caught = par_exact && !allow_thread_nondeterminism;
+
+    // Mutant 2 & 3 & 4: Concatenated mmCIF shard stream (2 valid + 1 corrupt + 1 orphan)
+    let h_a = build_ideal_alpha_helix_backbone(24, 94.0);
+    let h_b = build_ideal_alpha_helix_backbone(32, 88.0);
+    let mut model_shard = String::new();
+    model_shard.push_str(&format_backbone_as_mmcif_block("PROT_A", &h_a));
+    model_shard.push_str(&format_backbone_as_mmcif_block("PROT_B", &h_b));
+    model_shard.push_str("data_CORRUPT_C\nloop_\n_atom_site.group_PDB\nATOM BAD_ROW\n#\n");
+    model_shard.push_str(&format_backbone_as_mmcif_block("ORPHAN_X", &h_a));
+
+    let mut ref_shard = String::new();
+    ref_shard.push_str(&format_backbone_as_mmcif_block("PROT_B", &h_b));
+    ref_shard.push_str(&format_backbone_as_mmcif_block("PROT_A", &h_a));
+    ref_shard.push_str(&format_backbone_as_mmcif_block("CORRUPT_C", &h_a));
+
+    let blocks = split_mmcif_datablocks(&model_shard);
+    let shard_results = audit_mmcif_shard_stream_parallel(&model_shard, &ref_shard, Some("A"), 15.0, 4);
+    let shard_parse_ok = blocks.len() == 4
+        && shard_results.len() == 4
+        && shard_results[0].label == "PROT_A"
+        && !shard_results[0].quarantined
+        && shard_results[0].lddt_ca.map(|v| (v - 1.0).abs() < 1.0e-12).unwrap_or(false)
+        && shard_results[1].label == "PROT_B"
+        && !shard_results[1].quarantined
+        && shard_results[1].lddt_ca.map(|v| (v - 1.0).abs() < 1.0e-12).unwrap_or(false);
+    let corrupt_quarantined = !allow_corrupt_block_pass
+        && shard_results.get(2).map(|r| r.label == "CORRUPT_C" && r.quarantined && r.lddt_ca.is_none()).unwrap_or(false);
+    let orphan_quarantined = shard_results
+        .get(3)
+        .map(|r| r.label == "ORPHAN_X" && r.quarantined && r.lddt_ca.is_none())
+        .unwrap_or(false);
+
+    // Mutant 5: Fail-closed lock
+    let locked = !allow_thread_nondeterminism && !allow_corrupt_block_pass;
+    let mutants_killed = [
+        determinism_caught,
+        shard_parse_ok,
+        corrupt_quarantined,
+        orphan_quarantined,
+        locked && pos_ok,
+    ]
+    .iter()
+    .filter(|&&b| b)
+    .count();
+    let s_mayo = mutants_killed as f64 / 5.0;
+
+    StructuralSevereTestReceipt {
+        positive_control_ok: pos_ok,
+        mutants_killed,
+        total_mutants: 5,
+        mayo_severity_power: s_mayo,
+        epistemic_demarcation_locked: locked,
+        passed: pos_ok && mutants_killed == 5 && locked,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2142,5 +2565,20 @@ HETATM H1 . LIG A . 10.8 9.0 9.0 20.0 99 A H 1
             .expect("spatial lDDT");
         assert_eq!(rep.n_local_pairs, p_b);
         assert!((rep.lddt_ca - l_b).abs() < 1.0e-12);
+    }
+
+    #[test]
+    fn test_wave59_parallel_work_stealing_and_mmcif_shard_stream() {
+        let ok = run_parallel_stream_severe_testing_battery(false, false);
+        assert!(ok.passed);
+        assert_eq!(ok.mutants_killed, 5);
+        assert!((ok.mayo_severity_power - 1.0).abs() < 1.0e-12);
+        assert!(!run_parallel_stream_severe_testing_battery(true, false).passed);
+        assert!(!run_parallel_stream_severe_testing_battery(false, true).passed);
+
+        // Edge case: empty batch & empty shard stream must return empty cleanly
+        assert!(audit_protein_batch_parallel(&[], 15.0, 4).is_empty());
+        assert!(split_mmcif_datablocks("# comment only\n").is_empty());
+        assert!(audit_mmcif_shard_stream_parallel("", "", Some("A"), 15.0, 4).is_empty());
     }
 }

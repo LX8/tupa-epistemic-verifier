@@ -6,17 +6,18 @@ use std::fs;
 use std::time::Instant;
 use tupa_epistemic_verifier::{
     adjudicate_lean4_submission_trust_boundary, audit_protein_backbone,
-    audit_protein_ligand_clashes_spatial, build_multi_domain_helix_bundle,
-    calibrated_cross_entropy_bits, compare_model_vs_pdb_lddt_ca,
+    audit_protein_batch_parallel, audit_protein_ligand_clashes_spatial,
+    build_multi_domain_helix_bundle, calibrated_cross_entropy_bits, compare_model_vs_pdb_lddt_ca,
     compare_model_vs_pdb_lddt_ca_spatial, compute_lddt_ca_and_pairs_bruteforce,
     count_steric_clashes_ca_bruteforce, count_steric_clashes_ca_spatial,
     detect_synthetic_citation_hallucination, electrostatic_esp_similarity,
     evaluate_zeta23_montgomery_taylor_bounds, fisher_rao_geodesic_rad, gaussian_shape_tanimoto,
     jtms_grounded_closure, parse_mmcif_backbone_chain, parse_mmcif_hetatm_ligand,
-    run_ligand_severe_testing_battery, run_protein_severe_testing_battery,
-    run_spatial_hpc_severe_testing_battery, scan_lean4_solution_source, sha256_hex,
-    sqrt_jensen_shannon_metric, tsallis_proper_score_bits, validate_orcid_iso7064,
-    vovk_ctw_compress_rate_bpb, JtmsJustification, LeanSourceStaticScan,
+    run_ligand_severe_testing_battery, run_parallel_stream_severe_testing_battery,
+    run_protein_severe_testing_battery, run_spatial_hpc_severe_testing_battery,
+    scan_lean4_solution_source, sha256_hex, sqrt_jensen_shannon_metric, tsallis_proper_score_bits,
+    validate_orcid_iso7064, vovk_ctw_compress_rate_bpb, BatchPairJob, JtmsJustification,
+    LeanSourceStaticScan,
 };
 
 fn flag_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
@@ -32,8 +33,9 @@ fn print_help() {
     println!("  tupa-epistemic-verifier                              Run core epistemic self-check");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--toolchain <tc>] [--comparator-verified] [--nanoda-verified]");
-    println!("  tupa-epistemic-verifier structural-selftest          Offline Wave-56/57/58 protein, ligand & spatial HPC severe-testing battery");
+    println!("  tupa-epistemic-verifier structural-selftest          Offline Wave-56/57/58/59 protein, ligand, spatial & parallel HPC battery");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
+    println!("  tupa-epistemic-verifier bench-parallel [--entries E] [--residues N] [--threads T]  Multi-core lock-free work-stealing batch benchmark");
     println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A] [--spatial]");
     println!("  tupa-epistemic-verifier audit-ligand <complex.cif> --ligand <COMP_ID> [--chain A] [--clash-threshold 2.0]");
     println!("  tupa-epistemic-verifier compress <file>              5-order Vovk/CTW rate & FIPS 180-4 SHA-256 digest");
@@ -52,9 +54,12 @@ fn main() {
         let prot = run_protein_severe_testing_battery(false, false);
         let lig = run_ligand_severe_testing_battery(false, false);
         let hpc = run_spatial_hpc_severe_testing_battery(false, false);
-        let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed;
-        let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants;
-        println!("Tupã Epistemic Verifier v0.4.0 — Biomolecular, 3D Field & Spatial HPC Severe-Testing Battery");
+        let par = run_parallel_stream_severe_testing_battery(false, false);
+        let total_killed =
+            prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed;
+        let total_mutants =
+            prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants;
+        println!("Tupã Epistemic Verifier v0.4.0 — Biomolecular, 3D Field & Spatial/Parallel HPC Battery");
         println!(
             "  [1] Protein Geometry & lDDT-Ca (Wave 56): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
             prot.passed, prot.mutants_killed, prot.total_mutants, prot.mayo_severity_power, prot.epistemic_demarcation_locked
@@ -68,13 +73,121 @@ fn main() {
             hpc.passed, hpc.mutants_killed, hpc.total_mutants, hpc.mayo_severity_power, hpc.epistemic_demarcation_locked
         );
         println!(
+            "  [4] Parallel Work-Stealing & mmCIF Shards (Wave 59 / EuroHPC WP2): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+            par.passed, par.mutants_killed, par.total_mutants, par.mayo_severity_power, par.epistemic_demarcation_locked
+        );
+        println!(
             "  Combined Severe-Testing Power: {}/{} mutants killed (S_Mayo = {:.4}) · Elapsed: {:.2} ms",
             total_killed,
             total_mutants,
             total_killed as f64 / total_mutants as f64,
             t0.elapsed().as_secs_f64() * 1e3
         );
-        if !prot.passed || !lig.passed || !hpc.passed {
+        if !prot.passed || !lig.passed || !hpc.passed || !par.passed {
+            std::process::exit(2);
+        }
+        return;
+    }
+
+    if args.len() >= 2 && args[1] == "bench-parallel" {
+        let entries: usize = flag_value(&args, "--entries")
+            .and_then(|s| s.parse::<usize>().ok())
+            .unwrap_or(24)
+            .max(4);
+        let max_res: usize = flag_value(&args, "--residues")
+            .and_then(|s| s.parse::<usize>().ok())
+            .unwrap_or(1024)
+            .max(64);
+        let hw_threads = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1);
+        let threads: usize = flag_value(&args, "--threads")
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|&t| t > 0)
+            .unwrap_or(hw_threads);
+
+        let refs: Vec<_> = (0..entries)
+            .map(|k| {
+                let sz = match k % 3 {
+                    0 => max_res,
+                    1 => (max_res / 2).max(64),
+                    _ => (max_res / 4).max(64),
+                };
+                build_multi_domain_helix_bundle(sz, 90.0)
+            })
+            .collect();
+        let mods: Vec<_> = refs
+            .iter()
+            .enumerate()
+            .map(|(k, r)| {
+                let mut m = r.clone();
+                for (i, res) in m.iter_mut().enumerate() {
+                    let p = ((i + k * 7) as f64) * 0.29;
+                    let a = [0.2, 0.75, 1.6, 3.1, 0.1][i % 5];
+                    res.ca[0] += a * p.sin();
+                    res.ca[1] += a * p.cos();
+                    res.ca[2] += a * 0.4 * (p * 1.7).sin();
+                }
+                m
+            })
+            .collect();
+        let labels: Vec<String> = (0..entries).map(|k| format!("PROT_{k:03}")).collect();
+        let jobs: Vec<BatchPairJob<'_>> = (0..entries)
+            .map(|k| BatchPairJob {
+                label: &labels[k],
+                model: &mods[k],
+                reference: &refs[k],
+            })
+            .collect();
+        let total_res: usize = refs.iter().map(|r| r.len()).sum();
+
+        let ts0 = Instant::now();
+        let serial = audit_protein_batch_parallel(&jobs, 15.0, 1);
+        let ms_serial = ts0.elapsed().as_secs_f64() * 1e3;
+
+        let tp0 = Instant::now();
+        let parallel = audit_protein_batch_parallel(&jobs, 15.0, threads);
+        let ms_parallel = tp0.elapsed().as_secs_f64() * 1e3;
+
+        let mut max_diff = 0.0f64;
+        let mut total_pairs = 0u64;
+        let mut parity_ok = serial.len() == parallel.len();
+        for (a, b) in serial.iter().zip(parallel.iter()) {
+            total_pairs += b.n_local_pairs;
+            if a.label != b.label
+                || a.n_local_pairs != b.n_local_pairs
+                || a.steric_clashes_ca != b.steric_clashes_ca
+                || a.quarantined != b.quarantined
+            {
+                parity_ok = false;
+            }
+            if let (Some(x), Some(y)) = (a.lddt_ca, b.lddt_ca) {
+                let d = (x - y).abs();
+                if d > max_diff {
+                    max_diff = d;
+                }
+            } else if a.lddt_ca.is_some() != b.lddt_ca.is_some() {
+                parity_ok = false;
+            }
+        }
+        let speedup = ms_serial / ms_parallel.max(1e-6);
+        let throughput = (entries as f64) / (ms_parallel / 1e3).max(1e-6);
+
+        println!("Tupã Epistemic Verifier v0.4.0 — Wave-59 Multi-Core Work-Stealing Benchmark (EuroHPC WP2)");
+        println!(
+            "  Batch Workload  : {} heterogeneous pairs ({} total residues, {} local 15A pairs)",
+            entries, total_res, total_pairs
+        );
+        println!(
+            "  1 Thread vs {}T : {:.3} ms -> {:.3} ms · speedup={:.2}x · throughput={:.1} pairs/s",
+            threads, ms_serial, ms_parallel, speedup, throughput
+        );
+        println!(
+            "  Determinism     : parity_ok={} · max |Delta lDDT-Ca|={:.2e}",
+            parity_ok, max_diff
+        );
+        if !parity_ok || max_diff >= 1.0e-12 {
+            eprintln!("error: parallel determinism violation detected");
             std::process::exit(2);
         }
         return;
