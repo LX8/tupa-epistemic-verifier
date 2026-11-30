@@ -6,6 +6,7 @@ SPDX-PackageDownloadLocation = "https://github.com/LX8/tupa-epistemic-verifier"
 [[annotations]]
 path = [
     "src/**",
+    "tests/**",
     "Cargo.toml",
     ".github/**",
 ]

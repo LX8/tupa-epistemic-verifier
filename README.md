@@ -10,11 +10,11 @@
 
 ## Overview / Überblick
 
-`tupa-epistemic-verifier` (`v0.4.0`) is a zero-dependency, 100% Rust standard-library (`wasm32-unknown-unknown` + native CLI) severe-testing engine designed for independent researchers, computational biologists, and open-science maintainers:
+`tupa-epistemic-verifier` (`v0.5.0`) is a zero-dependency, 100% Rust standard-library (`wasm32-unknown-unknown` C-ABI exports + native CLI) severe-testing engine designed for independent researchers, computational biologists, and open-science maintainers:
 
 1. **AI-Generated Lean 4 Formal-Proof Soundness & Trust-Boundary Auditor (`audit-lean`, `riemann-audit`):** Strips comments/strings, detects soundness holes (`sorry`, `admit`, `axiom`, `native_decide`, `@[extern]`, `unsafe`, `skipKernelTC`) and elaborator bypasses (`MVarId.assign`, `kexactB`, `kcopy`), checks `lean-toolchain` advisories, and enforces multi-kernel (`leanprover/comparator` + `nanoda`) demarcation.
-2. **Biomolecular Structure & AlphaFold Calibration Auditor (`audit-protein`, `structural-selftest`):** Zero-dependency mmCIF `_atom_site` backbone parser, exact IUPAC $(\phi,\psi)$ Ramachandran geometry, $\mathrm{C}_\alpha$ bond-break and steric-clash detector, and superposition-free Mariani (2013) $\mathrm{lDDT\text{-}C}_\alpha$ vs. `pLDDT` calibration auditing — catching static-model overconfidence on metamorphic fold-switchers and flagging intrinsically disordered regions.
-3. **3D Molecular Physical-Field & Chirality Auditor (`audit-ligand`, `structural-selftest`):** Closed-form Grant–Pickup Gaussian 3D volumetric shape Tanimoto, Coulombic electrostatic potential (ESP) Tanimoto and signed Hodgkin index, directional 3D pharmacophore overlap (`ShEPhERD`-style physics), $SO(3)$-invariant signed tetrahedral chirality checks (PoseBusters failure mode), and `HETATM` protein–ligand steric-clash auditing.
+2. **Biomolecular Structure, Spatial/Parallel HPC & Global Fold Auditor (`audit-protein`, `audit-shard`, `bench-spatial`, `bench-parallel`):** Zero-dependency mmCIF `_atom_site` backbone & concatenated shard-stream parser, exact IUPAC $(\phi,\psi)$ Ramachandran geometry, $O(N)$ flat-CSR 3D spatial voxel cell-list + SoA Mariani (2013) $\mathrm{lDDT\text{-}C}_\alpha$ (`0.00e0` bit-parity, `9.1x–16.8x` single-core speedup), lock-free `std::thread::scope` multi-core work-stealing (`5.93x` on 6C/12T), and exact Horn (1987) unit-quaternion $SO(3)$ superposition (`det(R) = +1`, closing the distance-only mirror-enantiomer blindspot) with multi-seed Zhang–Skolnick (2004) `TM-score`.
+3. **CASP16 `lDDT-PLI`, PoseBusters `PB-Valid` & 3D Field Auditor (`audit-ligand`, `audit-complex`, `structural-selftest`):** OpenStructure CASP15–16 superposition-free `lDDT-PLI` ($R_0 = 6.0\,\text{\AA}$) + pocket-aligned ligand `RMSD`, PoseBusters (*Chem. Sci.* 2024) `0.75x` Bondi VdW clashes, covalent bounds, and `3×3` Jacobi `<= 0.25 Å` ring planarity, plus Grant–Pickup Gaussian 3D shape, Coulombic ESP / Hodgkin index, directional pharmacophores, and signed tetrahedral chirality (`25/25` severe-testing mutants killed, $S_{\mathrm{Mayo}} = 1.0000$).
 4. **Proper Scoring, Universal Coding & Non-Monotonic Truth Maintenance (`compress`, default self-check):** Calibrated `LogSumExp` cross-entropy, bounded Savage–Bregman Tsallis-$q$ scores, 5-order Vovk/CTW compression, Doyle non-monotonic JTMS (`0` zombie truths), FIPS 180-4 SHA-256 provenance, ISO 7064 ORCID validation, and synthetic DOI/arXiv blocking.
 
 ## Quick Verification
@@ -24,8 +24,11 @@ cargo test --release
 cargo run --release
 cargo run --release -- riemann-audit
 cargo run --release -- structural-selftest
-cargo run --release -- audit-protein path/to/AF-model.cif --ref path/to/pdb-ref.cif
-cargo run --release -- audit-ligand path/to/complex.cif --ligand 641 --chain A
+cargo run --release -- bench-spatial --residues 1863
+cargo run --release -- bench-parallel --entries 48 --residues 1024
+cargo run --release -- audit-protein path/to/AF-model.cif --ref path/to/pdb-ref.cif --spatial
+cargo run --release -- audit-complex path/to/model.cif --ref path/to/ref.cif --ligand 641 --chain A
+cargo run --release -- audit-shard path/to/models.cif --ref path/to/refs.cif --chain A
 ```
 
 See [docs/USAGE.md](./docs/USAGE.md) for full CLI flags, exit-code semantics, and Rust library API examples, and [paper/paper.md](./paper/paper.md) for the JOSS software manuscript draft.

@@ -898,6 +898,17 @@ elab "kexactB" t:term : tactic => do
         let err_orcid = verify_manifest_parity(cargo_toml, &bad_orcid_cff, codemeta_json).unwrap_err();
         assert!(err_orcid.iter().any(|e| e.contains("ORCID")), "expected ORCID failure, got {:?}", err_orcid);
     }
+
+    #[test]
+    fn test_wasm_c_abi_exports_positive_and_fail_closed() {
+        assert_eq!(wasm_verifier_version_hex(), 0x0005_0000);
+        assert_eq!(wasm_structural_severe_testing_selftest(0), 25);
+        assert!(wasm_structural_severe_testing_selftest(1) < 0);
+        assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
+        assert!((wasm_tm_score_d0(100) - tm_score_d0(100)).abs() < 1.0e-12);
+        assert!((wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0).abs() < 1.0e-12);
+        assert!(wasm_tsallis_two_class_bits(0.9, 2.0) < wasm_tsallis_two_class_bits(0.1, 2.0));
+    }
 }
 
 /// Zero-dependency software supply-chain parity verifier across `Cargo.toml`, `CITATION.cff`, and `codemeta.json`.
@@ -967,4 +978,57 @@ pub fn verify_manifest_parity(
     } else {
         Err(errors)
     }
+}
+
+// =============================================================================
+// WebAssembly / C-ABI Stable Exports (`wasm32-unknown-unknown` & FFI)
+// =============================================================================
+
+/// Packed semantic version (`0x00MM_mmpp` -> `0x0005_0000` for `v0.5.0`).
+#[no_mangle]
+pub extern "C" fn wasm_verifier_version_hex() -> u32 {
+    0x0005_0000
+}
+
+/// Runs all five biomolecular & spatial/parallel HPC severe-testing batteries (Waves 56–60).
+/// Returns total mutants killed (`25`) on full `S_Mayo = 1.0000` pass, or negative code fail-closed.
+#[no_mangle]
+pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> i32 {
+    let fault = allow_faults != 0;
+    let b1 = run_protein_severe_testing_battery(fault, false);
+    let b2 = run_ligand_severe_testing_battery(fault, false);
+    let b3 = run_spatial_hpc_severe_testing_battery(fault, false);
+    let b4 = run_parallel_stream_severe_testing_battery(fault, false);
+    let b5 = run_casp16_posebusters_severe_testing_battery(fault, false);
+    if fault || !b1.passed || !b2.passed || !b3.passed || !b4.passed || !b5.passed {
+        return -1;
+    }
+    (b1.mutants_killed
+        + b2.mutants_killed
+        + b3.mutants_killed
+        + b4.mutants_killed
+        + b5.mutants_killed) as i32
+}
+
+/// Zhang & Skolnick (2004) `d_0(L)` distance scale exported for WebAssembly callers.
+#[no_mangle]
+pub extern "C" fn wasm_tm_score_d0(target_len: u32) -> f64 {
+    tm_score_d0(target_len as usize)
+}
+
+/// Exact two-class calibrated LogSumExp cross-entropy (bits) exported for WebAssembly callers.
+#[no_mangle]
+pub extern "C" fn wasm_logsumexp_ce_two_class_bits(
+    logit_true: f64,
+    logit_other: f64,
+    temperature: f64,
+) -> f64 {
+    calibrated_cross_entropy_bits(&[logit_true, logit_other], 0, temperature)
+}
+
+/// Bounded Savage–Bregman Tsallis `q`-proper score (bits) for binary probability `prob_true`.
+#[no_mangle]
+pub extern "C" fn wasm_tsallis_two_class_bits(prob_true: f64, q: f64) -> f64 {
+    let p = prob_true.clamp(0.0, 1.0);
+    tsallis_proper_score_bits(&[p, 1.0 - p], 0, q)
 }

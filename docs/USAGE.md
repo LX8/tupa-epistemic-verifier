@@ -1,11 +1,11 @@
-# Usage & API Guide (`tupa-epistemic-verifier v0.4.0`)
+# Usage & API Guide (`tupa-epistemic-verifier v0.5.0`)
 
-`tupa-epistemic-verifier` builds cleanly with zero external crates (`[dependencies]` is empty) on Linux, macOS, and `wasm32-unknown-unknown`.
+`tupa-epistemic-verifier` builds cleanly with zero external crates (`[dependencies]` is empty) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (with stable `extern "C"` WebAssembly exports).
 
 ## 1. CLI Quickstart
 
 ```bash
-# Run full deterministic release test suite (including planted-defect mutants)
+# Run full deterministic release test suite (unit + WASM exports + CLI integration)
 cargo test --release
 
 # Self-check core epistemic scoring, JTMS retraction, citation & ORCID guards
@@ -17,14 +17,22 @@ cargo run --release -- riemann-audit
 # Audit an untrusted Lean 4 file against soundness holes & toolchain advisories
 cargo run --release -- audit-lean path/to/Solution.lean --toolchain leanprover/lean4:v4.33.1
 
-# Offline biomolecular & 3D interaction severe-testing battery (10/10 mutants killed, S_Mayo = 1.0000)
+# Offline biomolecular, spatial/parallel HPC & CASP16/PoseBusters battery (25/25 mutants killed, S_Mayo = 1.0000)
 cargo run --release -- structural-selftest
 
-# Audit an AlphaFold / Boltz / RFdiffusion mmCIF file against physical geometry and an experimental PDB reference
-cargo run --release -- audit-protein AF-P47992-F1-model_v6.cif --ref pdb_00002jp1.cif --ref-chain A
+# Reproducible O(N^2) vs 3D spatial voxel SoA & multi-core lock-free work-stealing benchmarks
+cargo run --release -- bench-spatial --residues 1863
+cargo run --release -- bench-parallel --entries 48 --residues 1024
 
-# Audit a protein-ligand mmCIF complex for backbone steric clashes and 3D shape/ESP sanity
+# Audit an AlphaFold / Boltz / RFdiffusion mmCIF file (Mariani lDDT-Ca + Horn SO(3) RMSD + Zhang-Skolnick TM-score)
+cargo run --release -- audit-protein AF-P47992-F1-model_v6.cif --ref pdb_00002jp1.cif --ref-chain A --spatial
+
+# Audit a protein-ligand mmCIF complex (PoseBusters 0.75x VdW clashes + 3D shape/ESP) or vs. experimental crystal (CASP16 lDDT-PLI)
 cargo run --release -- audit-ligand pdb_00004tzk.cif --ligand 641 --chain A
+cargo run --release -- audit-complex pred_complex.cif --ref crystal_complex.cif --ligand 641 --chain A
+
+# Audit concatenated multi-entry mmCIF shards in parallel (Lustre-friendly zero-copy stream)
+cargo run --release -- audit-shard models_shard.cif --ref refs_shard.cif --chain A
 
 # Universal 5-order Vovk/CTW compression + FIPS 180-4 SHA-256 provenance digest
 cargo run --release -- compress path/to/dataset.csv
