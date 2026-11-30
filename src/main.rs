@@ -5,18 +5,20 @@ use std::env;
 use std::fs;
 use std::time::Instant;
 use tupa_epistemic_verifier::{
-    adjudicate_lean4_submission_trust_boundary, audit_mmcif_shard_stream_parallel,
-    audit_posebusters_validity, audit_protein_backbone, audit_protein_batch_parallel,
-    audit_protein_ligand_clashes_spatial, build_multi_domain_helix_bundle,
-    calibrated_cross_entropy_bits, compare_model_vs_pdb_lddt_ca,
-    compare_model_vs_pdb_lddt_ca_spatial, compute_lddt_ca_and_pairs_bruteforce, compute_lddt_pli,
-    compute_tm_score_and_rmsd_ca, count_steric_clashes_ca_bruteforce,
-    count_steric_clashes_ca_spatial, detect_synthetic_citation_hallucination,
-    electrostatic_esp_similarity, evaluate_zeta23_montgomery_taylor_bounds, fisher_rao_geodesic_rad,
-    gaussian_shape_tanimoto, jtms_grounded_closure, parse_mmcif_backbone_chain,
-    parse_mmcif_hetatm_ligand, run_casp16_posebusters_severe_testing_battery,
-    run_ligand_severe_testing_battery, run_parallel_stream_severe_testing_battery,
-    run_protein_severe_testing_battery, run_spatial_hpc_severe_testing_battery,
+    adjudicate_lean4_submission_trust_boundary, align_named_ligand_atoms,
+    audit_mmcif_shard_stream_parallel, audit_posebusters_validity, audit_protein_backbone,
+    audit_protein_batch_parallel, audit_protein_ligand_clashes_spatial,
+    build_multi_domain_helix_bundle, calibrated_cross_entropy_bits, compare_model_vs_pdb_lddt_ca,
+    compare_model_vs_pdb_lddt_ca_spatial, compute_lddt_ca_and_pairs_bruteforce,
+    compute_symmetry_corrected_lddt_pli, compute_tm_score_and_rmsd_ca,
+    count_steric_clashes_ca_bruteforce, count_steric_clashes_ca_spatial, detect_planar_rings_5_6,
+    detect_synthetic_citation_hallucination, electrostatic_esp_similarity,
+    evaluate_zeta23_montgomery_taylor_bounds, fisher_rao_geodesic_rad, gaussian_shape_tanimoto,
+    infer_covalent_bonds_cordero, jtms_grounded_closure, parse_mmcif_backbone_chain,
+    parse_mmcif_hetatm_ligand, parse_mmcif_hetatm_ligand_named,
+    run_casp16_posebusters_severe_testing_battery, run_ligand_severe_testing_battery,
+    run_parallel_stream_severe_testing_battery, run_protein_severe_testing_battery,
+    run_spatial_hpc_severe_testing_battery, run_symmetry_topology_severe_testing_battery,
     scan_lean4_solution_source, sha256_hex, sqrt_jensen_shannon_metric, tsallis_proper_score_bits,
     validate_orcid_iso7064, vovk_ctw_compress_rate_bpb, BatchPairJob, JtmsJustification,
     LeanSourceStaticScan,
@@ -62,16 +64,19 @@ fn main() {
         let hpc = run_spatial_hpc_severe_testing_battery(false, false);
         let par = run_parallel_stream_severe_testing_battery(false, false);
         let pb = run_casp16_posebusters_severe_testing_battery(false, false);
+        let sym = run_symmetry_topology_severe_testing_battery(false, false);
         let total_killed = prot.mutants_killed
             + lig.mutants_killed
             + hpc.mutants_killed
             + par.mutants_killed
-            + pb.mutants_killed;
+            + pb.mutants_killed
+            + sym.mutants_killed;
         let total_mutants = prot.total_mutants
             + lig.total_mutants
             + hpc.total_mutants
             + par.total_mutants
-            + pb.total_mutants;
+            + pb.total_mutants
+            + sym.total_mutants;
         println!("Tupã Epistemic Verifier v{} — Biomolecular, Spatial/Parallel HPC & CASP16/PoseBusters Battery", VERSION);
         println!(
             "  [1] Protein Geometry & lDDT-Ca (Wave 56): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
@@ -94,13 +99,17 @@ fn main() {
             pb.passed, pb.mutants_killed, pb.total_mutants, pb.mayo_severity_power, pb.epistemic_demarcation_locked
         );
         println!(
+            "  [6] Cordero Topology, Auto-Rings & Symmetry BiSyRMSD (Wave 61): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+            sym.passed, sym.mutants_killed, sym.total_mutants, sym.mayo_severity_power, sym.epistemic_demarcation_locked
+        );
+        println!(
             "  Combined Severe-Testing Power: {}/{} mutants killed (S_Mayo = {:.4}) · Elapsed: {:.2} ms",
             total_killed,
             total_mutants,
             total_killed as f64 / total_mutants as f64,
             t0.elapsed().as_secs_f64() * 1e3
         );
-        if !prot.passed || !lig.passed || !hpc.passed || !par.passed || !pb.passed {
+        if !prot.passed || !lig.passed || !hpc.passed || !par.passed || !pb.passed || !sym.passed {
             std::process::exit(2);
         }
         return;
@@ -483,32 +492,64 @@ fn main() {
             }
         };
         let mod_prot = parse_mmcif_backbone_chain(&mod_src, chain);
-        let mod_lig = parse_mmcif_hetatm_ligand(&mod_src, comp_id, chain);
+        let mod_lig_named = parse_mmcif_hetatm_ligand_named(&mod_src, comp_id, chain);
         let ref_prot = parse_mmcif_backbone_chain(&ref_src, ref_chain);
-        let ref_lig = parse_mmcif_hetatm_ligand(&ref_src, comp_id, ref_chain);
-        if mod_prot.is_empty() || mod_lig.is_empty() || ref_prot.is_empty() || ref_lig.is_empty() {
+        let ref_lig_named = parse_mmcif_hetatm_ligand_named(&ref_src, comp_id, ref_chain);
+        if mod_prot.is_empty()
+            || mod_lig_named.is_empty()
+            || ref_prot.is_empty()
+            || ref_lig_named.is_empty()
+        {
             eprintln!(
                 "error: parsed model({} res, {} lig) vs ref({} res, {} lig) for '{}'",
-                mod_prot.len(), mod_lig.len(), ref_prot.len(), ref_lig.len(), comp_id
+                mod_prot.len(),
+                mod_lig_named.len(),
+                ref_prot.len(),
+                ref_lig_named.len(),
+                comp_id
             );
             std::process::exit(1);
         }
-        let Some(pli) = compute_lddt_pli(&mod_prot, &mod_lig, &ref_prot, &ref_lig, 6.0) else {
+        let Some((aligned_mod_named, _)) = align_named_ligand_atoms(&mod_lig_named, &ref_lig_named)
+        else {
+            eprintln!(
+                "error: ligand heavy-atom count mismatch model({}) vs ref({}) for '{}'",
+                mod_lig_named.len(),
+                ref_lig_named.len(),
+                comp_id
+            );
+            std::process::exit(2);
+        };
+        let Some(pli) = compute_symmetry_corrected_lddt_pli(
+            &mod_prot,
+            &mod_lig_named,
+            &ref_prot,
+            &ref_lig_named,
+            6.0,
+        ) else {
             eprintln!("error: unable to compute lDDT-PLI (mismatched ligand atoms or empty 6A pocket)");
             std::process::exit(2);
         };
+        // Infer Cordero (2008) covalent bond graph & chordless planar 5/6-rings directly from raw mmCIF
+        let inferred_bonds = infer_covalent_bonds_cordero(&aligned_mod_named);
+        let inferred_rings = detect_planar_rings_5_6(&aligned_mod_named, &inferred_bonds);
+        let ring_slices: Vec<&[usize]> = inferred_rings.iter().map(Vec::as_slice).collect();
+        let mod_lig_atoms: Vec<_> = aligned_mod_named.iter().map(|a| a.atom.clone()).collect();
         let pb = audit_posebusters_validity(
             &mod_prot,
-            &mod_lig,
-            &[],
-            &[],
-            Some(pli.pocket_aligned_ligand_rmsd),
+            &mod_lig_atoms,
+            &inferred_bonds,
+            &ring_slices,
+            Some(pli.bisy_rmsd),
         );
         let tm = compute_tm_score_and_rmsd_ca(&mod_prot, &ref_prot);
         let lddt_ca = compare_model_vs_pdb_lddt_ca_spatial(&mod_prot, &ref_prot, 15.0);
 
-        println!("Tupã Epistemic Verifier v{} — CASP16 lDDT-PLI & PoseBusters Complex Audit", VERSION);
-        println!("  Model vs Ref    : {} vs {} (ligand {} = {} heavy atoms)", model_path, ref_path, comp_id, mod_lig.len());
+        println!("Tupã Epistemic Verifier v{} — CASP16 lDDT-PLI, BiSyRMSD & PoseBusters Complex Audit", VERSION);
+        println!(
+            "  Model vs Ref    : {} vs {} (ligand {} = {} heavy atoms · id_aligned={})",
+            model_path, ref_path, comp_id, mod_lig_atoms.len(), pli.aligned_by_atom_id
+        );
         println!("  Model SHA-256   : {}", sha256_hex(mod_src.as_bytes()));
         if let Some(ref c) = lddt_ca {
             println!("  Backbone lDDT-Ca: {:.4} ({} matched res, {} local pairs)", c.lddt_ca, c.matched_residues, c.n_local_pairs);
@@ -517,15 +558,29 @@ fn main() {
             println!("  Global Fold SO3 : TM-score={:.4} · Horn RMSD-Ca={:.3} A · det(R)={:+.6}", t.tm_score, t.rmsd_ca, t.det_rotation);
         }
         println!(
-            "  CASP16 lDDT-PLI : {:.4} ({} interface pairs <6A, {} pocket res) · pocket_lig_RMSD={:.3} A",
-            pli.lddt_pli, pli.n_interface_pairs, pli.matched_pocket_residues, pli.pocket_aligned_ligand_rmsd
+            "  CASP16 lDDT-PLI : {:.4} ({} interface pairs <6A, {} pocket res) · BiSyRMSD={:.3} A (naive={:.3} A, auts={})",
+            pli.lddt_pli,
+            pli.n_interface_pairs,
+            pli.matched_pocket_residues,
+            pli.bisy_rmsd,
+            pli.naive_pocket_rmsd,
+            pli.n_automorphisms_checked
         );
         println!(
-            "  PoseBusters PB  : vdw_clashes(<0.75x)={} · min_vdw_ratio={:.3}x · internal_clashes={} · pb_valid={} · rmsd<=2A={:?}",
-            pb.protein_ligand_vdw_clashes, pb.min_protein_ligand_vdw_ratio, pb.internal_ligand_vdw_clashes, pb.pb_valid, pb.rmsd_le_2a_ok
+            "  PoseBusters PB  : bonds={} (bad={}) · planar_rings={} (max_dev={:.3} A, ok={}) · vdw_clashes(<0.75x)={} (min={:.3}x) · internal={} · pb_valid={} · rmsd<=2A={:?}",
+            inferred_bonds.len(),
+            pb.bond_length_violations,
+            inferred_rings.len(),
+            pb.max_ring_plane_deviation_angstrom,
+            pb.planar_groups_ok,
+            pb.protein_ligand_vdw_clashes,
+            pb.min_protein_ligand_vdw_ratio,
+            pb.internal_ligand_vdw_clashes,
+            pb.pb_valid,
+            pb.rmsd_le_2a_ok
         );
         println!("  Elapsed         : {:.2} ms", t0.elapsed().as_secs_f64() * 1e3);
-        if !pb.pb_valid || pli.pocket_aligned_ligand_rmsd > 2.0 || pli.lddt_pli < 0.50 {
+        if !pb.pb_valid || pli.bisy_rmsd > 2.0 || pli.lddt_pli < 0.50 {
             std::process::exit(2);
         }
         return;
@@ -687,9 +742,10 @@ fn main() {
     let hpc = run_spatial_hpc_severe_testing_battery(false, false);
     let par = run_parallel_stream_severe_testing_battery(false, false);
     let pb = run_casp16_posebusters_severe_testing_battery(false, false);
-    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed;
-    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed;
-    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants;
+    let sym = run_symmetry_topology_severe_testing_battery(false, false);
+    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed;
+    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed;
+    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants;
 
     println!("Tupã Epistemic Verifier v{} (100% std-Rust · Zero Cloud · GPL-3.0-or-later)", VERSION);
     println!("  • LogSumExp Cross-Entropy : {:.4} bits (τ*=0.43) vs {:.4} bits (raw τ=1.00)", ce_cal, ce_raw);

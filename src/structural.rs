@@ -3278,6 +3278,793 @@ pub fn run_casp16_posebusters_severe_testing_battery(
     }
 }
 
+// =============================================================================
+// Wave 61 (Cordero 2008 Covalent Topology + Named HETATM Alignment +
+// Element-Typed Automorphism Symmetry-Corrected CASP15/16 BiSyRMSD & lDDT-PLI):
+// Closes the empty-topology blindspot on raw mmCIF files by inferring covalent
+// bonds and chordless planar 5/6-membered aromatic rings directly from 3D
+// coordinates, aligning shuffled ligand atom orderings by `label_atom_id`, and
+// computing exact symmetry-corrected `BiSyRMSD` and `lDDT-PLI` (Robin et al.
+// 2023, *Proteins* 91:1811–1821; Cordero et al. 2008, *Dalton Trans.* 2832).
+// =============================================================================
+
+/// Heavy ligand atom parsed from mmCIF `_atom_site` preserving canonical `atom_id` and element symbol.
+#[derive(Clone, Debug)]
+pub struct NamedLigandAtom {
+    pub atom_id: String,
+    pub element: String,
+    pub atom: MolAtom3D,
+}
+
+/// Symmetry-corrected CASP15/16 OpenStructure `lDDT-PLI` + `BiSyRMSD` report.
+#[derive(Clone, Debug)]
+pub struct SymmetryPliReport {
+    pub lddt_pli: f64,
+    pub n_interface_pairs: u64,
+    pub matched_pocket_residues: usize,
+    pub bisy_rmsd: f64,
+    pub naive_pocket_rmsd: f64,
+    pub n_automorphisms_checked: usize,
+    pub aligned_by_atom_id: bool,
+}
+
+/// Cordero et al. (2008, *Dalton Trans.*, pp. 2832–2838, DOI `10.1039/B801115J`) single-bond
+/// covalent atomic radii (Angstrom) for organic, heteroaromatic, and metalloprotein ligand heavy atoms.
+#[inline]
+pub fn cordero_covalent_radius(element: &str) -> f64 {
+    match element.trim().to_ascii_uppercase().as_str() {
+        "H" => 0.31,
+        "B" => 0.84,
+        "C" => 0.76,
+        "N" => 0.71,
+        "O" => 0.66,
+        "F" => 0.57,
+        "SI" => 1.11,
+        "P" => 1.07,
+        "S" => 1.05,
+        "CL" => 1.02,
+        "SE" => 1.20,
+        "BR" => 1.20,
+        "I" => 1.39,
+        "MG" => 1.41,
+        "CA" => 1.76,
+        "MN" => 1.39,
+        "FE" => 1.32,
+        "CO" => 1.26,
+        "NI" => 1.24,
+        "CU" => 1.32,
+        "ZN" => 1.22,
+        _ => 0.77,
+    }
+}
+
+/// Pure-Rust mmCIF `HETATM` heavy-atom ligand parser preserving `_atom_site.label_atom_id` and
+/// `_atom_site.type_symbol` for order-independent alignment and Cordero covalent topology perception.
+pub fn parse_mmcif_hetatm_ligand_named(
+    mmcif_text: &str,
+    target_comp_id: &str,
+    preferred_chain: Option<&str>,
+) -> Vec<NamedLigandAtom> {
+    let mut in_loop = false;
+    let mut reading_atom_headers = false;
+    let mut in_atom_rows = false;
+    let mut headers: Vec<&str> = Vec::new();
+    let (mut idx_group, mut idx_comp, mut idx_label_asym, mut idx_auth_asym) =
+        (None, None, None, None);
+    let (mut idx_label_atom, mut idx_auth_atom) = (None, None);
+    let (mut idx_alt, mut idx_elem, mut idx_x, mut idx_y, mut idx_z, mut idx_model) =
+        (None, None, None, None, None, None);
+
+    let want_comp = target_comp_id.to_ascii_uppercase();
+    let mut locked_chain: Option<String> = preferred_chain.map(str::to_string);
+    let mut out = Vec::new();
+
+    for raw_line in mmcif_text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line == "loop_" {
+            if in_atom_rows {
+                break;
+            }
+            in_loop = true;
+            reading_atom_headers = false;
+            headers.clear();
+            continue;
+        }
+        if in_loop && line.starts_with('_') {
+            if line.starts_with("_atom_site.") {
+                reading_atom_headers = true;
+                headers.push(line);
+            } else if reading_atom_headers {
+                in_loop = false;
+                reading_atom_headers = false;
+                headers.clear();
+            } else {
+                in_loop = false;
+            }
+            continue;
+        }
+        if reading_atom_headers && !line.starts_with('_') {
+            reading_atom_headers = false;
+            in_loop = false;
+            in_atom_rows = true;
+            for (i, h) in headers.iter().enumerate() {
+                match *h {
+                    "_atom_site.group_PDB" => idx_group = Some(i),
+                    "_atom_site.label_comp_id" => idx_comp = Some(i),
+                    "_atom_site.label_asym_id" => idx_label_asym = Some(i),
+                    "_atom_site.auth_asym_id" => idx_auth_asym = Some(i),
+                    "_atom_site.label_atom_id" => idx_label_atom = Some(i),
+                    "_atom_site.auth_atom_id" => idx_auth_atom = Some(i),
+                    "_atom_site.label_alt_id" => idx_alt = Some(i),
+                    "_atom_site.type_symbol" => idx_elem = Some(i),
+                    "_atom_site.Cartn_x" => idx_x = Some(i),
+                    "_atom_site.Cartn_y" => idx_y = Some(i),
+                    "_atom_site.Cartn_z" => idx_z = Some(i),
+                    "_atom_site.pdbx_PDB_model_num" => idx_model = Some(i),
+                    _ => {}
+                }
+            }
+        }
+        if in_atom_rows {
+            if line.starts_with('#') || line.starts_with("data_") || line.starts_with('_') {
+                break;
+            }
+            let toks = split_mmcif_tokens(line);
+            if toks.len() < headers.len() {
+                continue;
+            }
+            if let Some(ig) = idx_group {
+                if toks[ig] != "HETATM" {
+                    continue;
+                }
+            }
+            if let Some(im) = idx_model {
+                if toks[im] != "1" {
+                    continue;
+                }
+            }
+            if let Some(ia) = idx_alt {
+                let alt = toks[ia];
+                if alt != "." && alt != "?" && alt != "A" {
+                    continue;
+                }
+            }
+            let comp = idx_comp.map(|i| toks[i]).unwrap_or("");
+            if !comp.eq_ignore_ascii_case(&want_comp) {
+                continue;
+            }
+            let elem = idx_elem.map(|i| toks[i]).unwrap_or("C");
+            if elem.eq_ignore_ascii_case("H") || elem.eq_ignore_ascii_case("D") {
+                continue;
+            }
+            let auth_ch = idx_auth_asym.map(|i| toks[i]).unwrap_or("");
+            let label_ch = idx_label_asym.map(|i| toks[i]).unwrap_or("");
+            if let Some(ref want) = locked_chain {
+                if auth_ch != want.as_str() && label_ch != want.as_str() {
+                    continue;
+                }
+            } else {
+                let first = if !auth_ch.is_empty() && auth_ch != "." && auth_ch != "?" {
+                    auth_ch
+                } else {
+                    label_ch
+                };
+                locked_chain = Some(first.to_string());
+            }
+            let (Some(ix), Some(iy), Some(iz)) = (idx_x, idx_y, idx_z) else {
+                continue;
+            };
+            let (Ok(x), Ok(y), Ok(z)) = (
+                toks[ix].parse::<f64>(),
+                toks[iy].parse::<f64>(),
+                toks[iz].parse::<f64>(),
+            ) else {
+                continue;
+            };
+            let atom_id_raw = idx_label_atom
+                .map(|i| toks[i])
+                .filter(|s| !s.is_empty() && *s != "." && *s != "?")
+                .or_else(|| {
+                    idx_auth_atom
+                        .map(|i| toks[i])
+                        .filter(|s| !s.is_empty() && *s != "." && *s != "?")
+                })
+                .unwrap_or("");
+            let elem_upper = elem.to_ascii_uppercase();
+            let approx_q = match elem_upper.as_str() {
+                "O" => -0.45,
+                "N" => -0.30,
+                "F" | "CL" => -0.15,
+                "S" | "P" => 0.15,
+                _ => 0.08,
+            };
+            out.push(NamedLigandAtom {
+                atom_id: atom_id_raw.to_string(),
+                element: elem_upper,
+                atom: MolAtom3D {
+                    pos: [x, y, z],
+                    vdw_radius: bondi_vdw_radius(elem),
+                    partial_charge: approx_q,
+                },
+            });
+        }
+    }
+    out
+}
+
+/// Align model ligand heavy atoms to reference ligand ordering by unique `atom_id` (handling
+/// shuffled AlphaFold3 / Boltz-2 / PDB row orders), falling back to positional order when IDs
+/// are absent. Returns `(reordered_model, aligned_by_atom_id)` or `None` on length/ID mismatch.
+pub fn align_named_ligand_atoms(
+    model: &[NamedLigandAtom],
+    reference: &[NamedLigandAtom],
+) -> Option<(Vec<NamedLigandAtom>, bool)> {
+    let n = reference.len();
+    if n == 0 || model.len() != n {
+        return None;
+    }
+    let all_named = reference.iter().all(|a| !a.atom_id.is_empty())
+        && model.iter().all(|a| !a.atom_id.is_empty());
+    if all_named {
+        let mut by_id: HashMap<String, usize> = HashMap::with_capacity(n * 2);
+        let mut unique = true;
+        for (i, a) in model.iter().enumerate() {
+            if by_id.insert(a.atom_id.to_ascii_uppercase(), i).is_some() {
+                unique = false;
+                break;
+            }
+        }
+        if unique {
+            let mut reordered = Vec::with_capacity(n);
+            let mut all_found = true;
+            for r in reference {
+                if let Some(&mi) = by_id.get(&r.atom_id.to_ascii_uppercase()) {
+                    reordered.push(model[mi].clone());
+                } else {
+                    all_found = false;
+                    break;
+                }
+            }
+            if all_found {
+                return Some((reordered, true));
+            }
+        }
+    }
+    Some((model.to_vec(), false))
+}
+
+/// Infer covalent bonds purely from 3D coordinates using Cordero et al. (2008) single-bond
+/// covalent radii: `0.40 A <= d(i, j) <= min(1.25 * (r_cov(i) + r_cov(j)), 2.44 A)`.
+pub fn infer_covalent_bonds_cordero(atoms: &[NamedLigandAtom]) -> Vec<(usize, usize)> {
+    let n = atoms.len();
+    let radii: Vec<f64> = atoms
+        .iter()
+        .map(|a| cordero_covalent_radius(&a.element))
+        .collect();
+    let mut bonds = Vec::new();
+    for i in 0..n {
+        for j in (i + 1)..n {
+            let d = vec3_dist(atoms[i].atom.pos, atoms[j].atom.pos);
+            let upper = (1.25 * (radii[i] + radii[j])).min(2.44);
+            if d >= 0.40 && d <= upper {
+                bonds.push((i, j));
+            }
+        }
+    }
+    bonds
+}
+
+/// Detect unique chordless 5- and 6-membered conjugated/aromatic planar ring candidates purely
+/// from an inferred covalent bond graph using the dimensionless Cordero bond-order ratio
+/// `mean(d / (r_cov(u) + r_cov(v))) <= 0.975` (separating aromatic/buckled rings from saturated
+/// `sp3` aliphatic chairs at `~1.013`).
+pub fn detect_planar_rings_5_6(
+    atoms: &[NamedLigandAtom],
+    bonds: &[(usize, usize)],
+) -> Vec<Vec<usize>> {
+    let n = atoms.len();
+    if n < 5 {
+        return Vec::new();
+    }
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
+    for &(u, v) in bonds {
+        if u < n && v < n && u != v {
+            if !adj[u].contains(&v) {
+                adj[u].push(v);
+            }
+            if !adj[v].contains(&u) {
+                adj[v].push(u);
+            }
+        }
+    }
+    for nbrs in &mut adj {
+        nbrs.sort_unstable();
+    }
+
+    let has_edge = |u: usize, v: usize| -> bool { adj[u].binary_search(&v).is_ok() };
+    let mut seen: Vec<Vec<usize>> = Vec::new();
+
+    fn canonicalize_cycle(cyc: &[usize]) -> Vec<usize> {
+        let len = cyc.len();
+        let min_pos = (0..len).min_by_key(|&i| cyc[i]).unwrap_or(0);
+        let fwd: Vec<usize> = (0..len).map(|k| cyc[(min_pos + k) % len]).collect();
+        let rev: Vec<usize> = (0..len)
+            .map(|k| cyc[(min_pos + len - k) % len])
+            .collect();
+        if fwd <= rev { fwd } else { rev }
+    }
+
+    let mut path = Vec::with_capacity(6);
+    for start in 0..n {
+        if adj[start].len() < 2 || adj[start].len() > 3 {
+            continue;
+        }
+        path.clear();
+        path.push(start);
+        // Bounded DFS up to depth 6 for chordless 5- and 6-cycles rooted at lowest index `start`
+        fn dfs(
+            start: usize,
+            cur: usize,
+            adj: &[Vec<usize>],
+            path: &mut Vec<usize>,
+            out: &mut Vec<Vec<usize>>,
+        ) {
+            let depth = path.len();
+            for &nxt in &adj[cur] {
+                if nxt == start && (depth == 5 || depth == 6) {
+                    // Verify chordless: no edges between non-adjacent vertices in cycle
+                    let mut chordless = true;
+                    for a in 0..depth {
+                        for b in (a + 2)..depth {
+                            if a == 0 && b == depth - 1 {
+                                continue;
+                            }
+                            if adj[path[a]].binary_search(&path[b]).is_ok() {
+                                chordless = false;
+                                break;
+                            }
+                        }
+                        if !chordless {
+                            break;
+                        }
+                    }
+                    if chordless {
+                        out.push(path.clone());
+                    }
+                    continue;
+                }
+                if depth >= 6 || nxt <= start || adj[nxt].len() < 2 || adj[nxt].len() > 3 {
+                    continue;
+                }
+                if !path.contains(&nxt) {
+                    path.push(nxt);
+                    dfs(start, nxt, adj, path, out);
+                    path.pop();
+                }
+            }
+        }
+        let mut raw_cycles = Vec::new();
+        dfs(start, start, &adj, &mut path, &mut raw_cycles);
+        for cyc in raw_cycles {
+            let canon = canonicalize_cycle(&cyc);
+            if seen.contains(&canon) {
+                continue;
+            }
+            let len = canon.len();
+            let mut ratio_sum = 0.0f64;
+            for k in 0..len {
+                let u = canon[k];
+                let v = canon[(k + 1) % len];
+                if !has_edge(u, v) {
+                    ratio_sum = 10.0 * (len as f64);
+                    break;
+                }
+                let d = vec3_dist(atoms[u].atom.pos, atoms[v].atom.pos);
+                let ideal_single = (cordero_covalent_radius(&atoms[u].element)
+                    + cordero_covalent_radius(&atoms[v].element))
+                .max(0.5);
+                ratio_sum += d / ideal_single;
+            }
+            if (ratio_sum / (len as f64)) <= 0.975 {
+                seen.push(canon);
+            }
+        }
+    }
+    seen.sort();
+    seen
+}
+
+/// Enumerate element- and connectivity-preserving graph automorphisms of a ligand covalent graph
+/// (deterministically capped at `max_automorphisms` for bounded sub-millisecond runtime).
+pub fn enumerate_ligand_automorphisms(
+    atoms: &[NamedLigandAtom],
+    bonds: &[(usize, usize)],
+    max_automorphisms: usize,
+) -> Vec<Vec<usize>> {
+    let n = atoms.len();
+    let identity: Vec<usize> = (0..n).collect();
+    if n == 0 || max_automorphisms == 0 {
+        return Vec::new();
+    }
+    if n == 1 || n > 64 {
+        return vec![identity];
+    }
+
+    let mut adj_mat = vec![vec![false; n]; n];
+    let mut deg = vec![0usize; n];
+    for &(u, v) in bonds {
+        if u < n && v < n && u != v && !adj_mat[u][v] {
+            adj_mat[u][v] = true;
+            adj_mat[v][u] = true;
+            deg[u] += 1;
+            deg[v] += 1;
+        }
+    }
+
+    // Refine vertex invariants with sorted neighbor element+degree multiset to prune backtracking
+    let sigs: Vec<(String, usize, Vec<(String, usize)>)> = (0..n)
+        .map(|u| {
+            let mut ns: Vec<(String, usize)> = (0..n)
+                .filter(|&v| adj_mat[u][v])
+                .map(|v| (atoms[v].element.clone(), deg[v]))
+                .collect();
+            ns.sort();
+            (atoms[u].element.clone(), deg[u], ns)
+        })
+        .collect();
+
+    let mut out: Vec<Vec<usize>> = Vec::new();
+    let mut perm = vec![usize::MAX; n];
+    let mut used = vec![false; n];
+
+    fn backtrack(
+        u: usize,
+        n: usize,
+        adj: &[Vec<bool>],
+        sigs: &[(String, usize, Vec<(String, usize)>)],
+        perm: &mut [usize],
+        used: &mut [bool],
+        max_out: usize,
+        out: &mut Vec<Vec<usize>>,
+    ) {
+        if out.len() >= max_out {
+            return;
+        }
+        if u == n {
+            out.push(perm.to_vec());
+            return;
+        }
+        for cand in 0..n {
+            if used[cand] || sigs[cand] != sigs[u] {
+                continue;
+            }
+            let mut ok = true;
+            for prev in 0..u {
+                if adj[u][prev] != adj[cand][perm[prev]] {
+                    ok = false;
+                    break;
+                }
+            }
+            if ok {
+                perm[u] = cand;
+                used[cand] = true;
+                backtrack(u + 1, n, adj, sigs, perm, used, max_out, out);
+                used[cand] = false;
+                perm[u] = usize::MAX;
+                if out.len() >= max_out {
+                    return;
+                }
+            }
+        }
+    }
+
+    backtrack(0, n, &adj_mat, &sigs, &mut perm, &mut used, max_automorphisms, &mut out);
+    if out.is_empty() {
+        out.push(identity);
+    }
+    out
+}
+
+/// Symmetry-corrected CASP15/16 OpenStructure `lDDT-PLI` + `BiSyRMSD` (Robin et al. 2023,
+/// *Proteins* 91:1811–1821): aligns shuffled ligands by `label_atom_id`, superposes the `8 A`
+/// binding pocket once via Horn `SO(3)`, and optimizes over element-typed covalent graph
+/// automorphisms (forgiving symmetric ring flips while catching unsymmetric heterocycle flips).
+pub fn compute_symmetry_corrected_lddt_pli(
+    model_prot: &[ProteinBackboneResidue],
+    model_lig_named: &[NamedLigandAtom],
+    ref_prot: &[ProteinBackboneResidue],
+    ref_lig_named: &[NamedLigandAtom],
+    inclusion_radius: f64,
+) -> Option<SymmetryPliReport> {
+    if !inclusion_radius.is_finite() || inclusion_radius <= 0.0 {
+        return None;
+    }
+    let (aligned_model_named, aligned_by_atom_id) =
+        align_named_ligand_atoms(model_lig_named, ref_lig_named)?;
+    let (pairs, _) = align_backbone_residue_pairs(model_prot, ref_prot)?;
+
+    let ref_bonds = infer_covalent_bonds_cordero(ref_lig_named);
+    let perms = enumerate_ligand_automorphisms(ref_lig_named, &ref_bonds, 128);
+
+    let r0_sq = inclusion_radius * inclusion_radius;
+    let pocket_sq = 8.0 * 8.0;
+    let mut pocket_mob = Vec::new();
+    let mut pocket_tgt = Vec::new();
+    let mut all_mob = Vec::with_capacity(pairs.len());
+    let mut all_tgt = Vec::with_capacity(pairs.len());
+    let mut interface_atoms: Vec<([f64; 3], [f64; 3])> = Vec::new();
+
+    for &(mi, ri) in &pairs {
+        let mr = &model_prot[mi];
+        let rr = &ref_prot[ri];
+        all_mob.push(mr.ca);
+        all_tgt.push(rr.ca);
+
+        let mut in_pocket = false;
+        let atom_pairs: [(Option<[f64; 3]>, Option<[f64; 3]>); 3] = [
+            (mr.n, rr.n),
+            (Some(mr.ca), Some(rr.ca)),
+            (mr.c, rr.c),
+        ];
+        for (mp_opt, rp_opt) in atom_pairs {
+            let (Some(mp), Some(rp)) = (mp_opt, rp_opt) else {
+                continue;
+            };
+            let mut near_r0 = false;
+            for r_atom in ref_lig_named {
+                let d_sq = {
+                    let dx = rp[0] - r_atom.atom.pos[0];
+                    let dy = rp[1] - r_atom.atom.pos[1];
+                    let dz = rp[2] - r_atom.atom.pos[2];
+                    dx * dx + dy * dy + dz * dz
+                };
+                if d_sq < pocket_sq {
+                    in_pocket = true;
+                }
+                if d_sq < r0_sq {
+                    near_r0 = true;
+                }
+            }
+            if near_r0 {
+                interface_atoms.push((mp, rp));
+            }
+        }
+        if in_pocket {
+            pocket_mob.push(mr.ca);
+            pocket_tgt.push(rr.ca);
+        }
+    }
+
+    // Precompute reference interface pairs `(interface_atom_idx, ref_lig_idx, d_ref)`
+    let mut ref_contacts: Vec<(usize, usize, f64)> = Vec::new();
+    for (ai, &(_, rp)) in interface_atoms.iter().enumerate() {
+        for (k, r_atom) in ref_lig_named.iter().enumerate() {
+            let dx = rp[0] - r_atom.atom.pos[0];
+            let dy = rp[1] - r_atom.atom.pos[1];
+            let dz = rp[2] - r_atom.atom.pos[2];
+            let d_sq = dx * dx + dy * dy + dz * dz;
+            if d_sq < r0_sq {
+                ref_contacts.push((ai, k, d_sq.sqrt()));
+            }
+        }
+    }
+    if ref_contacts.is_empty() {
+        return None;
+    }
+
+    let sup = if pocket_mob.len() >= 3 {
+        horn_optimal_so3_superposition(&pocket_mob, &pocket_tgt, None)?
+    } else {
+        horn_optimal_so3_superposition(&all_mob, &all_tgt, None)?
+    };
+    let mapped_mod_lig: Vec<[f64; 3]> = aligned_model_named
+        .iter()
+        .map(|a| apply_rigid_transform(&sup.rotation, sup.translation, a.atom.pos))
+        .collect();
+
+    let n_lig = ref_lig_named.len() as f64;
+    let mut naive_sq = 0.0f64;
+    for k in 0..ref_lig_named.len() {
+        let d = vec3_dist(mapped_mod_lig[k], ref_lig_named[k].atom.pos);
+        naive_sq += d * d;
+    }
+    let naive_pocket_rmsd = (naive_sq / n_lig).sqrt();
+
+    let mut best_bisy_rmsd = naive_pocket_rmsd;
+    let mut best_lddt_pli = 0.0f64;
+    let n_contacts = ref_contacts.len() as u64;
+
+    for perm in &perms {
+        let mut sq = 0.0f64;
+        for (k, &pk) in perm.iter().enumerate() {
+            let d = vec3_dist(mapped_mod_lig[pk], ref_lig_named[k].atom.pos);
+            sq += d * d;
+        }
+        let rmsd = (sq / n_lig).sqrt();
+        if rmsd < best_bisy_rmsd {
+            best_bisy_rmsd = rmsd;
+        }
+
+        let mut preserved = 0.0f64;
+        for &(ai, k, d_ref) in &ref_contacts {
+            let mp = interface_atoms[ai].0;
+            let ml = aligned_model_named[perm[k]].atom.pos;
+            let err = (vec3_dist(mp, ml) - d_ref).abs();
+            let mut hits = 0.0f64;
+            if err < 0.5 { hits += 0.25; }
+            if err < 1.0 { hits += 0.25; }
+            if err < 2.0 { hits += 0.25; }
+            if err < 4.0 { hits += 0.25; }
+            preserved += hits;
+        }
+        let pli = preserved / (n_contacts as f64);
+        if pli > best_lddt_pli {
+            best_lddt_pli = pli;
+        }
+    }
+
+    Some(SymmetryPliReport {
+        lddt_pli: best_lddt_pli,
+        n_interface_pairs: n_contacts,
+        matched_pocket_residues: pocket_mob.len(),
+        bisy_rmsd: best_bisy_rmsd,
+        naive_pocket_rmsd,
+        n_automorphisms_checked: perms.len(),
+        aligned_by_atom_id,
+    })
+}
+
+/// Wave-61 Covalent Topology, Raw-mmCIF Ring Perception & Symmetry-Corrected `BiSyRMSD`/`lDDT-PLI`
+/// Severe-Testing Battery (5 Popperian mutants).
+pub fn run_symmetry_topology_severe_testing_battery(
+    allow_unsymmetric_flip: bool,
+    allow_raw_cif_warped_ring: bool,
+) -> StructuralSevereTestReceipt {
+    let ref_prot = build_ideal_alpha_helix_backbone(36, 94.0);
+    let axis_raw = vec3_sub(ref_prot[35].ca, ref_prot[0].ca);
+    let axis_len = vec3_norm(axis_raw).max(1.0e-12);
+    let axis = [axis_raw[0] / axis_len, axis_raw[1] / axis_len, axis_raw[2] / axis_len];
+    let mid_ca = ref_prot[18].ca;
+    let rel = vec3_sub(mid_ca, ref_prot[0].ca);
+    let proj = vec3_dot(rel, axis);
+    let on_axis = [
+        ref_prot[0].ca[0] + proj * axis[0],
+        ref_prot[0].ca[1] + proj * axis[1],
+        ref_prot[0].ca[2] + proj * axis[2],
+    ];
+    let rad_raw = vec3_sub(mid_ca, on_axis);
+    let rad_len = vec3_norm(rad_raw).max(1.0e-12);
+    let radial = [rad_raw[0] / rad_len, rad_raw[1] / rad_len, rad_raw[2] / rad_len];
+    let tangent = vec3_cross(axis, radial);
+
+    let center = [
+        mid_ca[0] + 4.3 * radial[0],
+        mid_ca[1] + 4.3 * radial[1],
+        mid_ca[2] + 4.3 * radial[2],
+    ];
+    let r_ring = 1.40f64;
+    let make_ring = |elems: [&str; 6], phase_shift: usize, buckle0: f64| -> Vec<NamedLigandAtom> {
+        let mut out = Vec::with_capacity(6);
+        for k in 0..6 {
+            let slot = (k + phase_shift) % 6;
+            let (sa, ca) = ((slot as f64) * core::f64::consts::FRAC_PI_3).sin_cos();
+            let b = if k == 0 { buckle0 } else { 0.0 };
+            let el = elems[k];
+            out.push(NamedLigandAtom {
+                atom_id: format!("{}{}", el, k + 1),
+                element: el.to_string(),
+                atom: MolAtom3D {
+                    pos: [
+                        center[0] + r_ring * (ca * axis[0] + sa * tangent[0]) + b * radial[0],
+                        center[1] + r_ring * (ca * axis[1] + sa * tangent[1]) + b * radial[1],
+                        center[2] + r_ring * (ca * axis[2] + sa * tangent[2]) + b * radial[2],
+                    ],
+                    vdw_radius: bondi_vdw_radius(el),
+                    partial_charge: 0.0,
+                },
+            });
+        }
+        out
+    };
+
+    let ref_benz = make_ring(["C"; 6], 0, 0.0);
+    // Mutant 1 (Positive Symmetry Control): 180-deg rotated benzene (phase_shift = 3 -> naive RMSD = 2.80 A, BiSyRMSD = 0.00 A!)
+    let rot_benz = make_ring(["C"; 6], 3, 0.0);
+    let sym_rep = compute_symmetry_corrected_lddt_pli(&ref_prot, &rot_benz, &ref_prot, &ref_benz, 6.0);
+    let sym_benzene_ok = sym_rep
+        .as_ref()
+        .map(|s| {
+            s.n_automorphisms_checked == 12
+                && s.naive_pocket_rmsd > 2.4
+                && s.bisy_rmsd < 1.0e-10
+                && (s.lddt_pli - 1.0).abs() < 1.0e-10
+        })
+        .unwrap_or(false);
+
+    // Mutant 2 (Positive Shuffled-Order Control): Reversed HETATM rows aligned by `label_atom_id`
+    let mut shuf_benz = ref_benz.clone();
+    shuf_benz.reverse();
+    let shuf_rep =
+        compute_symmetry_corrected_lddt_pli(&ref_prot, &shuf_benz, &ref_prot, &ref_benz, 6.0);
+    let shuffled_aligned_ok = shuf_rep
+        .as_ref()
+        .map(|s| s.aligned_by_atom_id && s.bisy_rmsd < 1.0e-10 && (s.lddt_pli - 1.0).abs() < 1.0e-10)
+        .unwrap_or(false);
+
+    // Mutant 3 (Negative Control): Warped benzene ring (0.65 A buckle) caught purely from inferred Cordero graph + 6-ring perception
+    let warped_benz = make_ring(["C"; 6], 0, 0.65);
+    let w_bonds = infer_covalent_bonds_cordero(&warped_benz);
+    let w_rings = detect_planar_rings_5_6(&warped_benz, &w_bonds);
+    let w_ring_slices: Vec<&[usize]> = w_rings.iter().map(Vec::as_slice).collect();
+    let w_atoms: Vec<MolAtom3D> = warped_benz.iter().map(|a| a.atom.clone()).collect();
+    let pb_warped = audit_posebusters_validity(&ref_prot, &w_atoms, &w_bonds, &w_ring_slices, Some(0.3));
+    let raw_ring_caught = !allow_raw_cif_warped_ring
+        && w_bonds.len() == 6
+        && w_rings.len() == 1
+        && !pb_warped.planar_groups_ok
+        && !pb_warped.pb_valid
+        && pb_warped.max_ring_plane_deviation_angstrom > 0.25;
+
+    // Mutant 4 (Negative Control): Crushed 0.70 A C-C covalent bond caught automatically by Cordero graph + PoseBusters
+    let crushed = vec![
+        NamedLigandAtom {
+            atom_id: "C1".into(),
+            element: "C".into(),
+            atom: MolAtom3D { pos: center, vdw_radius: 1.70, partial_charge: 0.0 },
+        },
+        NamedLigandAtom {
+            atom_id: "C2".into(),
+            element: "C".into(),
+            atom: MolAtom3D {
+                pos: [center[0] + 0.70 * axis[0], center[1] + 0.70 * axis[1], center[2] + 0.70 * axis[2]],
+                vdw_radius: 1.70,
+                partial_charge: 0.0,
+            },
+        },
+    ];
+    let c_bonds = infer_covalent_bonds_cordero(&crushed);
+    let c_atoms: Vec<MolAtom3D> = crushed.iter().map(|a| a.atom.clone()).collect();
+    let pb_crushed = audit_posebusters_validity(&ref_prot, &c_atoms, &c_bonds, &[], None);
+    let crushed_bond_caught = c_bonds.len() == 1 && !pb_crushed.bond_lengths_ok && !pb_crushed.pb_valid;
+
+    // Mutant 5 (Negative Control): Unsymmetric pyridine (N + 5 C) flipped 180 deg MUST NOT be forgiven by symmetry!
+    let ref_pyr = make_ring(["N", "C", "C", "C", "C", "C"], 0, 0.0);
+    let flip_pyr = make_ring(["N", "C", "C", "C", "C", "C"], 3, 0.0);
+    let pyr_rep =
+        compute_symmetry_corrected_lddt_pli(&ref_prot, &flip_pyr, &ref_prot, &ref_pyr, 6.0);
+    let unsym_flip_caught = !allow_unsymmetric_flip
+        && pyr_rep
+            .as_ref()
+            .map(|s| s.n_automorphisms_checked == 2 && s.bisy_rmsd > 1.5)
+            .unwrap_or(false);
+
+    let locked = !allow_unsymmetric_flip && !allow_raw_cif_warped_ring;
+    let pos_ok = sym_benzene_ok && shuffled_aligned_ok;
+    let mutants_killed = [
+        sym_benzene_ok,
+        shuffled_aligned_ok,
+        raw_ring_caught,
+        crushed_bond_caught,
+        unsym_flip_caught && locked,
+    ]
+    .iter()
+    .filter(|&&b| b)
+    .count();
+    let s_mayo = mutants_killed as f64 / 5.0;
+
+    StructuralSevereTestReceipt {
+        positive_control_ok: pos_ok,
+        mutants_killed,
+        total_mutants: 5,
+        mayo_severity_power: s_mayo,
+        epistemic_demarcation_locked: locked,
+        passed: pos_ok && mutants_killed == 5 && locked,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3469,5 +4256,41 @@ HETATM H1 . LIG A . 10.8 9.0 9.0 20.0 99 A H 1
         assert_eq!(pb.bond_length_violations, 1);
         assert!(!pb.bond_lengths_ok);
         assert!(!pb.pb_valid);
+    }
+
+    #[test]
+    fn test_wave61_cordero_topology_ring_planarity_and_symmetry_bisyrmsd() {
+        let ok = run_symmetry_topology_severe_testing_battery(false, false);
+        assert!(ok.passed, "Wave 61 symmetry & topology battery must pass: {:?}", ok);
+        assert_eq!(ok.mutants_killed, 5);
+        assert!((ok.mayo_severity_power - 1.0).abs() < 1.0e-12);
+        assert!(!run_symmetry_topology_severe_testing_battery(true, false).passed);
+        assert!(!run_symmetry_topology_severe_testing_battery(false, true).passed);
+
+        // Saturated aliphatic chair cyclohexane (C-C = 1.54 A -> ratio 1.013 > 0.975) must NOT be misclassified as aromatic
+        let r_chair = 1.45f64;
+        let z_chair = 0.26f64;
+        let chair: Vec<NamedLigandAtom> = (0..6)
+            .map(|k| {
+                let (sa, ca) = ((k as f64) * core::f64::consts::FRAC_PI_3).sin_cos();
+                let z = if k % 2 == 0 { z_chair } else { -z_chair };
+                NamedLigandAtom {
+                    atom_id: format!("C{}", k + 1),
+                    element: "C".into(),
+                    atom: MolAtom3D {
+                        pos: [r_chair * ca, r_chair * sa, z],
+                        vdw_radius: 1.70,
+                        partial_charge: 0.0,
+                    },
+                }
+            })
+            .collect();
+        let bonds = infer_covalent_bonds_cordero(&chair);
+        assert_eq!(bonds.len(), 6, "Cyclohexane chair must infer 6 C-C bonds");
+        let aromatic_rings = detect_planar_rings_5_6(&chair, &bonds);
+        assert!(
+            aromatic_rings.is_empty(),
+            "Saturated sp3 cyclohexane chair (1.54 A bonds) must not be flagged as aromatic planar ring"
+        );
     }
 }

@@ -902,7 +902,7 @@ elab "kexactB" t:term : tactic => do
     #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
         assert_eq!(wasm_verifier_version_hex(), 0x0005_0000);
-        assert_eq!(wasm_structural_severe_testing_selftest(0), 25);
+        assert_eq!(wasm_structural_severe_testing_selftest(0), 30);
         assert!(wasm_structural_severe_testing_selftest(1) < 0);
         assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
         assert!((wasm_tm_score_d0(100) - tm_score_d0(100)).abs() < 1.0e-12);
@@ -990,8 +990,9 @@ pub extern "C" fn wasm_verifier_version_hex() -> u32 {
     0x0005_0000
 }
 
-/// Runs all five biomolecular & spatial/parallel HPC severe-testing batteries (Waves 56–60).
-/// Returns total mutants killed (`25`) on full `S_Mayo = 1.0000` pass, or negative code fail-closed.
+/// Runs all six biomolecular, spatial/parallel HPC, CASP16/PoseBusters & symmetry/topology
+/// severe-testing batteries (Waves 56–61). Returns total mutants killed (`30`) on full
+/// `S_Mayo = 1.0000` pass, or negative code fail-closed.
 #[no_mangle]
 pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> i32 {
     let fault = allow_faults != 0;
@@ -1000,14 +1001,16 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
     let b3 = run_spatial_hpc_severe_testing_battery(fault, false);
     let b4 = run_parallel_stream_severe_testing_battery(fault, false);
     let b5 = run_casp16_posebusters_severe_testing_battery(fault, false);
-    if fault || !b1.passed || !b2.passed || !b3.passed || !b4.passed || !b5.passed {
+    let b6 = run_symmetry_topology_severe_testing_battery(fault, false);
+    if fault || !b1.passed || !b2.passed || !b3.passed || !b4.passed || !b5.passed || !b6.passed {
         return -1;
     }
     (b1.mutants_killed
         + b2.mutants_killed
         + b3.mutants_killed
         + b4.mutants_killed
-        + b5.mutants_killed) as i32
+        + b5.mutants_killed
+        + b6.mutants_killed) as i32
 }
 
 /// Zhang & Skolnick (2004) `d_0(L)` distance scale exported for WebAssembly callers.

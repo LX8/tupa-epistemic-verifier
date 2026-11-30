@@ -17,7 +17,7 @@ cargo run --release -- riemann-audit
 # Audit an untrusted Lean 4 file against soundness holes & toolchain advisories
 cargo run --release -- audit-lean path/to/Solution.lean --toolchain leanprover/lean4:v4.33.1
 
-# Offline biomolecular, spatial/parallel HPC & CASP16/PoseBusters battery (25/25 mutants killed, S_Mayo = 1.0000)
+# Offline biomolecular, spatial/parallel HPC, CASP16 BiSyRMSD & PoseBusters battery (30/30 mutants killed, S_Mayo = 1.0000)
 cargo run --release -- structural-selftest
 
 # Reproducible O(N^2) vs 3D spatial voxel SoA & multi-core lock-free work-stealing benchmarks
