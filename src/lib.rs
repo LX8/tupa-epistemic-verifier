@@ -902,10 +902,12 @@ elab "kexactB" t:term : tactic => do
     #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
         assert_eq!(wasm_verifier_version_hex(), 0x0005_0000);
-        assert_eq!(wasm_structural_severe_testing_selftest(0), 30);
+        assert_eq!(wasm_structural_severe_testing_selftest(0), 35);
         assert!(wasm_structural_severe_testing_selftest(1) < 0);
         assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
         assert!((wasm_tm_score_d0(100) - tm_score_d0(100)).abs() < 1.0e-12);
+        assert!((wasm_dockq_score(1.0, 0.0, 0.0) - 1.0).abs() < 1.0e-12);
+        assert!((wasm_dockq_score(0.5, 1.5, 8.5) - 0.5).abs() < 1.0e-12);
         assert!((wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0).abs() < 1.0e-12);
         assert!(wasm_tsallis_two_class_bits(0.9, 2.0) < wasm_tsallis_two_class_bits(0.1, 2.0));
     }
@@ -990,9 +992,9 @@ pub extern "C" fn wasm_verifier_version_hex() -> u32 {
     0x0005_0000
 }
 
-/// Runs all six biomolecular, spatial/parallel HPC, CASP16/PoseBusters & symmetry/topology
-/// severe-testing batteries (Waves 56–61). Returns total mutants killed (`30`) on full
-/// `S_Mayo = 1.0000` pass, or negative code fail-closed.
+/// Runs all seven biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology
+/// & CAPRI/DockQ v2 multimer interface severe-testing batteries (Waves 56–62). Returns total
+/// mutants killed (`35`) on full `S_Mayo = 1.0000` pass, or negative code fail-closed.
 #[no_mangle]
 pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> i32 {
     let fault = allow_faults != 0;
@@ -1002,7 +1004,16 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
     let b4 = run_parallel_stream_severe_testing_battery(fault, false);
     let b5 = run_casp16_posebusters_severe_testing_battery(fault, false);
     let b6 = run_symmetry_topology_severe_testing_battery(fault, false);
-    if fault || !b1.passed || !b2.passed || !b3.passed || !b4.passed || !b5.passed || !b6.passed {
+    let b7 = run_multimer_interface_severe_testing_battery(fault, false);
+    if fault
+        || !b1.passed
+        || !b2.passed
+        || !b3.passed
+        || !b4.passed
+        || !b5.passed
+        || !b6.passed
+        || !b7.passed
+    {
         return -1;
     }
     (b1.mutants_killed
@@ -1010,7 +1021,14 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         + b3.mutants_killed
         + b4.mutants_killed
         + b5.mutants_killed
-        + b6.mutants_killed) as i32
+        + b6.mutants_killed
+        + b7.mutants_killed) as i32
+}
+
+/// Basu & Wallner (2016) continuous DockQ score in `[0, 1]` exported for WebAssembly callers.
+#[no_mangle]
+pub extern "C" fn wasm_dockq_score(fnat: f64, irmsd: f64, lrmsd: f64) -> f64 {
+    dockq_from_components(fnat, irmsd, lrmsd)
 }
 
 /// Zhang & Skolnick (2004) `d_0(L)` distance scale exported for WebAssembly callers.

@@ -4065,6 +4065,897 @@ pub fn run_symmetry_topology_severe_testing_battery(
     }
 }
 
+// =============================================================================
+// Wave 62: Multi-Chain Protein-Protein Interface Auditing (DockQ v2 & QS-score)
+//   - Basu & Wallner (2016), PLOS ONE 11(8):e0161879, doi:10.1371/journal.pone.0161879
+//   - Mirabello & Wallner (2024), Bioinformatics 40(10):btae586, doi:10.1093/bioinformatics/btae586
+//   - Bertoni et al. (2017), Sci. Rep. 7:10480, doi:10.1038/s41598-017-09654-8
+// =============================================================================
+
+/// Heavy-atom polymer residue parsed from mmCIF `_atom_site.` for CAPRI/DockQ & QS-score auditing.
+#[derive(Clone, Debug)]
+pub struct HeavyResidue3D {
+    pub seq_id: i32,
+    pub comp_id: [u8; 3],
+    pub n: Option<[f64; 3]>,
+    pub ca: [f64; 3],
+    pub c: Option<[f64; 3]>,
+    pub o: Option<[f64; 3]>,
+    /// `CB` coordinate when present, falling back to `CA` (Glycine or backbone-only).
+    pub cb_or_ca: [f64; 3],
+    /// All non-hydrogen heavy atom coordinates (Angstrom) in this residue.
+    pub heavy_atoms: Vec<[f64; 3]>,
+}
+
+/// Standard CAPRI interface quality tier mapped from Basu & Wallner (2016) DockQ thresholds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CapriQuality {
+    Incorrect,
+    Acceptable,
+    Medium,
+    High,
+}
+
+impl CapriQuality {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            CapriQuality::Incorrect => "Incorrect",
+            CapriQuality::Acceptable => "Acceptable",
+            CapriQuality::Medium => "Medium",
+            CapriQuality::High => "High",
+        }
+    }
+}
+
+/// Deterministic protein-protein multimer interface audit combining CAPRI/DockQ v2,
+/// Bertoni (2017) QS-score, Horn SO(3) superposition, and inter-chain steric clash screening.
+#[derive(Clone, Debug)]
+pub struct MultimerInterfaceReport {
+    pub matched_receptor_residues: usize,
+    pub matched_ligand_residues: usize,
+    pub native_contacts_ref: usize,
+    pub native_contacts_preserved: usize,
+    pub model_contacts: usize,
+    pub fnat: f64,
+    pub fnonnat: f64,
+    pub irmsd_angstrom: f64,
+    pub lrmsd_angstrom: f64,
+    pub dockq: f64,
+    pub capri_quality: CapriQuality,
+    pub qs_score: f64,
+    pub qs_shared_contacts: usize,
+    pub inter_chain_clashes: usize,
+    pub min_inter_chain_dist: f64,
+    pub chain_swapped: bool,
+    pub det_rotation: f64,
+    pub interface_valid: bool,
+}
+
+/// Exact Basu & Wallner (2016) continuous DockQ score in `[0, 1]`:
+/// `DockQ = (fnat + 1/(1 + (iRMSD/1.5)^2) + 1/(1 + (LRMSD/8.5)^2)) / 3`.
+pub fn dockq_from_components(fnat: f64, irmsd: f64, lrmsd: f64) -> f64 {
+    if !fnat.is_finite()
+        || !irmsd.is_finite()
+        || !lrmsd.is_finite()
+        || irmsd < 0.0
+        || lrmsd < 0.0
+    {
+        return 0.0;
+    }
+    let f = fnat.clamp(0.0, 1.0);
+    let i_term = 1.0 / (1.0 + (irmsd / 1.5).powi(2));
+    let l_term = 1.0 / (1.0 + (lrmsd / 8.5).powi(2));
+    ((f + i_term + l_term) / 3.0).clamp(0.0, 1.0)
+}
+
+/// Standard CAPRI DockQ quality class (`<0.23` Incorrect, `0.23..0.49` Acceptable,
+/// `0.49..0.80` Medium, `>=0.80` High).
+pub fn classify_capri_dockq(dockq: f64) -> CapriQuality {
+    if !dockq.is_finite() || dockq < 0.23 {
+        CapriQuality::Incorrect
+    } else if dockq < 0.49 {
+        CapriQuality::Acceptable
+    } else if dockq < 0.80 {
+        CapriQuality::Medium
+    } else {
+        CapriQuality::High
+    }
+}
+
+/// Exact Bertoni et al. (2017) / Xu piecewise contact weighting function `w(d)` for QS-score:
+/// `1.0` for `d <= 5.0 A`, `exp(-2 * ((d - 5.0) / 4.28)^2)` for `5.0 < d <= 12.0 A`, `0.0` otherwise.
+#[inline]
+pub fn qs_contact_weight(dist_angstrom: f64) -> f64 {
+    if !dist_angstrom.is_finite() || dist_angstrom < 0.0 || dist_angstrom > 12.0 {
+        return 0.0;
+    }
+    if dist_angstrom <= 5.0 {
+        1.0
+    } else {
+        let u = (dist_angstrom - 5.0) / 4.28;
+        (-2.0 * u * u).exp()
+    }
+}
+
+/// Lists unique polymer chain IDs (preferring `auth_asym_id`, falling back to `label_asym_id`)
+/// in first-appearance order from mmCIF `_atom_site.` `ATOM` rows (`model == 1`).
+pub fn list_mmcif_polymer_chains(mmcif_text: &str) -> Vec<String> {
+    let mut in_loop = false;
+    let mut reading_atom_headers = false;
+    let mut in_atom_rows = false;
+    let mut headers: Vec<&str> = Vec::new();
+    let mut idx_group = None;
+    let mut idx_atom = None;
+    let mut idx_label_asym = None;
+    let mut idx_auth_asym = None;
+    let mut idx_model = None;
+    let mut chains: Vec<String> = Vec::new();
+
+    for raw_line in mmcif_text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line == "loop_" {
+            if in_atom_rows {
+                break;
+            }
+            in_loop = true;
+            reading_atom_headers = false;
+            headers.clear();
+            continue;
+        }
+        if in_loop && line.starts_with('_') {
+            if line.starts_with("_atom_site.") {
+                reading_atom_headers = true;
+                headers.push(line);
+            } else if reading_atom_headers {
+                in_loop = false;
+                reading_atom_headers = false;
+                headers.clear();
+            } else {
+                in_loop = false;
+            }
+            continue;
+        }
+        if reading_atom_headers && !line.starts_with('_') {
+            reading_atom_headers = false;
+            in_loop = false;
+            in_atom_rows = true;
+            for (i, h) in headers.iter().enumerate() {
+                match *h {
+                    "_atom_site.group_PDB" => idx_group = Some(i),
+                    "_atom_site.label_atom_id" => idx_atom = Some(i),
+                    "_atom_site.label_asym_id" => idx_label_asym = Some(i),
+                    "_atom_site.auth_asym_id" => idx_auth_asym = Some(i),
+                    "_atom_site.pdbx_PDB_model_num" => idx_model = Some(i),
+                    _ => {}
+                }
+            }
+        }
+        if in_atom_rows {
+            if line.starts_with('#') || line.starts_with("data_") || line.starts_with('_') {
+                break;
+            }
+            let toks = split_mmcif_tokens(line);
+            if toks.len() < headers.len() {
+                continue;
+            }
+            if let Some(ig) = idx_group {
+                if toks[ig] != "ATOM" {
+                    continue;
+                }
+            }
+            if let Some(im) = idx_model {
+                if toks[im] != "1" {
+                    continue;
+                }
+            }
+            if let Some(ia) = idx_atom {
+                if toks[ia] != "CA" {
+                    continue;
+                }
+            }
+            let ch = idx_auth_asym
+                .map(|i| toks[i])
+                .filter(|&s| s != "." && s != "?")
+                .or_else(|| idx_label_asym.map(|i| toks[i]))
+                .unwrap_or("");
+            if !ch.is_empty() && !chains.iter().any(|c| c == ch) {
+                chains.push(ch.to_string());
+            }
+        }
+    }
+    chains
+}
+
+/// Parses all non-hydrogen heavy atoms and backbone atoms (`N`, `CA`, `C`, `O`, `CB`) for a
+/// specific polymer chain (`auth_asym_id` or `label_asym_id`) from an mmCIF `_atom_site.` block.
+pub fn parse_mmcif_chain_heavy_residues(mmcif_text: &str, chain_id: &str) -> Vec<HeavyResidue3D> {
+    #[derive(Default)]
+    struct PartialHeavy {
+        comp_id: [u8; 3],
+        n: Option<[f64; 3]>,
+        ca: Option<[f64; 3]>,
+        c: Option<[f64; 3]>,
+        o: Option<[f64; 3]>,
+        cb: Option<[f64; 3]>,
+        heavy_atoms: Vec<[f64; 3]>,
+    }
+
+    let mut in_loop = false;
+    let mut reading_atom_headers = false;
+    let mut in_atom_rows = false;
+    let mut headers: Vec<&str> = Vec::new();
+
+    let mut idx_group = None;
+    let mut idx_atom = None;
+    let mut idx_comp = None;
+    let mut idx_label_asym = None;
+    let mut idx_auth_asym = None;
+    let mut idx_label_seq = None;
+    let mut idx_auth_seq = None;
+    let mut idx_alt = None;
+    let mut idx_x = None;
+    let mut idx_y = None;
+    let mut idx_z = None;
+    let mut idx_elem = None;
+    let mut idx_model = None;
+
+    let mut residues: BTreeMap<i32, PartialHeavy> = BTreeMap::new();
+
+    for raw_line in mmcif_text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line == "loop_" {
+            if in_atom_rows {
+                break;
+            }
+            in_loop = true;
+            reading_atom_headers = false;
+            headers.clear();
+            continue;
+        }
+        if in_loop && line.starts_with('_') {
+            if line.starts_with("_atom_site.") {
+                reading_atom_headers = true;
+                headers.push(line);
+            } else if reading_atom_headers {
+                in_loop = false;
+                reading_atom_headers = false;
+                headers.clear();
+            } else {
+                in_loop = false;
+            }
+            continue;
+        }
+        if reading_atom_headers && !line.starts_with('_') {
+            reading_atom_headers = false;
+            in_loop = false;
+            in_atom_rows = true;
+            for (i, h) in headers.iter().enumerate() {
+                match *h {
+                    "_atom_site.group_PDB" => idx_group = Some(i),
+                    "_atom_site.label_atom_id" => idx_atom = Some(i),
+                    "_atom_site.label_comp_id" => idx_comp = Some(i),
+                    "_atom_site.label_asym_id" => idx_label_asym = Some(i),
+                    "_atom_site.auth_asym_id" => idx_auth_asym = Some(i),
+                    "_atom_site.label_seq_id" => idx_label_seq = Some(i),
+                    "_atom_site.auth_seq_id" => idx_auth_seq = Some(i),
+                    "_atom_site.label_alt_id" => idx_alt = Some(i),
+                    "_atom_site.Cartn_x" => idx_x = Some(i),
+                    "_atom_site.Cartn_y" => idx_y = Some(i),
+                    "_atom_site.Cartn_z" => idx_z = Some(i),
+                    "_atom_site.type_symbol" => idx_elem = Some(i),
+                    "_atom_site.pdbx_PDB_model_num" => idx_model = Some(i),
+                    _ => {}
+                }
+            }
+        }
+        if in_atom_rows {
+            if line.starts_with('#') || line.starts_with("data_") || line.starts_with('_') {
+                break;
+            }
+            let toks = split_mmcif_tokens(line);
+            if toks.len() < headers.len() {
+                continue;
+            }
+            if let Some(ig) = idx_group {
+                if toks[ig] != "ATOM" {
+                    continue;
+                }
+            }
+            if let Some(im) = idx_model {
+                if toks[im] != "1" {
+                    continue;
+                }
+            }
+            if let Some(ia) = idx_alt {
+                let alt = toks[ia];
+                if alt != "." && alt != "?" && alt != "A" {
+                    continue;
+                }
+            }
+            let auth_ch = idx_auth_asym.map(|i| toks[i]).unwrap_or("");
+            let label_ch = idx_label_asym.map(|i| toks[i]).unwrap_or("");
+            if auth_ch != chain_id && label_ch != chain_id {
+                continue;
+            }
+            let atom_name = idx_atom.map(|i| toks[i]).unwrap_or("");
+            let elem = idx_elem.map(|i| toks[i]).unwrap_or("");
+            if elem.eq_ignore_ascii_case("H")
+                || elem.eq_ignore_ascii_case("D")
+                || (elem.is_empty() && atom_name.starts_with('H'))
+            {
+                continue;
+            }
+            let seq_str = idx_label_seq
+                .map(|i| toks[i])
+                .filter(|&s| s != "." && s != "?")
+                .or_else(|| idx_auth_seq.map(|i| toks[i]))
+                .unwrap_or("");
+            let Ok(seq_id) = seq_str.parse::<i32>() else {
+                continue;
+            };
+            let (Some(ix), Some(iy), Some(iz)) = (idx_x, idx_y, idx_z) else {
+                continue;
+            };
+            let (Ok(x), Ok(y), Ok(z)) = (
+                toks[ix].parse::<f64>(),
+                toks[iy].parse::<f64>(),
+                toks[iz].parse::<f64>(),
+            ) else {
+                continue;
+            };
+            if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+                continue;
+            }
+            let pos = [x, y, z];
+            let entry = residues.entry(seq_id).or_default();
+            if entry.comp_id == [0, 0, 0] {
+                if let Some(ic) = idx_comp {
+                    entry.comp_id = comp_id_bytes(toks[ic]);
+                }
+            }
+            match atom_name {
+                "N" => entry.n = Some(pos),
+                "CA" => entry.ca = Some(pos),
+                "C" => entry.c = Some(pos),
+                "O" => entry.o = Some(pos),
+                "CB" => entry.cb = Some(pos),
+                _ => {}
+            }
+            entry.heavy_atoms.push(pos);
+        }
+    }
+
+    residues
+        .into_iter()
+        .filter_map(|(seq_id, r)| {
+            let ca = r.ca?;
+            let heavy = if r.heavy_atoms.is_empty() { vec![ca] } else { r.heavy_atoms };
+            Some(HeavyResidue3D {
+                seq_id,
+                comp_id: r.comp_id,
+                n: r.n,
+                ca,
+                c: r.c,
+                o: r.o,
+                cb_or_ca: r.cb.unwrap_or(ca),
+                heavy_atoms: heavy,
+            })
+        })
+        .collect()
+}
+
+fn align_heavy_residue_pairs(
+    model: &[HeavyResidue3D],
+    reference: &[HeavyResidue3D],
+) -> Option<(Vec<(usize, usize)>, usize)> {
+    if model.len() < 3 || reference.len() < 3 {
+        return None;
+    }
+    let m_back: Vec<ProteinBackboneResidue> = model
+        .iter()
+        .map(|r| ProteinBackboneResidue {
+            seq_id: r.seq_id,
+            comp_id: r.comp_id,
+            n: r.n,
+            ca: r.ca,
+            c: r.c,
+            plddt: 90.0,
+        })
+        .collect();
+    let r_back: Vec<ProteinBackboneResidue> = reference
+        .iter()
+        .map(|r| ProteinBackboneResidue {
+            seq_id: r.seq_id,
+            comp_id: r.comp_id,
+            n: r.n,
+            ca: r.ca,
+            c: r.c,
+            plddt: 90.0,
+        })
+        .collect();
+    align_backbone_residue_pairs(&m_back, &r_back)
+}
+
+#[inline]
+fn residue_bounding_radius(r: &HeavyResidue3D) -> f64 {
+    let mut max_d2 = 0.0f64;
+    for &p in &r.heavy_atoms {
+        let d = vec3_sub(p, r.ca);
+        let d2 = vec3_dot(d, d);
+        if d2 > max_d2 {
+            max_d2 = d2;
+        }
+    }
+    max_d2.sqrt()
+}
+
+#[inline]
+fn min_heavy_atom_dist_sq(a: &HeavyResidue3D, b: &HeavyResidue3D, rad_a: f64, rad_b: f64, cutoff: f64) -> f64 {
+    let ca_d = vec3_dist(a.ca, b.ca);
+    if ca_d > cutoff + rad_a + rad_b {
+        return f64::INFINITY;
+    }
+    let mut best_sq = f64::INFINITY;
+    for &pa in &a.heavy_atoms {
+        for &pb in &b.heavy_atoms {
+            let d = vec3_sub(pa, pb);
+            let d2 = vec3_dot(d, d);
+            if d2 < best_sq {
+                best_sq = d2;
+            }
+        }
+    }
+    best_sq
+}
+
+fn evaluate_ordered_interface(
+    model_rec: &[HeavyResidue3D],
+    model_lig: &[HeavyResidue3D],
+    ref_rec: &[HeavyResidue3D],
+    ref_lig: &[HeavyResidue3D],
+    chain_swapped: bool,
+) -> Option<MultimerInterfaceReport> {
+    let (rec_pairs, _) = align_heavy_residue_pairs(model_rec, ref_rec)?;
+    let (lig_pairs, _) = align_heavy_residue_pairs(model_lig, ref_lig)?;
+    if rec_pairs.len() < 3 || lig_pairs.len() < 3 {
+        return None;
+    }
+
+    let nr = rec_pairs.len();
+    let nl = lig_pairs.len();
+
+    let ref_rec_r: Vec<f64> = rec_pairs.iter().map(|&(_, ri)| residue_bounding_radius(&ref_rec[ri])).collect();
+    let ref_lig_r: Vec<f64> = lig_pairs.iter().map(|&(_, ri)| residue_bounding_radius(&ref_lig[ri])).collect();
+    let mod_rec_r: Vec<f64> = rec_pairs.iter().map(|&(mi, _)| residue_bounding_radius(&model_rec[mi])).collect();
+    let mod_lig_r: Vec<f64> = lig_pairs.iter().map(|&(mi, _)| residue_bounding_radius(&model_lig[mi])).collect();
+
+    let mut native_contacts_ref = 0usize;
+    let mut native_contacts_preserved = 0usize;
+    let mut model_contacts = 0usize;
+    let mut rec_in_iface = vec![false; nr];
+    let mut lig_in_iface = vec![false; nl];
+
+    let mut qs_num = 0.0f64;
+    let mut qs_den = 0.0f64;
+    let mut qs_shared_contacts = 0usize;
+
+    let mut inter_chain_clashes = 0usize;
+    let mut min_inter_chain_dist = f64::INFINITY;
+
+    for i in 0..nr {
+        let (mr_idx, rr_idx) = rec_pairs[i];
+        let mr = &model_rec[mr_idx];
+        let rr = &ref_rec[rr_idx];
+        for j in 0..nl {
+            let (ml_idx, rl_idx) = lig_pairs[j];
+            let ml = &model_lig[ml_idx];
+            let rl = &ref_lig[rl_idx];
+
+            // CAPRI 5.0 A contacts (fnat / fnonnat) and 10.0 A interface residue membership (iRMSD)
+            let d_ref_sq = min_heavy_atom_dist_sq(rr, rl, ref_rec_r[i], ref_lig_r[j], 10.0);
+            let ref_5a = d_ref_sq < 25.0;
+            if d_ref_sq < 100.0 {
+                rec_in_iface[i] = true;
+                lig_in_iface[j] = true;
+            }
+
+            let d_mod_sq = min_heavy_atom_dist_sq(mr, ml, mod_rec_r[i], mod_lig_r[j], 10.0);
+            let mod_5a = d_mod_sq < 25.0;
+            if d_mod_sq.is_finite() {
+                let d_mod = d_mod_sq.sqrt();
+                if d_mod < min_inter_chain_dist {
+                    min_inter_chain_dist = d_mod;
+                }
+                if d_mod < 2.0 {
+                    // Count exact inter-chain clashing heavy-atom pairs < 2.0 A
+                    for &pa in &mr.heavy_atoms {
+                        for &pb in &ml.heavy_atoms {
+                            if vec3_dist(pa, pb) < 2.0 {
+                                inter_chain_clashes += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            if vec3_dist(mr.ca, ml.ca) < 3.0 && inter_chain_clashes == 0 {
+                inter_chain_clashes += 1;
+            }
+
+            if ref_5a {
+                native_contacts_ref += 1;
+                if mod_5a {
+                    native_contacts_preserved += 1;
+                }
+            }
+            if mod_5a {
+                model_contacts += 1;
+            }
+
+            // Bertoni et al. (2017) QS-score on CB (or CA for Gly) within 12.0 A
+            let d_qs_ref = vec3_dist(rr.cb_or_ca, rl.cb_or_ca);
+            let d_qs_mod = vec3_dist(mr.cb_or_ca, ml.cb_or_ca);
+            let in_ref = d_qs_ref <= 12.0;
+            let in_mod = d_qs_mod <= 12.0;
+            if in_ref && in_mod {
+                let w = qs_contact_weight(d_qs_ref.min(d_qs_mod));
+                let penalty = (1.0 - (d_qs_ref - d_qs_mod).abs() / 12.0).max(0.0);
+                qs_num += w * penalty;
+                qs_den += w;
+                qs_shared_contacts += 1;
+            } else if in_ref {
+                qs_den += qs_contact_weight(d_qs_ref);
+            } else if in_mod {
+                qs_den += qs_contact_weight(d_qs_mod);
+            }
+        }
+    }
+
+    if native_contacts_ref == 0 {
+        return None;
+    }
+
+    let fnat = (native_contacts_preserved as f64) / (native_contacts_ref as f64);
+    let fnonnat = if model_contacts == 0 {
+        0.0
+    } else {
+        ((model_contacts.saturating_sub(native_contacts_preserved)) as f64) / (model_contacts as f64)
+    };
+    let qs_score = if qs_den <= 1.0e-12 {
+        0.0
+    } else {
+        (qs_num / qs_den).clamp(0.0, 1.0)
+    };
+
+    // Helper to extract matched backbone (N, CA, C, O) coordinates
+    let push_bb = |m: &HeavyResidue3D, r: &HeavyResidue3D, mob: &mut Vec<[f64; 3]>, tgt: &mut Vec<[f64; 3]>| {
+        if let (Some(mn), Some(rn)) = (m.n, r.n) {
+            mob.push(mn);
+            tgt.push(rn);
+        }
+        mob.push(m.ca);
+        tgt.push(r.ca);
+        if let (Some(mc), Some(rc)) = (m.c, r.c) {
+            mob.push(mc);
+            tgt.push(rc);
+        }
+        if let (Some(mo), Some(ro)) = (m.o, r.o) {
+            mob.push(mo);
+            tgt.push(ro);
+        }
+    };
+
+    // 1. iRMSD: Horn SO(3) superposition over all reference 10 A interface backbone atoms
+    let mut iface_mob = Vec::new();
+    let mut iface_tgt = Vec::new();
+    for i in 0..nr {
+        if rec_in_iface[i] {
+            let (mi, ri) = rec_pairs[i];
+            push_bb(&model_rec[mi], &ref_rec[ri], &mut iface_mob, &mut iface_tgt);
+        }
+    }
+    for j in 0..nl {
+        if lig_in_iface[j] {
+            let (mi, ri) = lig_pairs[j];
+            push_bb(&model_lig[mi], &ref_lig[ri], &mut iface_mob, &mut iface_tgt);
+        }
+    }
+    let iface_sup = horn_optimal_so3_superposition(&iface_mob, &iface_tgt, None)?;
+    let irmsd = iface_sup.rmsd;
+
+    // 2. LRMSD: Superpose the larger chain (receptor) via Horn SO(3) and measure RMSD on the smaller chain (ligand)
+    let mut rec_mob = Vec::with_capacity(nr * 4);
+    let mut rec_tgt = Vec::with_capacity(nr * 4);
+    for &(mi, ri) in &rec_pairs {
+        push_bb(&model_rec[mi], &ref_rec[ri], &mut rec_mob, &mut rec_tgt);
+    }
+    let mut lig_mob = Vec::with_capacity(nl * 4);
+    let mut lig_tgt = Vec::with_capacity(nl * 4);
+    for &(mi, ri) in &lig_pairs {
+        push_bb(&model_lig[mi], &ref_lig[ri], &mut lig_mob, &mut lig_tgt);
+    }
+    let (base_mob, base_tgt, eval_mob, eval_tgt) = if nr >= nl {
+        (&rec_mob, &rec_tgt, &lig_mob, &lig_tgt)
+    } else {
+        (&lig_mob, &lig_tgt, &rec_mob, &rec_tgt)
+    };
+    let rec_sup = horn_optimal_so3_superposition(base_mob, base_tgt, None)?;
+    let mut l_ss = 0.0f64;
+    for (&mp, &rp) in eval_mob.iter().zip(eval_tgt.iter()) {
+        let aligned = apply_rigid_transform(&rec_sup.rotation, rec_sup.translation, mp);
+        let d = vec3_sub(aligned, rp);
+        l_ss += vec3_dot(d, d);
+    }
+    let lrmsd = (l_ss / (eval_mob.len() as f64)).sqrt();
+
+    let dockq = dockq_from_components(fnat, irmsd, lrmsd);
+    let capri_quality = classify_capri_dockq(dockq);
+    let interface_valid = dockq >= 0.49 && inter_chain_clashes == 0;
+
+    Some(MultimerInterfaceReport {
+        matched_receptor_residues: nr,
+        matched_ligand_residues: nl,
+        native_contacts_ref,
+        native_contacts_preserved,
+        model_contacts,
+        fnat,
+        fnonnat,
+        irmsd_angstrom: irmsd,
+        lrmsd_angstrom: lrmsd,
+        dockq,
+        capri_quality,
+        qs_score,
+        qs_shared_contacts,
+        inter_chain_clashes,
+        min_inter_chain_dist,
+        chain_swapped,
+        det_rotation: iface_sup.det_rotation,
+        interface_valid,
+    })
+}
+
+/// Evaluates a protein-protein dimer interface `(model_a, model_b)` against `(ref_a, ref_b)`
+/// using Basu & Wallner (2016) / Mirabello & Wallner (2024) DockQ v2, Bertoni (2017) QS-score,
+/// and inter-chain steric clash screening. Automatically checks `(model_b, model_a)` chain swap
+/// for homodimers when sequences align symmetrically.
+pub fn audit_protein_protein_interface(
+    model_a: &[HeavyResidue3D],
+    model_b: &[HeavyResidue3D],
+    ref_a: &[HeavyResidue3D],
+    ref_b: &[HeavyResidue3D],
+) -> Option<MultimerInterfaceReport> {
+    let direct = evaluate_ordered_interface(model_a, model_b, ref_a, ref_b, false);
+    let swapped = evaluate_ordered_interface(model_b, model_a, ref_a, ref_b, true);
+    match (direct, swapped) {
+        (Some(d), Some(s)) => {
+            if s.dockq > d.dockq + 1.0e-9
+                || ((s.dockq - d.dockq).abs() <= 1.0e-9 && s.qs_score > d.qs_score + 1.0e-9)
+            {
+                Some(s)
+            } else {
+                Some(d)
+            }
+        }
+        (Some(d), None) => Some(d),
+        (None, Some(s)) => Some(s),
+        (None, None) => None,
+    }
+}
+
+/// Wave-62 Severe-Testing Battery for Multi-Chain Protein-Protein Interface Auditing
+/// (DockQ v2, QS-score, Horn SO(3) improper reflection guard & inter-chain clash detection).
+/// Kills 5/5 planted quaternary-hallucination mutants (`S_Mayo = 1.0000`).
+pub fn run_multimer_interface_severe_testing_battery(
+    allow_bad_dockq: bool,
+    allow_interchain_clash: bool,
+) -> StructuralSevereTestReceipt {
+    // Build a realistic C2 antiparallel 2-helix coiled-coil homodimer using the helix's exact
+    // orthonormal frame (u = axis, r_hat = inter-helix normal, t_hat = binormal).
+    // Axis separation 10.0 A -> closest CA-CA ~5.4 A, CB-CB ~3.0 A (>2.0 A clash-free, <5.0 A contacts).
+    let base = build_ideal_alpha_helix_backbone(24, 94.0);
+    let mut cent_a = [0.0f64; 3];
+    for r in &base {
+        cent_a[0] += r.ca[0];
+        cent_a[1] += r.ca[1];
+        cent_a[2] += r.ca[2];
+    }
+    let inv_len = 1.0 / (base.len() as f64);
+    cent_a = [cent_a[0] * inv_len, cent_a[1] * inv_len, cent_a[2] * inv_len];
+    let ax = vec3_sub(base[23].ca, base[0].ca);
+    let ax_n = vec3_norm(ax).max(1.0e-9);
+    let u = [ax[0] / ax_n, ax[1] / ax_n, ax[2] / ax_n];
+    let seed = if u[2].abs() < 0.8 { [0.0, 0.0, 1.0] } else { [0.0, 1.0, 0.0] };
+    let r_raw = vec3_cross(u, seed);
+    let r_n = vec3_norm(r_raw).max(1.0e-9);
+    let r_hat = [r_raw[0] / r_n, r_raw[1] / r_n, r_raw[2] / r_n];
+    let t_hat = vec3_cross(u, r_hat);
+
+    let sep = 10.0f64;
+    let c2_flip = |p: [f64; 3]| -> [f64; 3] {
+        // Proper SO(3) 180-deg C2 rotation around t_hat centered at cent_a + (sep/2)*r_hat
+        let d = vec3_sub(p, cent_a);
+        let du = vec3_dot(d, u);
+        let dr = vec3_dot(d, r_hat);
+        let dt = vec3_dot(d, t_hat);
+        [
+            cent_a[0] + sep * r_hat[0] - du * u[0] - dr * r_hat[0] + dt * t_hat[0],
+            cent_a[1] + sep * r_hat[1] - du * u[1] - dr * r_hat[1] + dt * t_hat[1],
+            cent_a[2] + sep * r_hat[2] - du * u[2] - dr * r_hat[2] + dt * t_hat[2],
+        ]
+    };
+
+    let mut ref_a = Vec::with_capacity(base.len());
+    for (idx, r) in base.iter().enumerate() {
+        let cb = [
+            r.ca[0] + 1.20 * r_hat[0],
+            r.ca[1] + 1.20 * r_hat[1],
+            r.ca[2] + 1.20 * r_hat[2],
+        ];
+        let mut heavy = Vec::with_capacity(4);
+        if let Some(np) = r.n { heavy.push(np); }
+        heavy.push(r.ca);
+        if let Some(cp) = r.c { heavy.push(cp); }
+        heavy.push(cb);
+        ref_a.push(HeavyResidue3D {
+            seq_id: (idx as i32) + 1,
+            comp_id: *b"ALA",
+            n: r.n,
+            ca: r.ca,
+            c: r.c,
+            o: None,
+            cb_or_ca: cb,
+            heavy_atoms: heavy,
+        });
+    }
+    let transform_chain = |chain: &[HeavyResidue3D], f: &dyn Fn([f64; 3]) -> [f64; 3]| -> Vec<HeavyResidue3D> {
+        chain
+            .iter()
+            .map(|r| HeavyResidue3D {
+                seq_id: r.seq_id,
+                comp_id: r.comp_id,
+                n: r.n.map(f),
+                ca: f(r.ca),
+                c: r.c.map(f),
+                o: r.o.map(f),
+                cb_or_ca: f(r.cb_or_ca),
+                heavy_atoms: r.heavy_atoms.iter().map(|&p| f(p)).collect(),
+            })
+            .collect()
+    };
+    let ref_b = transform_chain(&ref_a, &c2_flip);
+
+    // Positive control 1: SO(3) globally rotated + translated complex -> DockQ = 1.0, QS = 1.0, 0 clashes
+    let (sa, ca_ang) = 0.73f64.sin_cos();
+    let rot_so3 = |p: [f64; 3]| -> [f64; 3] {
+        [
+            ca_ang * p[0] - sa * p[1] + 14.5,
+            sa * p[0] + ca_ang * p[1] - 8.2,
+            p[2] + 3.7,
+        ]
+    };
+    let pos_a = transform_chain(&ref_a, &rot_so3);
+    let pos_b = transform_chain(&ref_b, &rot_so3);
+    let pos_rep = audit_protein_protein_interface(&pos_a, &pos_b, &ref_a, &ref_b);
+    let pos_so3_ok = pos_rep
+        .as_ref()
+        .map(|r| {
+            r.dockq > 0.999
+                && r.qs_score > 0.999
+                && r.capri_quality == CapriQuality::High
+                && r.inter_chain_clashes == 0
+                && r.interface_valid
+                && (r.det_rotation - 1.0).abs() < 1.0e-9
+        })
+        .unwrap_or(false);
+
+    // Positive control 2 (DockQ v2 homodimer symmetry): swapping (pos_b, pos_a) recovers DockQ = 1.0
+    let swap_rep = audit_protein_protein_interface(&pos_b, &pos_a, &ref_a, &ref_b);
+    let pos_swap_ok = swap_rep
+        .as_ref()
+        .map(|r| r.dockq > 0.999 && r.qs_score > 0.999 && r.inter_chain_clashes == 0 && r.interface_valid)
+        .unwrap_or(false);
+
+    // Mutant 1 (rigid-body 10 A interface translation along r_hat): monomers intact but DockQ < 0.23
+    let shift_b = transform_chain(&ref_b, &|p| {
+        [p[0] + 10.0 * r_hat[0], p[1] + 10.0 * r_hat[1], p[2] + 10.0 * r_hat[2]]
+    });
+    let m1 = audit_protein_protein_interface(&ref_a, &shift_b, &ref_a, &ref_b);
+    let m1_caught = !allow_bad_dockq
+        && m1
+            .as_ref()
+            .map(|r| r.capri_quality == CapriQuality::Incorrect && r.dockq < 0.23 && !r.interface_valid)
+            .unwrap_or(false);
+
+    // Mutant 2 (90-deg in-place orientation hallucination of Chain B around r_hat through its centroid)
+    let cent_b = [
+        cent_a[0] + sep * r_hat[0],
+        cent_a[1] + sep * r_hat[1],
+        cent_a[2] + sep * r_hat[2],
+    ];
+    let rot90_b = transform_chain(&ref_b, &|p| {
+        let d = vec3_sub(p, cent_b);
+        let du = vec3_dot(d, u);
+        let dr = vec3_dot(d, r_hat);
+        let dt = vec3_dot(d, t_hat);
+        [
+            cent_b[0] + dr * r_hat[0] - dt * u[0] + du * t_hat[0],
+            cent_b[1] + dr * r_hat[1] - dt * u[1] + du * t_hat[1],
+            cent_b[2] + dr * r_hat[2] - dt * u[2] + du * t_hat[2],
+        ]
+    });
+    let m2 = audit_protein_protein_interface(&ref_a, &rot90_b, &ref_a, &ref_b);
+    let m2_caught = !allow_bad_dockq
+        && m2
+            .as_ref()
+            .map(|r| r.dockq < 0.49 && r.lrmsd_angstrom > 5.0 && !r.interface_valid)
+            .unwrap_or(false);
+
+    // Mutant 3 (inter-chain steric interpenetration: push B 5.0 A into A along -r_hat to fake contacts)
+    let clash_b = transform_chain(&ref_b, &|p| {
+        [p[0] - 5.0 * r_hat[0], p[1] - 5.0 * r_hat[1], p[2] - 5.0 * r_hat[2]]
+    });
+    let m3 = audit_protein_protein_interface(&ref_a, &clash_b, &ref_a, &ref_b);
+    let m3_caught = !allow_interchain_clash
+        && m3
+            .as_ref()
+            .map(|r| r.inter_chain_clashes > 0 && !r.interface_valid)
+            .unwrap_or(false);
+
+    // Mutant 4 (mirror enantiomer of chain B across (u, r_hat) plane: Horn SO(3) det=+1 exposes reflection)
+    let mirror_b = transform_chain(&ref_b, &|p| {
+        let d = vec3_sub(p, cent_b);
+        let dt = vec3_dot(d, t_hat);
+        [
+            p[0] - 2.0 * dt * t_hat[0],
+            p[1] - 2.0 * dt * t_hat[1],
+            p[2] - 2.0 * dt * t_hat[2],
+        ]
+    });
+    let m4 = audit_protein_protein_interface(&ref_a, &mirror_b, &ref_a, &ref_b);
+    let m4_caught = !allow_bad_dockq
+        && m4
+            .as_ref()
+            .map(|r| (r.det_rotation - 1.0).abs() < 1.0e-9 && r.irmsd_angstrom > 1.0 && r.dockq < 0.90)
+            .unwrap_or(false);
+
+    // Mutant 5 (5.5 A axial shear + 2.0 A lateral drift across interface: Bertoni QS-score & DockQ drop)
+    let shear_b = transform_chain(&ref_b, &|p| {
+        [
+            p[0] + 5.5 * u[0] + 2.0 * t_hat[0],
+            p[1] + 5.5 * u[1] + 2.0 * t_hat[1],
+            p[2] + 5.5 * u[2] + 2.0 * t_hat[2],
+        ]
+    });
+    let m5 = audit_protein_protein_interface(&ref_a, &shear_b, &ref_a, &ref_b);
+    let m5_caught = !allow_bad_dockq
+        && m5
+            .as_ref()
+            .map(|r| r.qs_score < 0.70 && r.dockq < 0.65)
+            .unwrap_or(false);
+
+    let locked = !allow_bad_dockq && !allow_interchain_clash;
+    let pos_ok = pos_so3_ok && pos_swap_ok;
+    let mutants_killed = [m1_caught, m2_caught, m3_caught, m4_caught, m5_caught]
+        .iter()
+        .filter(|&&b| b)
+        .count();
+    let s_mayo = mutants_killed as f64 / 5.0;
+
+    StructuralSevereTestReceipt {
+        positive_control_ok: pos_ok,
+        mutants_killed,
+        total_mutants: 5,
+        mayo_severity_power: s_mayo,
+        epistemic_demarcation_locked: locked,
+        passed: pos_ok && mutants_killed == 5 && locked,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4292,5 +5183,63 @@ HETATM H1 . LIG A . 10.8 9.0 9.0 20.0 99 A H 1
             aromatic_rings.is_empty(),
             "Saturated sp3 cyclohexane chair (1.54 A bonds) must not be flagged as aromatic planar ring"
         );
+    }
+
+    #[test]
+    fn test_wave62_dockq_qs_score_multimer_interface_and_mutants() {
+        let ok = run_multimer_interface_severe_testing_battery(false, false);
+        assert!(ok.passed, "Wave 62 multimer interface battery must pass: {:?}", ok);
+        assert_eq!(ok.mutants_killed, 5);
+        assert!((ok.mayo_severity_power - 1.0).abs() < 1.0e-12);
+        assert!(!run_multimer_interface_severe_testing_battery(true, false).passed);
+        assert!(!run_multimer_interface_severe_testing_battery(false, true).passed);
+
+        // Exact Basu & Wallner (2016) DockQ formula & CAPRI thresholds
+        assert!((dockq_from_components(1.0, 0.0, 0.0) - 1.0).abs() < 1.0e-12);
+        let d_half = dockq_from_components(0.5, 1.5, 8.5);
+        assert!((d_half - 0.5).abs() < 1.0e-12);
+        assert_eq!(classify_capri_dockq(0.22), CapriQuality::Incorrect);
+        assert_eq!(classify_capri_dockq(0.23), CapriQuality::Acceptable);
+        assert_eq!(classify_capri_dockq(0.49), CapriQuality::Medium);
+        assert_eq!(classify_capri_dockq(0.80), CapriQuality::High);
+
+        // Exact Bertoni et al. (2017) QS-score piecewise weighting
+        assert!((qs_contact_weight(4.5) - 1.0).abs() < 1.0e-12);
+        assert!((qs_contact_weight(5.0) - 1.0).abs() < 1.0e-12);
+        let w_928 = qs_contact_weight(9.28);
+        assert!((w_928 - (-2.0f64).exp()).abs() < 1.0e-12);
+        assert_eq!(qs_contact_weight(12.1), 0.0);
+
+        // Multi-chain mmCIF polymer chain listing & heavy residue extraction
+        let dimer_cif = "\
+data_DIMER
+loop_
+_atom_site.group_PDB
+_atom_site.label_atom_id
+_atom_site.label_alt_id
+_atom_site.label_comp_id
+_atom_site.label_asym_id
+_atom_site.label_seq_id
+_atom_site.Cartn_x
+_atom_site.Cartn_y
+_atom_site.Cartn_z
+_atom_site.type_symbol
+_atom_site.auth_asym_id
+_atom_site.pdbx_PDB_model_num
+ATOM N  . ALA A 1 0.0 0.0 0.0 N A 1
+ATOM CA . ALA A 1 1.4 0.0 0.0 C A 1
+ATOM CB . ALA A 1 2.0 1.3 0.0 C A 1
+ATOM H  . ALA A 1 0.0 0.9 0.0 H A 1
+ATOM CA . GLY B 1 5.0 0.0 0.0 C B 1
+#
+";
+        assert_eq!(list_mmcif_polymer_chains(dimer_cif), vec!["A".to_string(), "B".to_string()]);
+        let chain_a = parse_mmcif_chain_heavy_residues(dimer_cif, "A");
+        assert_eq!(chain_a.len(), 1);
+        assert_eq!(chain_a[0].heavy_atoms.len(), 3, "Hydrogen H must be excluded");
+        assert_eq!(chain_a[0].cb_or_ca, [2.0, 1.3, 0.0]);
+        let chain_b = parse_mmcif_chain_heavy_residues(dimer_cif, "B");
+        assert_eq!(chain_b.len(), 1);
+        assert_eq!(chain_b[0].cb_or_ca, [5.0, 0.0, 0.0], "Glycine falls back to CA");
     }
 }

@@ -27,12 +27,15 @@ cargo run --release -- bench-parallel --entries 48 --residues 1024
 # Audit an AlphaFold / Boltz / RFdiffusion mmCIF file (Mariani lDDT-Ca + Horn SO(3) RMSD + Zhang-Skolnick TM-score)
 cargo run --release -- audit-protein AF-P47992-F1-model_v6.cif --ref pdb_00002jp1.cif --ref-chain A --spatial
 
-# Audit a protein-ligand mmCIF complex (PoseBusters 0.75x VdW clashes + 3D shape/ESP) or vs. experimental crystal (CASP16 lDDT-PLI)
-cargo run --release -- audit-ligand pdb_00004tzk.cif --ligand 641 --chain A
-cargo run --release -- audit-complex pred_complex.cif --ref crystal_complex.cif --ligand 641 --chain A
+# Audit a protein-ligand mmCIF complex (Cordero 2008 topology + PoseBusters PB-Valid + 3D shape/ESP) or vs. crystal (CASP16 lDDT-PLI/BiSyRMSD)
+cargo run --release -- audit-ligand pdb_00004tzk.cif --ligand 641 --chain A --json
+cargo run --release -- audit-complex pred_complex.cif --ref crystal_complex.cif --ligand 641 --chain A --json
+
+# Audit a multi-chain protein-protein dimer interface (CAPRI/DockQ v2 + Bertoni QS-score + inter-chain clashes)
+cargo run --release -- audit-interface pred_dimer.cif --ref pdb_00002hhb.cif --chains A,B --json
 
 # Audit concatenated multi-entry mmCIF shards in parallel (Lustre-friendly zero-copy stream)
-cargo run --release -- audit-shard models_shard.cif --ref refs_shard.cif --chain A
+cargo run --release -- audit-shard models_shard.cif --ref refs_shard.cif --chain A --json
 
 # Universal 5-order Vovk/CTW compression + FIPS 180-4 SHA-256 provenance digest
 cargo run --release -- compress path/to/dataset.csv

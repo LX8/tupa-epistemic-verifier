@@ -74,6 +74,7 @@ fn test_cli_help_selftest_and_benchmarks() {
     let help_out = String::from_utf8_lossy(&help.stdout);
     assert!(help_out.contains(env!("CARGO_PKG_VERSION")));
     assert!(help_out.contains("audit-complex"));
+    assert!(help_out.contains("audit-interface"));
     assert!(help_out.contains("audit-shard"));
     assert!(help_out.contains("bench-spatial"));
     assert!(help_out.contains("bench-parallel"));
@@ -81,7 +82,12 @@ fn test_cli_help_selftest_and_benchmarks() {
     let st = Command::new(bin_path()).arg("structural-selftest").output().expect("selftest");
     assert!(st.status.success(), "stderr: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("30/30 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
+    assert!(st_out.contains("35/35 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
+
+    let st_json = Command::new(bin_path()).args(["structural-selftest", "--json"]).output().expect("selftest json");
+    assert!(st_json.status.success());
+    let sj = String::from_utf8_lossy(&st_json.stdout);
+    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":35"), "got: {}", sj);
 
     let bs = Command::new(bin_path())
         .args(["bench-spatial", "--residues", "128"])
@@ -268,6 +274,116 @@ fn test_cli_audit_complex_auto_ring_warp_and_symmetry_bisyrmsd() {
     assert_eq!(lig_warp.status.code(), Some(2), "warped aromatic ligand must fail closed in audit-ligand: out={}", lig_warp_out);
     assert!(lig_warp_out.contains("ok=false"), "got: {}", lig_warp_out);
     assert!(lig_warp_out.contains("pb_valid=false"), "got: {}", lig_warp_out);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_cli_audit_interface_dockq_qs_and_json_receipts() {
+    let dir = std::env::temp_dir().join(format!("tupa_cli_iface_test_{}", std::process::id()));
+    fs::create_dir_all(&dir).expect("mkdir");
+
+    let build_dimer = |id: &str, shift_b_r: f64, swap_chain_labels: bool| -> String {
+        let base = build_ideal_alpha_helix_backbone(24, 94.0);
+        let mut cent = [0.0f64; 3];
+        for r in &base {
+            cent[0] += r.ca[0];
+            cent[1] += r.ca[1];
+            cent[2] += r.ca[2];
+        }
+        let inv = 1.0 / (base.len() as f64);
+        cent = [cent[0] * inv, cent[1] * inv, cent[2] * inv];
+        let ax = [base[23].ca[0] - base[0].ca[0], base[23].ca[1] - base[0].ca[1], base[23].ca[2] - base[0].ca[2]];
+        let ax_n = (ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]).sqrt();
+        let u = [ax[0] / ax_n, ax[1] / ax_n, ax[2] / ax_n];
+        let seed = if u[2].abs() < 0.8 { [0.0, 0.0, 1.0] } else { [0.0, 1.0, 0.0] };
+        let rr = [u[1] * seed[2] - u[2] * seed[1], u[2] * seed[0] - u[0] * seed[2], u[0] * seed[1] - u[1] * seed[0]];
+        let rn = (rr[0] * rr[0] + rr[1] * rr[1] + rr[2] * rr[2]).sqrt();
+        let r_hat = [rr[0] / rn, rr[1] / rn, rr[2] / rn];
+        let t_hat = [u[1] * r_hat[2] - u[2] * r_hat[1], u[2] * r_hat[0] - u[0] * r_hat[2], u[0] * r_hat[1] - u[1] * r_hat[0]];
+        let sep = 10.0 + shift_b_r;
+        let bx = |p: [f64; 3]| -> [f64; 3] {
+            let d = [p[0] - cent[0], p[1] - cent[1], p[2] - cent[2]];
+            let du = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
+            let dr = d[0] * r_hat[0] + d[1] * r_hat[1] + d[2] * r_hat[2];
+            let dt = d[0] * t_hat[0] + d[1] * t_hat[1] + d[2] * t_hat[2];
+            [
+                cent[0] + sep * r_hat[0] - du * u[0] - dr * r_hat[0] + dt * t_hat[0],
+                cent[1] + sep * r_hat[1] - du * u[1] - dr * r_hat[1] + dt * t_hat[1],
+                cent[2] + sep * r_hat[2] - du * u[2] - dr * r_hat[2] + dt * t_hat[2],
+            ]
+        };
+        let (ch1, ch2) = if swap_chain_labels { ("B", "A") } else { ("A", "B") };
+        let mut s = format!(
+            "data_{id}\nloop_\n_atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n_atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.type_symbol\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n"
+        );
+        for r in &base {
+            if let Some(n) = r.n {
+                s.push_str(&format!("ATOM N . ALA {ch1} {} {:.3} {:.3} {:.3} N {ch1} 1\n", r.seq_id, n[0], n[1], n[2]));
+            }
+            s.push_str(&format!("ATOM CA . ALA {ch1} {} {:.3} {:.3} {:.3} C {ch1} 1\n", r.seq_id, r.ca[0], r.ca[1], r.ca[2]));
+            let cb = [r.ca[0] + 1.20 * r_hat[0], r.ca[1] + 1.20 * r_hat[1], r.ca[2] + 1.20 * r_hat[2]];
+            s.push_str(&format!("ATOM CB . ALA {ch1} {} {:.3} {:.3} {:.3} C {ch1} 1\n", r.seq_id, cb[0], cb[1], cb[2]));
+            if let Some(c) = r.c {
+                s.push_str(&format!("ATOM C . ALA {ch1} {} {:.3} {:.3} {:.3} C {ch1} 1\n", r.seq_id, c[0], c[1], c[2]));
+            }
+        }
+        for r in &base {
+            if let Some(n) = r.n.map(&bx) {
+                s.push_str(&format!("ATOM N . ALA {ch2} {} {:.3} {:.3} {:.3} N {ch2} 1\n", r.seq_id, n[0], n[1], n[2]));
+            }
+            let ca = bx(r.ca);
+            s.push_str(&format!("ATOM CA . ALA {ch2} {} {:.3} {:.3} {:.3} C {ch2} 1\n", r.seq_id, ca[0], ca[1], ca[2]));
+            let cb = bx([r.ca[0] + 1.20 * r_hat[0], r.ca[1] + 1.20 * r_hat[1], r.ca[2] + 1.20 * r_hat[2]]);
+            s.push_str(&format!("ATOM CB . ALA {ch2} {} {:.3} {:.3} {:.3} C {ch2} 1\n", r.seq_id, cb[0], cb[1], cb[2]));
+            if let Some(c) = r.c.map(&bx) {
+                s.push_str(&format!("ATOM C . ALA {ch2} {} {:.3} {:.3} {:.3} C {ch2} 1\n", r.seq_id, c[0], c[1], c[2]));
+            }
+        }
+        s.push_str("#\n");
+        s
+    };
+
+    let ref_p = dir.join("dimer_ref.cif");
+    let swap_p = dir.join("dimer_swap.cif");
+    let shift_p = dir.join("dimer_shift.cif");
+    let clash_p = dir.join("dimer_clash.cif");
+    fs::write(&ref_p, build_dimer("D_REF", 0.0, false)).expect("write ref");
+    fs::write(&swap_p, build_dimer("D_SWAP", 0.0, true)).expect("write swap");
+    fs::write(&shift_p, build_dimer("D_SHIFT", 10.0, false)).expect("write shift");
+    fs::write(&clash_p, build_dimer("D_CLASH", -5.0, false)).expect("write clash");
+
+    // 1. Positive control + JSON receipt verification
+    let ok_json = Command::new(bin_path())
+        .args(["audit-interface", swap_p.to_str().unwrap(), "--ref", ref_p.to_str().unwrap(), "--chains", "A,B", "--json"])
+        .output()
+        .expect("audit-interface swap json");
+    let ok_out = String::from_utf8_lossy(&ok_json.stdout);
+    assert!(ok_json.status.success(), "swapped homodimer must pass exit 0: out={} err={}", ok_out, String::from_utf8_lossy(&ok_json.stderr));
+    assert!(ok_out.contains("\"schema\":\"tupa.audit-receipt.v1\""), "got: {}", ok_out);
+    assert!(ok_out.contains("\"command\":\"audit-interface\""), "got: {}", ok_out);
+    assert!(ok_out.contains("\"dockq\":1.0000"), "got: {}", ok_out);
+    assert!(ok_out.contains("\"capri_quality\":\"High\""), "got: {}", ok_out);
+    assert!(ok_out.contains("\"qs_score\":1.0000"), "got: {}", ok_out);
+    assert!(ok_out.contains("\"passed\":true"), "got: {}", ok_out);
+
+    // 2. Negative control: 10 A rigid interface shift MUST fail closed exit 2
+    let shift_cmd = Command::new(bin_path())
+        .args(["audit-interface", shift_p.to_str().unwrap(), "--ref", ref_p.to_str().unwrap()])
+        .output()
+        .expect("audit-interface shift");
+    let shift_out = String::from_utf8_lossy(&shift_cmd.stdout);
+    assert_eq!(shift_cmd.status.code(), Some(2), "10 A shifted dimer must fail closed exit 2: out={}", shift_out);
+    assert!(shift_out.contains("(Incorrect)"), "got: {}", shift_out);
+
+    // 3. Negative control: inter-chain steric interpenetration MUST fail closed exit 2
+    let clash_cmd = Command::new(bin_path())
+        .args(["audit-interface", clash_p.to_str().unwrap(), "--ref", ref_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-interface clash");
+    let clash_out = String::from_utf8_lossy(&clash_cmd.stdout);
+    assert_eq!(clash_cmd.status.code(), Some(2), "clashing dimer must fail closed exit 2: out={}", clash_out);
+    assert!(clash_out.contains("\"passed\":false"), "got: {}", clash_out);
 
     let _ = fs::remove_dir_all(&dir);
 }

@@ -8,15 +8,17 @@ use tupa_epistemic_verifier::{
     adjudicate_lean4_submission_trust_boundary, align_named_ligand_atoms,
     audit_mmcif_shard_stream_parallel, audit_posebusters_validity, audit_protein_backbone,
     audit_protein_batch_parallel, audit_protein_ligand_clashes_spatial,
-    build_multi_domain_helix_bundle, calibrated_cross_entropy_bits, compare_model_vs_pdb_lddt_ca,
+    audit_protein_protein_interface, build_multi_domain_helix_bundle,
+    calibrated_cross_entropy_bits, compare_model_vs_pdb_lddt_ca,
     compare_model_vs_pdb_lddt_ca_spatial, compute_lddt_ca_and_pairs_bruteforce,
     compute_symmetry_corrected_lddt_pli, compute_tm_score_and_rmsd_ca,
     count_steric_clashes_ca_bruteforce, count_steric_clashes_ca_spatial, detect_planar_rings_5_6,
     detect_synthetic_citation_hallucination, electrostatic_esp_similarity,
     evaluate_zeta23_montgomery_taylor_bounds, fisher_rao_geodesic_rad, gaussian_shape_tanimoto,
-    infer_covalent_bonds_cordero, jtms_grounded_closure, parse_mmcif_backbone_chain,
-    parse_mmcif_hetatm_ligand_named,
-    run_casp16_posebusters_severe_testing_battery, run_ligand_severe_testing_battery,
+    infer_covalent_bonds_cordero, jtms_grounded_closure, list_mmcif_polymer_chains,
+    parse_mmcif_backbone_chain, parse_mmcif_chain_heavy_residues,
+    parse_mmcif_hetatm_ligand_named, run_casp16_posebusters_severe_testing_battery,
+    run_ligand_severe_testing_battery, run_multimer_interface_severe_testing_battery,
     run_parallel_stream_severe_testing_battery, run_protein_severe_testing_battery,
     run_spatial_hpc_severe_testing_battery, run_symmetry_topology_severe_testing_battery,
     scan_lean4_solution_source, sha256_hex, sqrt_jensen_shannon_metric, tsallis_proper_score_bits,
@@ -26,11 +28,31 @@ use tupa_epistemic_verifier::{
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+fn json_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 fn flag_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
     args.iter()
         .position(|a| a == flag)
         .and_then(|idx| args.get(idx + 1))
         .map(String::as_str)
+}
+
+fn has_flag(args: &[String], flag: &str) -> bool {
+    args.iter().any(|a| a == flag)
 }
 
 fn print_help() {
@@ -39,13 +61,14 @@ fn print_help() {
     println!("  tupa-epistemic-verifier                              Run core epistemic self-check");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--toolchain <tc>] [--comparator-verified] [--nanoda-verified]");
-    println!("  tupa-epistemic-verifier structural-selftest          Offline Wave-56..61 protein, ligand, spatial/parallel HPC & CASP16/PoseBusters battery");
+    println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..62 severe-testing battery (35/35 mutants)");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
     println!("  tupa-epistemic-verifier bench-parallel [--entries E] [--residues N] [--threads T]  Multi-core lock-free work-stealing batch benchmark");
-    println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A] [--spatial]");
-    println!("  tupa-epistemic-verifier audit-ligand <complex.cif> --ligand <COMP_ID> [--chain A] [--clash-threshold 2.0]");
-    println!("  tupa-epistemic-verifier audit-complex <model.cif> --ref <ref.cif> --ligand <COMP_ID> [--chain A] [--ref-chain A]");
-    println!("  tupa-epistemic-verifier audit-shard <model_shard.cif> --ref <ref_shard.cif> [--chain A] [--threads T]");
+    println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A] [--spatial] [--json]");
+    println!("  tupa-epistemic-verifier audit-ligand <complex.cif> --ligand <COMP_ID> [--chain A] [--clash-threshold 2.0] [--json]");
+    println!("  tupa-epistemic-verifier audit-complex <model.cif> --ref <ref.cif> --ligand <COMP_ID> [--chain A] [--ref-chain A] [--json]");
+    println!("  tupa-epistemic-verifier audit-interface <model.cif> --ref <ref.cif> [--chains A,B] [--ref-chains A,B] [--json]");
+    println!("  tupa-epistemic-verifier audit-shard <model_shard.cif> --ref <ref_shard.cif> [--chain A] [--threads T] [--json]");
     println!("  tupa-epistemic-verifier compress <file>              5-order Vovk/CTW rate & FIPS 180-4 SHA-256 digest");
 }
 
@@ -59,57 +82,80 @@ fn main() {
     }
 
     if args.len() >= 2 && args[1] == "structural-selftest" {
+        let json_out = has_flag(&args, "--json");
         let prot = run_protein_severe_testing_battery(false, false);
         let lig = run_ligand_severe_testing_battery(false, false);
         let hpc = run_spatial_hpc_severe_testing_battery(false, false);
         let par = run_parallel_stream_severe_testing_battery(false, false);
         let pb = run_casp16_posebusters_severe_testing_battery(false, false);
         let sym = run_symmetry_topology_severe_testing_battery(false, false);
+        let ifc = run_multimer_interface_severe_testing_battery(false, false);
         let total_killed = prot.mutants_killed
             + lig.mutants_killed
             + hpc.mutants_killed
             + par.mutants_killed
             + pb.mutants_killed
-            + sym.mutants_killed;
+            + sym.mutants_killed
+            + ifc.mutants_killed;
         let total_mutants = prot.total_mutants
             + lig.total_mutants
             + hpc.total_mutants
             + par.total_mutants
             + pb.total_mutants
-            + sym.total_mutants;
-        println!("Tupã Epistemic Verifier v{} — Biomolecular, Spatial/Parallel HPC & CASP16/PoseBusters Battery", VERSION);
-        println!(
-            "  [1] Protein Geometry & lDDT-Ca (Wave 56): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
-            prot.passed, prot.mutants_killed, prot.total_mutants, prot.mayo_severity_power, prot.epistemic_demarcation_locked
-        );
-        println!(
-            "  [2] 3D Shape/ESP/Pharmacophore/Chirality (Wave 57): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
-            lig.passed, lig.mutants_killed, lig.total_mutants, lig.mayo_severity_power, lig.epistemic_demarcation_locked
-        );
-        println!(
-            "  [3] 3D Spatial Voxel & SoA Bit-Parity (Wave 58 / EuroHPC WP1): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
-            hpc.passed, hpc.mutants_killed, hpc.total_mutants, hpc.mayo_severity_power, hpc.epistemic_demarcation_locked
-        );
-        println!(
-            "  [4] Parallel Work-Stealing & mmCIF Shards (Wave 59 / EuroHPC WP2): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
-            par.passed, par.mutants_killed, par.total_mutants, par.mayo_severity_power, par.epistemic_demarcation_locked
-        );
-        println!(
-            "  [5] Horn SO(3), TM-score, lDDT-PLI & PoseBusters PB-Valid (Wave 60): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
-            pb.passed, pb.mutants_killed, pb.total_mutants, pb.mayo_severity_power, pb.epistemic_demarcation_locked
-        );
-        println!(
-            "  [6] Cordero Topology, Auto-Rings & Symmetry BiSyRMSD (Wave 61): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
-            sym.passed, sym.mutants_killed, sym.total_mutants, sym.mayo_severity_power, sym.epistemic_demarcation_locked
-        );
-        println!(
-            "  Combined Severe-Testing Power: {}/{} mutants killed (S_Mayo = {:.4}) · Elapsed: {:.2} ms",
-            total_killed,
-            total_mutants,
-            total_killed as f64 / total_mutants as f64,
-            t0.elapsed().as_secs_f64() * 1e3
-        );
-        if !prot.passed || !lig.passed || !hpc.passed || !par.passed || !pb.passed || !sym.passed {
+            + sym.total_mutants
+            + ifc.total_mutants;
+        let all_passed = prot.passed
+            && lig.passed
+            && hpc.passed
+            && par.passed
+            && pb.passed
+            && sym.passed
+            && ifc.passed;
+        let s_mayo = total_killed as f64 / total_mutants as f64;
+        if json_out {
+            println!(
+                "{{\"schema\":\"tupa.audit-receipt.v1\",\"command\":\"structural-selftest\",\"version\":\"{}\",\"passed\":{},\"mutants_killed\":{},\"total_mutants\":{},\"s_mayo\":{:.4},\"elapsed_ms\":{:.3}}}",
+                VERSION, all_passed, total_killed, total_mutants, s_mayo, t0.elapsed().as_secs_f64() * 1e3
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — Biomolecular, HPC, CASP16/PoseBusters & CAPRI/DockQ v2 Battery", VERSION);
+            println!(
+                "  [1] Protein Geometry & lDDT-Ca (Wave 56): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+                prot.passed, prot.mutants_killed, prot.total_mutants, prot.mayo_severity_power, prot.epistemic_demarcation_locked
+            );
+            println!(
+                "  [2] 3D Shape/ESP/Pharmacophore/Chirality (Wave 57): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+                lig.passed, lig.mutants_killed, lig.total_mutants, lig.mayo_severity_power, lig.epistemic_demarcation_locked
+            );
+            println!(
+                "  [3] 3D Spatial Voxel & SoA Bit-Parity (Wave 58 / EuroHPC WP1): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+                hpc.passed, hpc.mutants_killed, hpc.total_mutants, hpc.mayo_severity_power, hpc.epistemic_demarcation_locked
+            );
+            println!(
+                "  [4] Parallel Work-Stealing & mmCIF Shards (Wave 59 / EuroHPC WP2): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+                par.passed, par.mutants_killed, par.total_mutants, par.mayo_severity_power, par.epistemic_demarcation_locked
+            );
+            println!(
+                "  [5] Horn SO(3), TM-score, lDDT-PLI & PoseBusters PB-Valid (Wave 60): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+                pb.passed, pb.mutants_killed, pb.total_mutants, pb.mayo_severity_power, pb.epistemic_demarcation_locked
+            );
+            println!(
+                "  [6] Cordero Topology, Auto-Rings & Symmetry BiSyRMSD (Wave 61): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+                sym.passed, sym.mutants_killed, sym.total_mutants, sym.mayo_severity_power, sym.epistemic_demarcation_locked
+            );
+            println!(
+                "  [7] CAPRI/DockQ v2 & QS-score Multimer Interface (Wave 62): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+                ifc.passed, ifc.mutants_killed, ifc.total_mutants, ifc.mayo_severity_power, ifc.epistemic_demarcation_locked
+            );
+            println!(
+                "  Combined Severe-Testing Power: {}/{} mutants killed (S_Mayo = {:.4}) · Elapsed: {:.2} ms",
+                total_killed,
+                total_mutants,
+                s_mayo,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        }
+        if !all_passed {
             std::process::exit(2);
         }
         return;
@@ -298,29 +344,37 @@ fn main() {
             std::process::exit(1);
         }
         let audit = audit_protein_backbone(&residues);
-        println!("Tupã Epistemic Verifier v{} — Protein Structure Physical & Calibration Audit", VERSION);
-        println!("  Model File      : {} ({} residues)", model_path, audit.n_residues);
-        println!("  SHA-256         : {}", digest);
-        println!(
-            "  pLDDT Summary   : mean={:.2} · >=90: {:.1}% · 70-90: {:.1}% · 50-70: {:.1}% · <50(IDR): {:.1}%",
-            audit.mean_plddt,
-            audit.frac_very_high * 100.0,
-            audit.frac_confident * 100.0,
-            audit.frac_low * 100.0,
-            audit.frac_disordered * 100.0
-        );
-        println!(
-            "  Geometry Audit  : Ca_bond_breaks={} · Ca_steric_clashes(<3A)={} · Rama_outliers={}/{} · low_pLDDT_helix={:.1}%",
-            audit.ca_bond_breaks,
-            audit.steric_clashes_ca,
-            audit.ramachandran_outliers,
-            audit.ramachandran_evaluated,
-            audit.helical_fraction_in_low_plddt * 100.0
-        );
-        if audit.frac_disordered > 0.25 {
-            println!("  [!] DISORDER WARNING: >25% of residues have pLDDT < 50; restrict docking/structural searches to ordered domains only.");
-        }
+        let json_out = has_flag(&args, "--json");
         let mut gate_failed = audit.ca_bond_breaks > 0 || audit.steric_clashes_ca > 0;
+        let mut out_lddt: Option<f64> = None;
+        let mut out_cal_err: Option<f64> = None;
+        let mut out_tm: Option<f64> = None;
+        let mut out_rmsd: Option<f64> = None;
+
+        if !json_out {
+            println!("Tupã Epistemic Verifier v{} — Protein Structure Physical & Calibration Audit", VERSION);
+            println!("  Model File      : {} ({} residues)", model_path, audit.n_residues);
+            println!("  SHA-256         : {}", digest);
+            println!(
+                "  pLDDT Summary   : mean={:.2} · >=90: {:.1}% · 70-90: {:.1}% · 50-70: {:.1}% · <50(IDR): {:.1}%",
+                audit.mean_plddt,
+                audit.frac_very_high * 100.0,
+                audit.frac_confident * 100.0,
+                audit.frac_low * 100.0,
+                audit.frac_disordered * 100.0
+            );
+            println!(
+                "  Geometry Audit  : Ca_bond_breaks={} · Ca_steric_clashes(<3A)={} · Rama_outliers={}/{} · low_pLDDT_helix={:.1}%",
+                audit.ca_bond_breaks,
+                audit.steric_clashes_ca,
+                audit.ramachandran_outliers,
+                audit.ramachandran_evaluated,
+                audit.helical_fraction_in_low_plddt * 100.0
+            );
+            if audit.frac_disordered > 0.25 {
+                println!("  [!] DISORDER WARNING: >25% of residues have pLDDT < 50; restrict docking/structural searches to ordered domains only.");
+            }
+        }
         if let Some(rp) = ref_path {
             let ref_src = match fs::read_to_string(rp) {
                 Ok(s) => s,
@@ -330,27 +384,33 @@ fn main() {
                 }
             };
             let ref_res = parse_mmcif_backbone_chain(&ref_src, ref_chain);
-            let use_spatial = args.iter().any(|a| a == "--spatial");
+            let use_spatial = has_flag(&args, "--spatial");
             if use_spatial {
                 match compare_model_vs_pdb_lddt_ca_spatial(&residues, &ref_res, 15.0) {
                     Some(cmp) => {
-                        println!(
-                            "  vs Experimental : {} (matched={} res, seq_id={:.1}%, {} 15A voxels, {} local pairs)",
-                            rp,
-                            cmp.matched_residues,
-                            cmp.seq_identity * 100.0,
-                            cmp.n_occupied_cells,
-                            cmp.n_local_pairs
-                        );
-                        println!(
-                            "  Mariani lDDT-Ca : {:.4} (spatial O(M)) · matched_pLDDT: {:.2} · cal_bias: {:+.4} (|err|={:.4})",
-                            cmp.lddt_ca,
-                            cmp.matched_mean_plddt,
-                            cmp.signed_calibration_bias,
-                            cmp.abs_calibration_error
-                        );
+                        out_lddt = Some(cmp.lddt_ca);
+                        out_cal_err = Some(cmp.abs_calibration_error);
+                        if !json_out {
+                            println!(
+                                "  vs Experimental : {} (matched={} res, seq_id={:.1}%, {} 15A voxels, {} local pairs)",
+                                rp,
+                                cmp.matched_residues,
+                                cmp.seq_identity * 100.0,
+                                cmp.n_occupied_cells,
+                                cmp.n_local_pairs
+                            );
+                            println!(
+                                "  Mariani lDDT-Ca : {:.4} (spatial O(M)) · matched_pLDDT: {:.2} · cal_bias: {:+.4} (|err|={:.4})",
+                                cmp.lddt_ca,
+                                cmp.matched_mean_plddt,
+                                cmp.signed_calibration_bias,
+                                cmp.abs_calibration_error
+                            );
+                        }
                         if cmp.abs_calibration_error > 0.25 {
-                            println!("  [!] OVERCONFIDENCE / FOLD-SWITCH ALERT: |pLDDT/100 - lDDT-Ca| = {:.4} > 0.25", cmp.abs_calibration_error);
+                            if !json_out {
+                                println!("  [!] OVERCONFIDENCE / FOLD-SWITCH ALERT: |pLDDT/100 - lDDT-Ca| = {:.4} > 0.25", cmp.abs_calibration_error);
+                            }
                             gate_failed = true;
                         }
                     }
@@ -362,22 +422,28 @@ fn main() {
             } else {
                 match compare_model_vs_pdb_lddt_ca(&residues, &ref_res, 15.0) {
                     Some(cmp) => {
-                        println!(
-                            "  vs Experimental : {} (matched={} res, seq_id={:.1}%)",
-                            rp,
-                            cmp.matched_residues,
-                            cmp.seq_identity * 100.0
-                        );
-                        println!(
-                            "  Mariani lDDT-Ca : {:.4} · dRMSD-Ca: {:.3} A · matched_pLDDT: {:.2} · cal_bias: {:+.4} (|err|={:.4})",
-                            cmp.lddt_ca,
-                            cmp.drmsd_ca,
-                            cmp.matched_mean_plddt,
-                            cmp.signed_calibration_bias,
-                            cmp.abs_calibration_error
-                        );
+                        out_lddt = Some(cmp.lddt_ca);
+                        out_cal_err = Some(cmp.abs_calibration_error);
+                        if !json_out {
+                            println!(
+                                "  vs Experimental : {} (matched={} res, seq_id={:.1}%)",
+                                rp,
+                                cmp.matched_residues,
+                                cmp.seq_identity * 100.0
+                            );
+                            println!(
+                                "  Mariani lDDT-Ca : {:.4} · dRMSD-Ca: {:.3} A · matched_pLDDT: {:.2} · cal_bias: {:+.4} (|err|={:.4})",
+                                cmp.lddt_ca,
+                                cmp.drmsd_ca,
+                                cmp.matched_mean_plddt,
+                                cmp.signed_calibration_bias,
+                                cmp.abs_calibration_error
+                            );
+                        }
                         if cmp.abs_calibration_error > 0.25 {
-                            println!("  [!] OVERCONFIDENCE / FOLD-SWITCH ALERT: |pLDDT/100 - lDDT-Ca| = {:.4} > 0.25", cmp.abs_calibration_error);
+                            if !json_out {
+                                println!("  [!] OVERCONFIDENCE / FOLD-SWITCH ALERT: |pLDDT/100 - lDDT-Ca| = {:.4} > 0.25", cmp.abs_calibration_error);
+                            }
                             gate_failed = true;
                         }
                     }
@@ -388,14 +454,39 @@ fn main() {
                 }
             }
             if let Some(tm) = compute_tm_score_and_rmsd_ca(&residues, &ref_res) {
-                println!(
-                    "  Global Fold SO(3): TM-score={:.4} (d0={:.2}A) · Horn RMSD-Ca={:.3} A · det(R)={:+.6}",
-                    tm.tm_score, tm.d0_angstrom, tm.rmsd_ca, tm.det_rotation
-                );
+                out_tm = Some(tm.tm_score);
+                out_rmsd = Some(tm.rmsd_ca);
+                if !json_out {
+                    println!(
+                        "  Global Fold SO(3): TM-score={:.4} (d0={:.2}A) · Horn RMSD-Ca={:.3} A · det(R)={:+.6}",
+                        tm.tm_score, tm.d0_angstrom, tm.rmsd_ca, tm.det_rotation
+                    );
+                }
             }
         }
-        println!("  Epistemic Scope : Geometry & calibration check only; does NOT validate dynamics, ddG, or clinical pathogenicity.");
-        println!("  Elapsed         : {:.2} ms", t0.elapsed().as_secs_f64() * 1e3);
+        if json_out {
+            let fmt_opt = |v: Option<f64>| v.map(|x| format!("{:.4}", x)).unwrap_or_else(|| "null".into());
+            println!(
+                "{{\"schema\":\"tupa.audit-receipt.v1\",\"command\":\"audit-protein\",\"version\":\"{}\",\"file\":\"{}\",\"sha256\":\"{}\",\"residues\":{},\"mean_plddt\":{:.2},\"ca_bond_breaks\":{},\"steric_clashes_ca\":{},\"ramachandran_outliers\":{},\"lddt_ca\":{},\"abs_calibration_error\":{},\"tm_score\":{},\"horn_rmsd_ca\":{},\"passed\":{},\"elapsed_ms\":{:.3}}}",
+                VERSION,
+                json_escape(model_path),
+                digest,
+                audit.n_residues,
+                audit.mean_plddt,
+                audit.ca_bond_breaks,
+                audit.steric_clashes_ca,
+                audit.ramachandran_outliers,
+                fmt_opt(out_lddt),
+                fmt_opt(out_cal_err),
+                fmt_opt(out_tm),
+                fmt_opt(out_rmsd),
+                !gate_failed,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        } else {
+            println!("  Epistemic Scope : Geometry & calibration check only; does NOT validate dynamics, ddG, or clinical pathogenicity.");
+            println!("  Elapsed         : {:.2} ms", t0.elapsed().as_secs_f64() * 1e3);
+        }
         if gate_failed {
             std::process::exit(2);
         }
@@ -438,6 +529,7 @@ fn main() {
         let inferred_rings = detect_planar_rings_5_6(&lig_named, &inferred_bonds);
         let ring_slices: Vec<&[usize]> = inferred_rings.iter().map(Vec::as_slice).collect();
         let lig: Vec<_> = lig_named.iter().map(|a| a.atom.clone()).collect();
+        let json_out = has_flag(&args, "--json");
         let (clashes, min_d) = audit_protein_ligand_clashes_spatial(&prot, &lig, clash_th);
         let pb = audit_posebusters_validity(&prot, &lig, &inferred_bonds, &ring_slices, None);
         let self_shape = gaussian_shape_tanimoto(&lig, &lig);
@@ -446,26 +538,51 @@ fn main() {
             a.partial_charge = -a.partial_charge;
         }
         let (inv_esp, inv_hodgkin) = electrostatic_esp_similarity(&lig, &inv_lig, 0.81, 8.0);
-        println!("Tupã Epistemic Verifier v{} — Protein-Ligand 3D Physical Field & Clash Audit", VERSION);
-        println!("  Complex File    : {} ({} protein res · ligand {} = {} heavy atoms)", cif_path, prot.len(), comp_id, lig.len());
-        println!("  SHA-256         : {}", digest);
-        println!("  Steric Audit    : clashes(<{:.2}A)={} · min_heavy_backbone_dist={:.3} A", clash_th, clashes, min_d);
-        println!(
-            "  PoseBusters PB  : bonds={} (bad={}) · planar_rings={} (max_dev={:.3} A, ok={}) · clashes(<0.75x)={} (min={:.3}x) · internal={} · pb_valid={}",
-            inferred_bonds.len(),
-            pb.bond_length_violations,
-            inferred_rings.len(),
-            pb.max_ring_plane_deviation_angstrom,
-            pb.planar_groups_ok,
-            pb.protein_ligand_vdw_clashes,
-            pb.min_protein_ligand_vdw_ratio,
-            pb.internal_ligand_vdw_clashes,
-            pb.pb_valid
-        );
-        println!("  3D Field Check  : self_shape_tanimoto={:.4} · charge_inv_esp={:.4} · charge_inv_hodgkin={:.4}", self_shape, inv_esp, inv_hodgkin);
-        println!("  Epistemic Scope : Physical overlap & clash audit only; does NOT prove binding affinity (Kd/IC50) or clinical efficacy.");
-        println!("  Elapsed         : {:.2} ms", t0.elapsed().as_secs_f64() * 1e3);
-        if clashes > 0 || !pb.pb_valid {
+        let passed = clashes == 0 && pb.pb_valid;
+        if json_out {
+            println!(
+                "{{\"schema\":\"tupa.audit-receipt.v1\",\"command\":\"audit-ligand\",\"version\":\"{}\",\"file\":\"{}\",\"sha256\":\"{}\",\"ligand\":\"{}\",\"protein_residues\":{},\"ligand_heavy_atoms\":{},\"clashes\":{},\"min_heavy_backbone_dist\":{:.4},\"inferred_bonds\":{},\"bad_bonds\":{},\"planar_rings\":{},\"max_ring_plane_dev\":{:.4},\"planar_groups_ok\":{},\"vdw_clashes\":{},\"internal_clashes\":{},\"pb_valid\":{},\"passed\":{},\"elapsed_ms\":{:.3}}}",
+                VERSION,
+                json_escape(cif_path),
+                digest,
+                json_escape(comp_id),
+                prot.len(),
+                lig.len(),
+                clashes,
+                min_d,
+                inferred_bonds.len(),
+                pb.bond_length_violations,
+                inferred_rings.len(),
+                pb.max_ring_plane_deviation_angstrom,
+                pb.planar_groups_ok,
+                pb.protein_ligand_vdw_clashes,
+                pb.internal_ligand_vdw_clashes,
+                pb.pb_valid,
+                passed,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — Protein-Ligand 3D Physical Field & Clash Audit", VERSION);
+            println!("  Complex File    : {} ({} protein res · ligand {} = {} heavy atoms)", cif_path, prot.len(), comp_id, lig.len());
+            println!("  SHA-256         : {}", digest);
+            println!("  Steric Audit    : clashes(<{:.2}A)={} · min_heavy_backbone_dist={:.3} A", clash_th, clashes, min_d);
+            println!(
+                "  PoseBusters PB  : bonds={} (bad={}) · planar_rings={} (max_dev={:.3} A, ok={}) · clashes(<0.75x)={} (min={:.3}x) · internal={} · pb_valid={}",
+                inferred_bonds.len(),
+                pb.bond_length_violations,
+                inferred_rings.len(),
+                pb.max_ring_plane_deviation_angstrom,
+                pb.planar_groups_ok,
+                pb.protein_ligand_vdw_clashes,
+                pb.min_protein_ligand_vdw_ratio,
+                pb.internal_ligand_vdw_clashes,
+                pb.pb_valid
+            );
+            println!("  3D Field Check  : self_shape_tanimoto={:.4} · charge_inv_esp={:.4} · charge_inv_hodgkin={:.4}", self_shape, inv_esp, inv_hodgkin);
+            println!("  Epistemic Scope : Physical overlap & clash audit only; does NOT prove binding affinity (Kd/IC50) or clinical efficacy.");
+            println!("  Elapsed         : {:.2} ms", t0.elapsed().as_secs_f64() * 1e3);
+        }
+        if !passed {
             std::process::exit(2);
         }
         return;
@@ -556,43 +673,202 @@ fn main() {
         );
         let tm = compute_tm_score_and_rmsd_ca(&mod_prot, &ref_prot);
         let lddt_ca = compare_model_vs_pdb_lddt_ca_spatial(&mod_prot, &ref_prot, 15.0);
+        let json_out = has_flag(&args, "--json");
+        let mod_sha = sha256_hex(mod_src.as_bytes());
+        let passed = pb.pb_valid && pli.bisy_rmsd <= 2.0 && pli.lddt_pli >= 0.50;
 
-        println!("Tupã Epistemic Verifier v{} — CASP16 lDDT-PLI, BiSyRMSD & PoseBusters Complex Audit", VERSION);
-        println!(
-            "  Model vs Ref    : {} vs {} (ligand {} = {} heavy atoms · id_aligned={})",
-            model_path, ref_path, comp_id, mod_lig_atoms.len(), pli.aligned_by_atom_id
-        );
-        println!("  Model SHA-256   : {}", sha256_hex(mod_src.as_bytes()));
-        if let Some(ref c) = lddt_ca {
-            println!("  Backbone lDDT-Ca: {:.4} ({} matched res, {} local pairs)", c.lddt_ca, c.matched_residues, c.n_local_pairs);
+        if json_out {
+            let lddt_str = lddt_ca.as_ref().map(|c| format!("{:.4}", c.lddt_ca)).unwrap_or_else(|| "null".into());
+            let tm_str = tm.as_ref().map(|t| format!("{:.4}", t.tm_score)).unwrap_or_else(|| "null".into());
+            println!(
+                "{{\"schema\":\"tupa.audit-receipt.v1\",\"command\":\"audit-complex\",\"version\":\"{}\",\"model\":\"{}\",\"ref\":\"{}\",\"sha256\":\"{}\",\"ligand\":\"{}\",\"ligand_heavy_atoms\":{},\"id_aligned\":{},\"lddt_ca\":{},\"tm_score\":{},\"lddt_pli\":{:.4},\"bisy_rmsd\":{:.4},\"naive_rmsd\":{:.4},\"automorphisms_checked\":{},\"inferred_bonds\":{},\"planar_rings\":{},\"max_ring_plane_dev\":{:.4},\"pb_valid\":{},\"passed\":{},\"elapsed_ms\":{:.3}}}",
+                VERSION,
+                json_escape(model_path),
+                json_escape(ref_path),
+                mod_sha,
+                json_escape(comp_id),
+                mod_lig_atoms.len(),
+                pli.aligned_by_atom_id,
+                lddt_str,
+                tm_str,
+                pli.lddt_pli,
+                pli.bisy_rmsd,
+                pli.naive_pocket_rmsd,
+                pli.n_automorphisms_checked,
+                inferred_bonds.len(),
+                inferred_rings.len(),
+                pb.max_ring_plane_deviation_angstrom,
+                pb.pb_valid,
+                passed,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — CASP16 lDDT-PLI, BiSyRMSD & PoseBusters Complex Audit", VERSION);
+            println!(
+                "  Model vs Ref    : {} vs {} (ligand {} = {} heavy atoms · id_aligned={})",
+                model_path, ref_path, comp_id, mod_lig_atoms.len(), pli.aligned_by_atom_id
+            );
+            println!("  Model SHA-256   : {}", mod_sha);
+            if let Some(ref c) = lddt_ca {
+                println!("  Backbone lDDT-Ca: {:.4} ({} matched res, {} local pairs)", c.lddt_ca, c.matched_residues, c.n_local_pairs);
+            }
+            if let Some(ref t) = tm {
+                println!("  Global Fold SO3 : TM-score={:.4} · Horn RMSD-Ca={:.3} A · det(R)={:+.6}", t.tm_score, t.rmsd_ca, t.det_rotation);
+            }
+            println!(
+                "  CASP16 lDDT-PLI : {:.4} ({} interface pairs <6A, {} pocket res) · BiSyRMSD={:.3} A (naive={:.3} A, auts={})",
+                pli.lddt_pli,
+                pli.n_interface_pairs,
+                pli.matched_pocket_residues,
+                pli.bisy_rmsd,
+                pli.naive_pocket_rmsd,
+                pli.n_automorphisms_checked
+            );
+            println!(
+                "  PoseBusters PB  : bonds={} (bad={}) · planar_rings={} (max_dev={:.3} A, ok={}) · vdw_clashes(<0.75x)={} (min={:.3}x) · internal={} · pb_valid={} · rmsd<=2A={:?}",
+                inferred_bonds.len(),
+                pb.bond_length_violations,
+                inferred_rings.len(),
+                pb.max_ring_plane_deviation_angstrom,
+                pb.planar_groups_ok,
+                pb.protein_ligand_vdw_clashes,
+                pb.min_protein_ligand_vdw_ratio,
+                pb.internal_ligand_vdw_clashes,
+                pb.pb_valid,
+                pb.rmsd_le_2a_ok
+            );
+            println!("  Elapsed         : {:.2} ms", t0.elapsed().as_secs_f64() * 1e3);
         }
-        if let Some(ref t) = tm {
-            println!("  Global Fold SO3 : TM-score={:.4} · Horn RMSD-Ca={:.3} A · det(R)={:+.6}", t.tm_score, t.rmsd_ca, t.det_rotation);
+        if !passed {
+            std::process::exit(2);
         }
-        println!(
-            "  CASP16 lDDT-PLI : {:.4} ({} interface pairs <6A, {} pocket res) · BiSyRMSD={:.3} A (naive={:.3} A, auts={})",
-            pli.lddt_pli,
-            pli.n_interface_pairs,
-            pli.matched_pocket_residues,
-            pli.bisy_rmsd,
-            pli.naive_pocket_rmsd,
-            pli.n_automorphisms_checked
+        return;
+    }
+
+    if args.len() >= 3 && args[1] == "audit-interface" {
+        let model_path = &args[2];
+        let ref_path = match flag_value(&args, "--ref") {
+            Some(p) => p,
+            None => {
+                eprintln!("error: --ref <ref.cif> is required for audit-interface");
+                std::process::exit(1);
+            }
+        };
+        let json_out = has_flag(&args, "--json");
+        let mod_src = match fs::read_to_string(model_path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", model_path, e);
+                std::process::exit(1);
+            }
+        };
+        let ref_src = match fs::read_to_string(ref_path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", ref_path, e);
+                std::process::exit(1);
+            }
+        };
+        let parse_chain_pair = |flag: Option<&str>, src: &str, label: &str| -> (String, String) {
+            if let Some(spec) = flag {
+                let parts: Vec<&str> = spec.split(',').map(str::trim).filter(|s| !s.is_empty()).collect();
+                if parts.len() == 2 {
+                    return (parts[0].to_string(), parts[1].to_string());
+                }
+                eprintln!("error: invalid chain pair '{}' for {} (expected A,B)", spec, label);
+                std::process::exit(1);
+            }
+            let found = list_mmcif_polymer_chains(src);
+            if found.len() < 2 {
+                eprintln!("error: {} contains fewer than 2 polymer chains ({:?})", label, found);
+                std::process::exit(1);
+            }
+            (found[0].clone(), found[1].clone())
+        };
+        let (mc1, mc2) = parse_chain_pair(flag_value(&args, "--chains"), &mod_src, model_path);
+        let (rc1, rc2) = parse_chain_pair(
+            flag_value(&args, "--ref-chains").or_else(|| flag_value(&args, "--chains")),
+            &ref_src,
+            ref_path,
         );
-        println!(
-            "  PoseBusters PB  : bonds={} (bad={}) · planar_rings={} (max_dev={:.3} A, ok={}) · vdw_clashes(<0.75x)={} (min={:.3}x) · internal={} · pb_valid={} · rmsd<=2A={:?}",
-            inferred_bonds.len(),
-            pb.bond_length_violations,
-            inferred_rings.len(),
-            pb.max_ring_plane_deviation_angstrom,
-            pb.planar_groups_ok,
-            pb.protein_ligand_vdw_clashes,
-            pb.min_protein_ligand_vdw_ratio,
-            pb.internal_ligand_vdw_clashes,
-            pb.pb_valid,
-            pb.rmsd_le_2a_ok
-        );
-        println!("  Elapsed         : {:.2} ms", t0.elapsed().as_secs_f64() * 1e3);
-        if !pb.pb_valid || pli.bisy_rmsd > 2.0 || pli.lddt_pli < 0.50 {
+        let mod_a = parse_mmcif_chain_heavy_residues(&mod_src, &mc1);
+        let mod_b = parse_mmcif_chain_heavy_residues(&mod_src, &mc2);
+        let ref_a = parse_mmcif_chain_heavy_residues(&ref_src, &rc1);
+        let ref_b = parse_mmcif_chain_heavy_residues(&ref_src, &rc2);
+        if mod_a.len() < 3 || mod_b.len() < 3 || ref_a.len() < 3 || ref_b.len() < 3 {
+            eprintln!(
+                "error: parsed model({}:{}, {}:{}) vs ref({}:{}, {}:{}) residues",
+                mc1, mod_a.len(), mc2, mod_b.len(), rc1, ref_a.len(), rc2, ref_b.len()
+            );
+            std::process::exit(1);
+        }
+        let Some(rep) = audit_protein_protein_interface(&mod_a, &mod_b, &ref_a, &ref_b) else {
+            eprintln!("error: unable to audit interface (no native 5A contacts or insufficient chain overlap)");
+            std::process::exit(2);
+        };
+        let mod_sha = sha256_hex(mod_src.as_bytes());
+        if json_out {
+            println!(
+                "{{\"schema\":\"tupa.audit-receipt.v1\",\"command\":\"audit-interface\",\"version\":\"{}\",\"model\":\"{}\",\"ref\":\"{}\",\"sha256\":\"{}\",\"model_chains\":[\"{}\",\"{}\"],\"ref_chains\":[\"{}\",\"{}\"],\"chain_swapped\":{},\"matched_receptor_residues\":{},\"matched_ligand_residues\":{},\"native_contacts_ref\":{},\"native_contacts_preserved\":{},\"fnat\":{:.4},\"fnonnat\":{:.4},\"irmsd_angstrom\":{:.4},\"lrmsd_angstrom\":{:.4},\"dockq\":{:.4},\"capri_quality\":\"{}\",\"qs_score\":{:.4},\"qs_shared_contacts\":{},\"inter_chain_clashes\":{},\"min_inter_chain_dist\":{:.4},\"det_rotation\":{:.6},\"interface_valid\":{},\"passed\":{},\"elapsed_ms\":{:.3}}}",
+                VERSION,
+                json_escape(model_path),
+                json_escape(ref_path),
+                mod_sha,
+                json_escape(&mc1),
+                json_escape(&mc2),
+                json_escape(&rc1),
+                json_escape(&rc2),
+                rep.chain_swapped,
+                rep.matched_receptor_residues,
+                rep.matched_ligand_residues,
+                rep.native_contacts_ref,
+                rep.native_contacts_preserved,
+                rep.fnat,
+                rep.fnonnat,
+                rep.irmsd_angstrom,
+                rep.lrmsd_angstrom,
+                rep.dockq,
+                rep.capri_quality.as_str(),
+                rep.qs_score,
+                rep.qs_shared_contacts,
+                rep.inter_chain_clashes,
+                rep.min_inter_chain_dist,
+                rep.det_rotation,
+                rep.interface_valid,
+                rep.interface_valid,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — CAPRI/DockQ v2 & QS-score Multimer Interface Audit", VERSION);
+            println!(
+                "  Model vs Ref    : {} ({}:{}) vs {} ({}:{}) · swapped={}",
+                model_path, mc1, mc2, ref_path, rc1, rc2, rep.chain_swapped
+            );
+            println!("  Model SHA-256   : {}", mod_sha);
+            println!(
+                "  CAPRI / DockQ v2: DockQ={:.4} ({}) · fnat={:.4} ({}/{}) · fnonnat={:.4} · iRMSD={:.3} A · LRMSD={:.3} A · det(R)={:+.6}",
+                rep.dockq,
+                rep.capri_quality.as_str(),
+                rep.fnat,
+                rep.native_contacts_preserved,
+                rep.native_contacts_ref,
+                rep.fnonnat,
+                rep.irmsd_angstrom,
+                rep.lrmsd_angstrom,
+                rep.det_rotation
+            );
+            println!(
+                "  QS-score & Clash: QS-score={:.4} ({} shared CB/CA contacts <=12A) · inter_chain_clashes(<2A)={} (min={:.3} A) · interface_valid={}",
+                rep.qs_score,
+                rep.qs_shared_contacts,
+                rep.inter_chain_clashes,
+                rep.min_inter_chain_dist,
+                rep.interface_valid
+            );
+            println!("  Epistemic Scope : Quaternary geometry & contact check only; does NOT prove binding affinity (Kd) or physiological oligomeric state.");
+            println!("  Elapsed         : {:.2} ms", t0.elapsed().as_secs_f64() * 1e3);
+        }
+        if !rep.interface_valid {
             std::process::exit(2);
         }
         return;
@@ -627,18 +903,37 @@ fn main() {
                 std::process::exit(1);
             }
         };
+        let json_out = has_flag(&args, "--json");
         let results = audit_mmcif_shard_stream_parallel(&mod_src, &ref_src, chain, 15.0, threads);
         let quarantined = results.iter().filter(|r| r.quarantined).count();
-        println!("Tupã Epistemic Verifier v{} — Multi-Entry mmCIF Shard Parallel Audit ({}T)", VERSION, threads);
-        println!("  Shard Entries   : {} total · {} verified · {} quarantined", results.len(), results.len() - quarantined, quarantined);
-        for r in &results {
+        let passed = !results.is_empty() && quarantined == 0;
+        if json_out {
+            let entries_json: Vec<String> = results
+                .iter()
+                .map(|r| {
+                    let lddt = r.lddt_ca.map(|v| format!("{:.4}", v)).unwrap_or_else(|| "null".into());
+                    format!(
+                        "{{\"label\":\"{}\",\"model_res\":{},\"ref_res\":{},\"clashes\":{},\"lddt_ca\":{},\"pairs\":{},\"quarantined\":{}}}",
+                        json_escape(&r.label), r.n_model_residues, r.n_ref_residues, r.steric_clashes_ca, lddt, r.n_local_pairs, r.quarantined
+                    )
+                })
+                .collect();
             println!(
-                "  • {:<16} res={}/{} · clashes={} · lddt_ca={:.4?} · pairs={} · quarantined={}",
-                r.label, r.n_model_residues, r.n_ref_residues, r.steric_clashes_ca, r.lddt_ca, r.n_local_pairs, r.quarantined
+                "{{\"schema\":\"tupa.audit-receipt.v1\",\"command\":\"audit-shard\",\"version\":\"{}\",\"threads\":{},\"total\":{},\"verified\":{},\"quarantined\":{},\"passed\":{},\"entries\":[{}],\"elapsed_ms\":{:.3}}}",
+                VERSION, threads, results.len(), results.len() - quarantined, quarantined, passed, entries_json.join(","), t0.elapsed().as_secs_f64() * 1e3
             );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — Multi-Entry mmCIF Shard Parallel Audit ({}T)", VERSION, threads);
+            println!("  Shard Entries   : {} total · {} verified · {} quarantined", results.len(), results.len() - quarantined, quarantined);
+            for r in &results {
+                println!(
+                    "  • {:<16} res={}/{} · clashes={} · lddt_ca={:.4?} · pairs={} · quarantined={}",
+                    r.label, r.n_model_residues, r.n_ref_residues, r.steric_clashes_ca, r.lddt_ca, r.n_local_pairs, r.quarantined
+                );
+            }
+            println!("  Elapsed         : {:.2} ms", t0.elapsed().as_secs_f64() * 1e3);
         }
-        println!("  Elapsed         : {:.2} ms", t0.elapsed().as_secs_f64() * 1e3);
-        if results.is_empty() || quarantined > 0 {
+        if !passed {
             std::process::exit(2);
         }
         return;
@@ -755,9 +1050,10 @@ fn main() {
     let par = run_parallel_stream_severe_testing_battery(false, false);
     let pb = run_casp16_posebusters_severe_testing_battery(false, false);
     let sym = run_symmetry_topology_severe_testing_battery(false, false);
-    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed;
-    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed;
-    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants;
+    let ifc = run_multimer_interface_severe_testing_battery(false, false);
+    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed;
+    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed;
+    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants;
 
     println!("Tupã Epistemic Verifier v{} (100% std-Rust · Zero Cloud · GPL-3.0-or-later)", VERSION);
     println!("  • LogSumExp Cross-Entropy : {:.4} bits (τ*=0.43) vs {:.4} bits (raw τ=1.00)", ce_cal, ce_raw);
