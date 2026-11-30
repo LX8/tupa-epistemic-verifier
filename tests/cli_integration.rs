@@ -249,5 +249,25 @@ fn test_cli_audit_complex_auto_ring_warp_and_symmetry_bisyrmsd() {
     assert!(warp_out.contains("ok=false"), "got: {}", warp_out);
     assert!(warp_out.contains("pb_valid=false"), "got: {}", warp_out);
 
+    // 3. Single-structure audit-ligand MUST infer Cordero covalent bonds (0 false internal clashes) & catch warped rings
+    let lig_ok = Command::new(bin_path())
+        .args(["audit-ligand", ref_p.to_str().unwrap(), "--ligand", "BNZ", "--chain", "A"])
+        .output()
+        .expect("audit-ligand ok");
+    let lig_ok_out = String::from_utf8_lossy(&lig_ok.stdout);
+    assert!(lig_ok.status.success(), "valid aromatic ligand must pass audit-ligand: out={} err={}", lig_ok_out, String::from_utf8_lossy(&lig_ok.stderr));
+    assert!(lig_ok_out.contains("bonds=6 (bad=0)"), "got: {}", lig_ok_out);
+    assert!(lig_ok_out.contains("planar_rings=1"), "got: {}", lig_ok_out);
+    assert!(lig_ok_out.contains("internal=0 · pb_valid=true"), "got: {}", lig_ok_out);
+
+    let lig_warp = Command::new(bin_path())
+        .args(["audit-ligand", warp_p.to_str().unwrap(), "--ligand", "BNZ", "--chain", "A"])
+        .output()
+        .expect("audit-ligand warp");
+    let lig_warp_out = String::from_utf8_lossy(&lig_warp.stdout);
+    assert_eq!(lig_warp.status.code(), Some(2), "warped aromatic ligand must fail closed in audit-ligand: out={}", lig_warp_out);
+    assert!(lig_warp_out.contains("ok=false"), "got: {}", lig_warp_out);
+    assert!(lig_warp_out.contains("pb_valid=false"), "got: {}", lig_warp_out);
+
     let _ = fs::remove_dir_all(&dir);
 }

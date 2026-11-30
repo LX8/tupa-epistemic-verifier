@@ -15,7 +15,7 @@ use tupa_epistemic_verifier::{
     detect_synthetic_citation_hallucination, electrostatic_esp_similarity,
     evaluate_zeta23_montgomery_taylor_bounds, fisher_rao_geodesic_rad, gaussian_shape_tanimoto,
     infer_covalent_bonds_cordero, jtms_grounded_closure, parse_mmcif_backbone_chain,
-    parse_mmcif_hetatm_ligand, parse_mmcif_hetatm_ligand_named,
+    parse_mmcif_hetatm_ligand_named,
     run_casp16_posebusters_severe_testing_battery, run_ligand_severe_testing_battery,
     run_parallel_stream_severe_testing_battery, run_protein_severe_testing_battery,
     run_spatial_hpc_severe_testing_battery, run_symmetry_topology_severe_testing_battery,
@@ -39,7 +39,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier                              Run core epistemic self-check");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--toolchain <tc>] [--comparator-verified] [--nanoda-verified]");
-    println!("  tupa-epistemic-verifier structural-selftest          Offline Wave-56..60 protein, ligand, spatial/parallel HPC & CASP16/PoseBusters battery");
+    println!("  tupa-epistemic-verifier structural-selftest          Offline Wave-56..61 protein, ligand, spatial/parallel HPC & CASP16/PoseBusters battery");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
     println!("  tupa-epistemic-verifier bench-parallel [--entries E] [--residues N] [--threads T]  Multi-core lock-free work-stealing batch benchmark");
     println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A] [--spatial]");
@@ -424,18 +424,22 @@ fn main() {
         };
         let digest = sha256_hex(src.as_bytes());
         let prot = parse_mmcif_backbone_chain(&src, chain);
-        let lig = parse_mmcif_hetatm_ligand(&src, comp_id, chain);
-        if prot.is_empty() || lig.is_empty() {
+        let lig_named = parse_mmcif_hetatm_ligand_named(&src, comp_id, chain);
+        if prot.is_empty() || lig_named.is_empty() {
             eprintln!(
                 "error: parsed {} protein residues and {} heavy ligand atoms for '{}'",
                 prot.len(),
-                lig.len(),
+                lig_named.len(),
                 comp_id
             );
             std::process::exit(1);
         }
+        let inferred_bonds = infer_covalent_bonds_cordero(&lig_named);
+        let inferred_rings = detect_planar_rings_5_6(&lig_named, &inferred_bonds);
+        let ring_slices: Vec<&[usize]> = inferred_rings.iter().map(Vec::as_slice).collect();
+        let lig: Vec<_> = lig_named.iter().map(|a| a.atom.clone()).collect();
         let (clashes, min_d) = audit_protein_ligand_clashes_spatial(&prot, &lig, clash_th);
-        let pb = audit_posebusters_validity(&prot, &lig, &[], &[], None);
+        let pb = audit_posebusters_validity(&prot, &lig, &inferred_bonds, &ring_slices, None);
         let self_shape = gaussian_shape_tanimoto(&lig, &lig);
         let mut inv_lig = lig.clone();
         for a in &mut inv_lig {
@@ -447,13 +451,21 @@ fn main() {
         println!("  SHA-256         : {}", digest);
         println!("  Steric Audit    : clashes(<{:.2}A)={} · min_heavy_backbone_dist={:.3} A", clash_th, clashes, min_d);
         println!(
-            "  PoseBusters VdW : clashes(<0.75x)={} · min_vdw_ratio={:.3}x · internal_clashes={} · pb_valid={}",
-            pb.protein_ligand_vdw_clashes, pb.min_protein_ligand_vdw_ratio, pb.internal_ligand_vdw_clashes, pb.pb_valid
+            "  PoseBusters PB  : bonds={} (bad={}) · planar_rings={} (max_dev={:.3} A, ok={}) · clashes(<0.75x)={} (min={:.3}x) · internal={} · pb_valid={}",
+            inferred_bonds.len(),
+            pb.bond_length_violations,
+            inferred_rings.len(),
+            pb.max_ring_plane_deviation_angstrom,
+            pb.planar_groups_ok,
+            pb.protein_ligand_vdw_clashes,
+            pb.min_protein_ligand_vdw_ratio,
+            pb.internal_ligand_vdw_clashes,
+            pb.pb_valid
         );
         println!("  3D Field Check  : self_shape_tanimoto={:.4} · charge_inv_esp={:.4} · charge_inv_hodgkin={:.4}", self_shape, inv_esp, inv_hodgkin);
         println!("  Epistemic Scope : Physical overlap & clash audit only; does NOT prove binding affinity (Kd/IC50) or clinical efficacy.");
         println!("  Elapsed         : {:.2} ms", t0.elapsed().as_secs_f64() * 1e3);
-        if clashes > 0 {
+        if clashes > 0 || !pb.pb_valid {
             std::process::exit(2);
         }
         return;
