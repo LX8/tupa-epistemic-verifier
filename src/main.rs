@@ -5,8 +5,8 @@ use std::env;
 use std::fs;
 use std::time::Instant;
 use tupa_epistemic_verifier::{
-    adjudicate_lean4_submission_trust_boundary, audit_protein_backbone,
-    audit_protein_ligand_clashes_spatial, build_multi_domain_helix_bundle,
+    adjudicate_lean4_submission_trust_boundary, audit_lean4_statement_surface,
+    audit_protein_backbone, audit_protein_ligand_clashes_spatial, build_multi_domain_helix_bundle,
     calibrated_cross_entropy_bits, compare_model_vs_pdb_lddt_ca,
     compare_model_vs_pdb_lddt_ca_spatial, compute_lddt_ca_and_pairs_bruteforce,
     count_steric_clashes_ca_bruteforce, count_steric_clashes_ca_spatial,
@@ -15,8 +15,8 @@ use tupa_epistemic_verifier::{
     jtms_grounded_closure, parse_mmcif_backbone_chain, parse_mmcif_hetatm_ligand,
     run_ligand_severe_testing_battery, run_protein_severe_testing_battery,
     run_spatial_hpc_severe_testing_battery, scan_lean4_solution_source, sha256_hex,
-    sqrt_jensen_shannon_metric, tsallis_proper_score_bits, validate_orcid_iso7064,
-    vovk_ctw_compress_rate_bpb, JtmsJustification, LeanSourceStaticScan,
+    sqrt_jensen_shannon_metric, statement_surface_passes_static_gate, tsallis_proper_score_bits,
+    validate_orcid_iso7064, vovk_ctw_compress_rate_bpb, JtmsJustification, LeanSourceStaticScan,
 };
 
 fn flag_value<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
@@ -31,7 +31,8 @@ fn print_help() {
     println!("Usage:");
     println!("  tupa-epistemic-verifier                              Run core epistemic self-check");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
-    println!("  tupa-epistemic-verifier audit-lean <file.lean> [--toolchain <tc>] [--comparator-verified] [--nanoda-verified]");
+    println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified]");
+    println!("  tupa-epistemic-verifier audit-lean-statement <Statement.lean>  Audit Statement.lean definition surface & human-alignment obligations");
     println!("  tupa-epistemic-verifier structural-selftest          Offline Wave-56/57/58 protein, ligand & spatial HPC severe-testing battery");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
     println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A] [--spatial]");
@@ -351,8 +352,51 @@ fn main() {
         return;
     }
 
+    if args.len() >= 3 && args[1] == "audit-lean-statement" {
+        let path = &args[2];
+        let src = match fs::read_to_string(path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", path, e);
+                std::process::exit(1);
+            }
+        };
+        let audit = audit_lean4_statement_surface(&src);
+        let static_ok = statement_surface_passes_static_gate(&audit);
+        println!("Tupã Epistemic Verifier v0.4.0 — Lean 4 Statement-Surface & Alignment Audit");
+        println!("  File                 : {}", path);
+        println!("  SHA-256 (FIPS 180-4) : {}", audit.statement_sha256);
+        println!("  Imports ({})          : {:?}", audit.imports.len(), audit.imports);
+        println!("  Non-Mathlib Imports  : {:?}", audit.non_mathlib_imports);
+        println!("  Custom Defs ({})      : {:?}", audit.definitions.len(), audit.definitions);
+        println!("  Noncomputable Defs   : {:?}", audit.noncomputable_defs);
+        println!("  Theorems ({})         : {:?}", audit.theorems.len(), audit.theorems);
+        println!("  Declared Axioms      : {:?}", audit.declared_axioms);
+        println!(
+            "  Uses Classical / Sorry: classical={} · sorry_or_admit={}",
+            audit.uses_classical, audit.contains_sorry_or_admit
+        );
+        println!(
+            "  Gate Status          : {}",
+            if !static_ok {
+                "REJECTED_UNSOUND_STATEMENT"
+            } else if audit.human_alignment_review_required {
+                "STATIC_CLEAN_PENDING_HUMAN_STATEMENT_ALIGNMENT"
+            } else {
+                "STATIC_CLEAN"
+            }
+        );
+        println!("  Epistemic Scope      : Kernel replay proves logical entailment only; a human mathematician must verify every custom definition against the intended conjecture.");
+        println!("  Elapsed              : {:.2} µs", t0.elapsed().as_secs_f64() * 1e6);
+        if !static_ok {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "audit-lean" {
         let path = &args[2];
+        let statement_path = flag_value(&args, "--statement");
         let toolchain = flag_value(&args, "--toolchain").unwrap_or("leanprover/lean4:v4.33.1");
         let nanoda_ok = args.iter().any(|a| a == "--nanoda-verified");
         let comp_ok = args.iter().any(|a| a == "--comparator-verified");
@@ -363,12 +407,40 @@ fn main() {
                 std::process::exit(1);
             }
         };
+        let stmt_audit = statement_path.map(|sp| {
+            let ssrc = match fs::read_to_string(sp) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("error: failed to read statement '{}': {}", sp, e);
+                    std::process::exit(1);
+                }
+            };
+            (sp, audit_lean4_statement_surface(&ssrc))
+        });
+        let stmt_mathlib_only = stmt_audit
+            .as_ref()
+            .is_none_or(|(_, a)| statement_surface_passes_static_gate(a));
         let scan = scan_lean4_solution_source(&src);
         let verdict = adjudicate_lean4_submission_trust_boundary(
-            toolchain, &scan, true, true, comp_ok, nanoda_ok,
+            toolchain,
+            &scan,
+            stmt_mathlib_only,
+            true,
+            comp_ok,
+            nanoda_ok,
         );
         println!("Tupã Epistemic Verifier v0.4.0 — Lean 4 Trust-Boundary Audit");
         println!("  File         : {}", path);
+        if let Some((sp, a)) = &stmt_audit {
+            println!(
+                "  Statement    : {} (sha256={} · defs={} · theorems={} · human_review_required={})",
+                sp,
+                &a.statement_sha256[..12],
+                a.definitions.len(),
+                a.theorems.len(),
+                a.human_alignment_review_required
+            );
+        }
         println!("  Toolchain    : {}", toolchain);
         println!("  Unsound Toks : {:?}", scan.unsound_or_placeholder_tokens);
         println!("  Elab Bypass  : {:?}", scan.elaborator_bypass_sites);

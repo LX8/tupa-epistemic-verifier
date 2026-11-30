@@ -12,7 +12,7 @@
 
 `tupa-epistemic-verifier` (`v0.4.0`) is a zero-dependency, 100% Rust standard-library (`wasm32-unknown-unknown` + native CLI) severe-testing engine designed for independent researchers, computational biologists, and open-science maintainers:
 
-1. **AI-Generated Lean 4 Formal-Proof Soundness & Trust-Boundary Auditor (`audit-lean`, `riemann-audit`):** Strips comments/strings, detects soundness holes (`sorry`, `admit`, `axiom`, `native_decide`, `@[extern]`, `unsafe`, `skipKernelTC`) and elaborator bypasses (`MVarId.assign`, `kexactB`, `kcopy`), checks `lean-toolchain` advisories, and enforces multi-kernel (`leanprover/comparator` + `nanoda`) demarcation.
+1. **AI-Generated Lean 4 Formal-Proof Soundness, Statement-Surface & Trust-Boundary Auditor (`audit-lean`, `audit-lean-statement`, `riemann-audit`):** Strips comments/strings, detects soundness holes (`sorry`, `admit`, `axiom`, `native_decide`, `@[extern]`, `unsafe`, `skipKernelTC`) and elaborator bypasses (`MVarId.assign`, `kexactB`, `kcopy`), extracts `Statement.lean` custom definitions/imports/SHA-256 for human mathematical alignment review, checks `lean-toolchain` advisories, and enforces multi-kernel (`leanprover/comparator` + `nanoda`) demarcation.
 2. **Biomolecular Structure & AlphaFold Calibration Auditor (`audit-protein`, `structural-selftest`):** Zero-dependency mmCIF `_atom_site` backbone parser, exact IUPAC $(\phi,\psi)$ Ramachandran geometry, $\mathrm{C}_\alpha$ bond-break and steric-clash detector, and superposition-free Mariani (2013) $\mathrm{lDDT\text{-}C}_\alpha$ vs. `pLDDT` calibration auditing — catching static-model overconfidence on metamorphic fold-switchers and flagging intrinsically disordered regions.
 3. **3D Molecular Physical-Field & Chirality Auditor (`audit-ligand`, `structural-selftest`):** Closed-form Grant–Pickup Gaussian 3D volumetric shape Tanimoto, Coulombic electrostatic potential (ESP) Tanimoto and signed Hodgkin index, directional 3D pharmacophore overlap (`ShEPhERD`-style physics), $SO(3)$-invariant signed tetrahedral chirality checks (PoseBusters failure mode), and `HETATM` protein–ligand steric-clash auditing.
 4. **Proper Scoring, Universal Coding & Non-Monotonic Truth Maintenance (`compress`, default self-check):** Calibrated `LogSumExp` cross-entropy, bounded Savage–Bregman Tsallis-$q$ scores, 5-order Vovk/CTW compression, Doyle non-monotonic JTMS (`0` zombie truths), FIPS 180-4 SHA-256 provenance, ISO 7064 ORCID validation, and synthetic DOI/arXiv blocking.
@@ -23,6 +23,7 @@
 cargo test --release
 cargo run --release
 cargo run --release -- riemann-audit
+cargo run --release -- audit-lean-statement path/to/Statement.lean
 cargo run --release -- structural-selftest
 cargo run --release -- audit-protein path/to/AF-model.cif --ref path/to/pdb-ref.cif
 cargo run --release -- audit-ligand path/to/complex.cif --ligand 641 --chain A
