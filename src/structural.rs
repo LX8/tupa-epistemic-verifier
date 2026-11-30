@@ -2422,6 +2422,862 @@ pub fn run_parallel_stream_severe_testing_battery(
     }
 }
 
+// =============================================================================
+// Wave 60 (CASP16 / OpenStructure / PoseBusters / EuroHPC WP3):
+// Pure-std Horn (1987) Unit-Quaternion SO(3) Superposition (4x4 Symmetric
+// Jacobi Eigensolver, guaranteed det(R) = +1), Zhang & Skolnick (2004)
+// Iterative TM-score, OpenStructure CASP15-16 lDDT-PLI (R_0 = 6.0 A), and
+// PoseBusters (Buttenschoen et al., Chem. Sci. 2024) PB-Valid Physical Suite
+// (0.75x Bondi VdW clashes, covalent bounds, 3x3 Jacobi <= 0.25 A ring
+// planarity, & pocket-aligned ligand RMSD <= 2.0 A).
+// =============================================================================
+
+/// Exact SO(3) rigid-body superposition result from Horn (1987) unit-quaternion eigensolution.
+#[derive(Clone, Debug)]
+pub struct HornSuperposition {
+    pub rotation: [[f64; 3]; 3],
+    pub translation: [f64; 3],
+    pub rmsd: f64,
+    pub det_rotation: f64,
+}
+
+/// Exact global fold comparison combining Zhang & Skolnick (2004) TM-score and Horn SO(3) RMSD-Ca.
+#[derive(Clone, Debug)]
+pub struct TmScoreReport {
+    pub matched_residues: usize,
+    pub target_length: usize,
+    pub d0_angstrom: f64,
+    pub rmsd_ca: f64,
+    pub tm_score: f64,
+    pub det_rotation: f64,
+}
+
+/// Superposition-free CASP15/16 OpenStructure lDDT-PLI + pocket-aligned ligand RMSD report.
+#[derive(Clone, Debug)]
+pub struct LddtPliReport {
+    pub lddt_pli: f64,
+    pub n_interface_pairs: u64,
+    pub matched_pocket_residues: usize,
+    pub pocket_aligned_ligand_rmsd: f64,
+}
+
+/// PoseBusters (Buttenschoen et al., Chemical Science 2024) deterministic physical validity report.
+#[derive(Clone, Debug)]
+pub struct PoseBustersReport {
+    pub protein_ligand_vdw_clashes: usize,
+    pub min_protein_ligand_vdw_ratio: f64,
+    pub bond_length_violations: usize,
+    pub internal_ligand_vdw_clashes: usize,
+    pub max_ring_plane_deviation_angstrom: f64,
+    pub pocket_ligand_rmsd: Option<f64>,
+    pub protein_ligand_vdw_ok: bool,
+    pub bond_lengths_ok: bool,
+    pub internal_clashes_ok: bool,
+    pub planar_groups_ok: bool,
+    pub rmsd_le_2a_ok: Option<bool>,
+    pub pb_valid: bool,
+}
+
+/// Exact cyclic Jacobi eigensolver for a 4x4 real symmetric matrix.
+/// Returns `(eigenvalues, eigenvectors_columns)` where `eigenvectors[row][col]` is column `col`.
+fn jacobi_symmetric_eigen_4x4(mut a: [[f64; 4]; 4]) -> ([f64; 4], [[f64; 4]; 4]) {
+    let mut v = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+    for _ in 0..40 {
+        let (mut p, mut q) = (0usize, 1usize);
+        let mut max_off = 0.0f64;
+        for i in 0..4 {
+            for j in (i + 1)..4 {
+                let val = a[i][j].abs();
+                if val > max_off {
+                    max_off = val;
+                    p = i;
+                    q = j;
+                }
+            }
+        }
+        if max_off < 1.0e-15 {
+            break;
+        }
+        let app = a[p][p];
+        let aqq = a[q][q];
+        let apq = a[p][q];
+        let tau = (aqq - app) / (2.0 * apq);
+        let t = if tau >= 0.0 {
+            1.0 / (tau + (1.0 + tau * tau).sqrt())
+        } else {
+            -1.0 / (-tau + (1.0 + tau * tau).sqrt())
+        };
+        let c = 1.0 / (1.0 + t * t).sqrt();
+        let s = t * c;
+
+        a[p][p] = app - t * apq;
+        a[q][q] = aqq + t * apq;
+        a[p][q] = 0.0;
+        a[q][p] = 0.0;
+
+        for r in 0..4 {
+            if r != p && r != q {
+                let arp = a[r][p];
+                let arq = a[r][q];
+                a[r][p] = c * arp - s * arq;
+                a[p][r] = a[r][p];
+                a[r][q] = s * arp + c * arq;
+                a[q][r] = a[r][q];
+            }
+        }
+        for r in 0..4 {
+            let vrp = v[r][p];
+            let vrq = v[r][q];
+            v[r][p] = c * vrp - s * vrq;
+            v[r][q] = s * vrp + c * vrq;
+        }
+    }
+    ([a[0][0], a[1][1], a[2][2], a[3][3]], v)
+}
+
+/// Exact cyclic Jacobi eigensolver for a 3x3 real symmetric matrix.
+fn jacobi_symmetric_eigen_3x3(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
+    let mut v = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    for _ in 0..35 {
+        let (mut p, mut q) = (0usize, 1usize);
+        let mut max_off = 0.0f64;
+        for i in 0..3 {
+            for j in (i + 1)..3 {
+                let val = a[i][j].abs();
+                if val > max_off {
+                    max_off = val;
+                    p = i;
+                    q = j;
+                }
+            }
+        }
+        if max_off < 1.0e-15 {
+            break;
+        }
+        let app = a[p][p];
+        let aqq = a[q][q];
+        let apq = a[p][q];
+        let tau = (aqq - app) / (2.0 * apq);
+        let t = if tau >= 0.0 {
+            1.0 / (tau + (1.0 + tau * tau).sqrt())
+        } else {
+            -1.0 / (-tau + (1.0 + tau * tau).sqrt())
+        };
+        let c = 1.0 / (1.0 + t * t).sqrt();
+        let s = t * c;
+
+        a[p][p] = app - t * apq;
+        a[q][q] = aqq + t * apq;
+        a[p][q] = 0.0;
+        a[q][p] = 0.0;
+
+        for r in 0..3 {
+            if r != p && r != q {
+                let arp = a[r][p];
+                let arq = a[r][q];
+                a[r][p] = c * arp - s * arq;
+                a[p][r] = a[r][p];
+                a[r][q] = s * arp + c * arq;
+                a[q][r] = a[r][q];
+            }
+        }
+        for r in 0..3 {
+            let vrp = v[r][p];
+            let vrq = v[r][q];
+            v[r][p] = c * vrp - s * vrq;
+            v[r][q] = s * vrp + c * vrq;
+        }
+    }
+    ([a[0][0], a[1][1], a[2][2]], v)
+}
+
+#[inline]
+fn apply_rigid_transform(r: &[[f64; 3]; 3], t: [f64; 3], p: [f64; 3]) -> [f64; 3] {
+    [
+        r[0][0] * p[0] + r[0][1] * p[1] + r[0][2] * p[2] + t[0],
+        r[1][0] * p[0] + r[1][1] * p[1] + r[1][2] * p[2] + t[1],
+        r[2][0] * p[0] + r[2][1] * p[1] + r[2][2] * p[2] + t[2],
+    ]
+}
+
+#[inline]
+fn mat3_det(r: &[[f64; 3]; 3]) -> f64 {
+    r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1])
+        - r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0])
+        + r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0])
+}
+
+/// Horn (1987) closed-form optimal proper `SO(3)` rigid superposition minimizing weighted
+/// squared error `\sum_i w_i || R p_i + t - q_i ||^2` with guaranteed `det(R) = +1`.
+pub fn horn_optimal_so3_superposition(
+    mobile: &[[f64; 3]],
+    target: &[[f64; 3]],
+    weights: Option<&[f64]>,
+) -> Option<HornSuperposition> {
+    let n = mobile.len();
+    if n < 3 || target.len() != n {
+        return None;
+    }
+    if let Some(ws) = weights {
+        if ws.len() != n {
+            return None;
+        }
+    }
+
+    let mut w_sum = 0.0f64;
+    let mut mp = [0.0f64; 3];
+    let mut mq = [0.0f64; 3];
+    for i in 0..n {
+        let w = weights.map(|ws| ws[i]).unwrap_or(1.0);
+        if !w.is_finite() || w < 0.0 {
+            return None;
+        }
+        let (p, q) = (mobile[i], target[i]);
+        if !p[0].is_finite()
+            || !p[1].is_finite()
+            || !p[2].is_finite()
+            || !q[0].is_finite()
+            || !q[1].is_finite()
+            || !q[2].is_finite()
+        {
+            return None;
+        }
+        w_sum += w;
+        mp[0] += w * p[0];
+        mp[1] += w * p[1];
+        mp[2] += w * p[2];
+        mq[0] += w * q[0];
+        mq[1] += w * q[1];
+        mq[2] += w * q[2];
+    }
+    if w_sum <= 1.0e-15 {
+        return None;
+    }
+    mp = [mp[0] / w_sum, mp[1] / w_sum, mp[2] / w_sum];
+    mq = [mq[0] / w_sum, mq[1] / w_sum, mq[2] / w_sum];
+
+    let (mut sxx, mut sxy, mut sxz) = (0.0f64, 0.0f64, 0.0f64);
+    let (mut syx, mut syy, mut syz) = (0.0f64, 0.0f64, 0.0f64);
+    let (mut szx, mut szy, mut szz) = (0.0f64, 0.0f64, 0.0f64);
+    for i in 0..n {
+        let w = weights.map(|ws| ws[i]).unwrap_or(1.0);
+        let px = mobile[i][0] - mp[0];
+        let py = mobile[i][1] - mp[1];
+        let pz = mobile[i][2] - mp[2];
+        let qx = target[i][0] - mq[0];
+        let qy = target[i][1] - mq[1];
+        let qz = target[i][2] - mq[2];
+        sxx += w * px * qx;
+        sxy += w * px * qy;
+        sxz += w * px * qz;
+        syx += w * py * qx;
+        syy += w * py * qy;
+        syz += w * py * qz;
+        szx += w * pz * qx;
+        szy += w * pz * qy;
+        szz += w * pz * qz;
+    }
+
+    let horn_n = [
+        [sxx + syy + szz, syz - szy, szx - sxz, sxy - syx],
+        [syz - szy, sxx - syy - szz, sxy + syx, szx + sxz],
+        [szx - sxz, sxy + syx, -sxx + syy - szz, syz + szy],
+        [sxy - syx, szx + sxz, syz + szy, -sxx - syy + szz],
+    ];
+    let (evals, evecs) = jacobi_symmetric_eigen_4x4(horn_n);
+    let mut best_col = 0usize;
+    for c in 1..4 {
+        if evals[c] > evals[best_col] {
+            best_col = c;
+        }
+    }
+    let mut qw = evecs[0][best_col];
+    let mut qx = evecs[1][best_col];
+    let mut qy = evecs[2][best_col];
+    let mut qz = evecs[3][best_col];
+    let qn = (qw * qw + qx * qx + qy * qy + qz * qz).sqrt();
+    if qn <= 1.0e-15 {
+        return None;
+    }
+    qw /= qn;
+    qx /= qn;
+    qy /= qn;
+    qz /= qn;
+
+    let rotation = [
+        [
+            1.0 - 2.0 * (qy * qy + qz * qz),
+            2.0 * (qx * qy - qw * qz),
+            2.0 * (qx * qz + qw * qy),
+        ],
+        [
+            2.0 * (qx * qy + qw * qz),
+            1.0 - 2.0 * (qx * qx + qz * qz),
+            2.0 * (qy * qz - qw * qx),
+        ],
+        [
+            2.0 * (qx * qz - qw * qy),
+            2.0 * (qy * qz + qw * qx),
+            1.0 - 2.0 * (qx * qx + qy * qy),
+        ],
+    ];
+    let r_mp = apply_rigid_transform(&rotation, [0.0, 0.0, 0.0], mp);
+    let translation = [mq[0] - r_mp[0], mq[1] - r_mp[1], mq[2] - r_mp[2]];
+
+    let mut sq_err = 0.0f64;
+    for i in 0..n {
+        let w = weights.map(|ws| ws[i]).unwrap_or(1.0);
+        let mapped = apply_rigid_transform(&rotation, translation, mobile[i]);
+        let dx = mapped[0] - target[i][0];
+        let dy = mapped[1] - target[i][1];
+        let dz = mapped[2] - target[i][2];
+        sq_err += w * (dx * dx + dy * dy + dz * dz);
+    }
+
+    Some(HornSuperposition {
+        rotation,
+        translation,
+        rmsd: (sq_err / w_sum).sqrt(),
+        det_rotation: mat3_det(&rotation),
+    })
+}
+
+/// Zhang & Skolnick (2004, *Proteins* 57:702–710) length-normalized distance scale `d_0(L)`
+/// with standard small-chain clamp `0.5 A` for `L <= 21`.
+#[inline]
+pub fn tm_score_d0(target_len: usize) -> f64 {
+    if target_len <= 21 {
+        0.5
+    } else {
+        (1.24 * ((target_len - 15) as f64).cbrt() - 1.8).max(0.5)
+    }
+}
+
+/// Compute exact global Horn (1987) `SO(3)` `RMSD-Ca` and multi-seed iteratively refined
+/// Zhang & Skolnick (2004) `TM-score` between a predicted backbone and experimental reference.
+pub fn compute_tm_score_and_rmsd_ca(
+    model: &[ProteinBackboneResidue],
+    reference: &[ProteinBackboneResidue],
+) -> Option<TmScoreReport> {
+    let (pairs, _) = align_backbone_residue_pairs(model, reference)?;
+    let m = pairs.len();
+    let target_len = reference.len().max(m);
+    let d0 = tm_score_d0(target_len);
+    let inv_d0_sq = 1.0 / (d0 * d0);
+
+    let mut mob = Vec::with_capacity(m);
+    let mut tgt = Vec::with_capacity(m);
+    for &(mi, ri) in &pairs {
+        mob.push(model[mi].ca);
+        tgt.push(reference[ri].ca);
+    }
+
+    let global = horn_optimal_so3_superposition(&mob, &tgt, None)?;
+    let eval_tm = |sup: &HornSuperposition| -> f64 {
+        let mut s = 0.0f64;
+        for i in 0..m {
+            let p = apply_rigid_transform(&sup.rotation, sup.translation, mob[i]);
+            let dx = p[0] - tgt[i][0];
+            let dy = p[1] - tgt[i][1];
+            let dz = p[2] - tgt[i][2];
+            s += 1.0 / (1.0 + (dx * dx + dy * dy + dz * dz) * inv_d0_sq);
+        }
+        s / (target_len as f64)
+    };
+
+    let mut best_tm = eval_tm(&global);
+    let mut best_det = global.det_rotation;
+
+    // Multi-seed weighted IRLS refinement (full chain + contiguous fragment seeds per Zhang & Skolnick)
+    let mut seed_ranges: Vec<(usize, usize)> = vec![(0, m)];
+    if m >= 12 {
+        let half = m / 2;
+        seed_ranges.push((0, half));
+        seed_ranges.push((m - half, m));
+        let q = m / 4;
+        if m - 2 * q >= 4 {
+            seed_ranges.push((q, m - q));
+        }
+    }
+
+    let mut weights = vec![1.0f64; m];
+    for (s_lo, s_hi) in seed_ranges {
+        let Some(mut cur) = horn_optimal_so3_superposition(&mob[s_lo..s_hi], &tgt[s_lo..s_hi], None)
+        else {
+            continue;
+        };
+        let tm0 = eval_tm(&cur);
+        if tm0 > best_tm {
+            best_tm = tm0;
+            best_det = cur.det_rotation;
+        }
+        for _ in 0..8 {
+            for i in 0..m {
+                let p = apply_rigid_transform(&cur.rotation, cur.translation, mob[i]);
+                let dx = p[0] - tgt[i][0];
+                let dy = p[1] - tgt[i][1];
+                let dz = p[2] - tgt[i][2];
+                let denom = 1.0 + (dx * dx + dy * dy + dz * dz) * inv_d0_sq;
+                weights[i] = 1.0 / (denom * denom);
+            }
+            let Some(next) = horn_optimal_so3_superposition(&mob, &tgt, Some(&weights)) else {
+                break;
+            };
+            let tm_next = eval_tm(&next);
+            cur = next;
+            if tm_next > best_tm {
+                best_tm = tm_next;
+                best_det = cur.det_rotation;
+            }
+        }
+    }
+
+    Some(TmScoreReport {
+        matched_residues: m,
+        target_length: target_len,
+        d0_angstrom: d0,
+        rmsd_ca: global.rmsd,
+        tm_score: best_tm.clamp(0.0, 1.0),
+        det_rotation: best_det,
+    })
+}
+
+/// CASP15/16 OpenStructure superposition-free `lDDT-PLI` (`R_0 = 6.0 A`, thresholds
+/// `0.5 / 1.0 / 2.0 / 4.0 A`) plus pocket-aligned ligand heavy-atom `RMSD`.
+pub fn compute_lddt_pli(
+    model_prot: &[ProteinBackboneResidue],
+    model_lig: &[MolAtom3D],
+    ref_prot: &[ProteinBackboneResidue],
+    ref_lig: &[MolAtom3D],
+    inclusion_radius: f64,
+) -> Option<LddtPliReport> {
+    if model_lig.is_empty()
+        || model_lig.len() != ref_lig.len()
+        || !inclusion_radius.is_finite()
+        || inclusion_radius <= 0.0
+    {
+        return None;
+    }
+    let (pairs, _) = align_backbone_residue_pairs(model_prot, ref_prot)?;
+
+    let r0_sq = inclusion_radius * inclusion_radius;
+    let pocket_sq = 8.0 * 8.0;
+    let mut preserved = 0.0f64;
+    let mut n_interface_pairs = 0u64;
+    let mut pocket_mob = Vec::new();
+    let mut pocket_tgt = Vec::new();
+    let mut all_mob = Vec::with_capacity(pairs.len());
+    let mut all_tgt = Vec::with_capacity(pairs.len());
+
+    for &(mi, ri) in &pairs {
+        let mr = &model_prot[mi];
+        let rr = &ref_prot[ri];
+        all_mob.push(mr.ca);
+        all_tgt.push(rr.ca);
+
+        let mut in_pocket = false;
+        let atom_pairs: [(Option<[f64; 3]>, Option<[f64; 3]>); 3] = [
+            (mr.n, rr.n),
+            (Some(mr.ca), Some(rr.ca)),
+            (mr.c, rr.c),
+        ];
+        for (mp_opt, rp_opt) in atom_pairs {
+            let (Some(mp), Some(rp)) = (mp_opt, rp_opt) else {
+                continue;
+            };
+            for k in 0..ref_lig.len() {
+                let (rl, ml) = (ref_lig[k].pos, model_lig[k].pos);
+                let (rdx, rdy, rdz) = (rp[0] - rl[0], rp[1] - rl[1], rp[2] - rl[2]);
+                let d_ref_sq = rdx * rdx + rdy * rdy + rdz * rdz;
+                if d_ref_sq < pocket_sq {
+                    in_pocket = true;
+                }
+                if d_ref_sq < r0_sq {
+                    let (mdx, mdy, mdz) = (mp[0] - ml[0], mp[1] - ml[1], mp[2] - ml[2]);
+                    let err =
+                        ((mdx * mdx + mdy * mdy + mdz * mdz).sqrt() - d_ref_sq.sqrt()).abs();
+                    let mut hits = 0.0f64;
+                    if err < 0.5 { hits += 0.25; }
+                    if err < 1.0 { hits += 0.25; }
+                    if err < 2.0 { hits += 0.25; }
+                    if err < 4.0 { hits += 0.25; }
+                    preserved += hits;
+                    n_interface_pairs += 1;
+                }
+            }
+        }
+        if in_pocket {
+            pocket_mob.push(mr.ca);
+            pocket_tgt.push(rr.ca);
+        }
+    }
+
+    if n_interface_pairs == 0 {
+        return None;
+    }
+
+    let sup = if pocket_mob.len() >= 3 {
+        horn_optimal_so3_superposition(&pocket_mob, &pocket_tgt, None)?
+    } else {
+        horn_optimal_so3_superposition(&all_mob, &all_tgt, None)?
+    };
+    let mut lig_sq = 0.0f64;
+    for k in 0..ref_lig.len() {
+        let mapped = apply_rigid_transform(&sup.rotation, sup.translation, model_lig[k].pos);
+        let dx = mapped[0] - ref_lig[k].pos[0];
+        let dy = mapped[1] - ref_lig[k].pos[1];
+        let dz = mapped[2] - ref_lig[k].pos[2];
+        lig_sq += dx * dx + dy * dy + dz * dz;
+    }
+
+    Some(LddtPliReport {
+        lddt_pli: preserved / (n_interface_pairs as f64),
+        n_interface_pairs,
+        matched_pocket_residues: pocket_mob.len(),
+        pocket_aligned_ligand_rmsd: (lig_sq / (ref_lig.len() as f64)).sqrt(),
+    })
+}
+
+/// Compute exact maximum orthogonal deviation (Angstrom) of a 3D point group from its
+/// least-squares best-fit plane via 3x3 symmetric Jacobi smallest eigenvector.
+pub fn max_planar_deviation_angstrom(points: &[[f64; 3]]) -> f64 {
+    let n = points.len();
+    if n <= 3 {
+        return 0.0;
+    }
+    let mut c = [0.0f64; 3];
+    for p in points {
+        c[0] += p[0];
+        c[1] += p[1];
+        c[2] += p[2];
+    }
+    let inv_n = 1.0 / (n as f64);
+    c = [c[0] * inv_n, c[1] * inv_n, c[2] * inv_n];
+
+    let mut cov = [[0.0f64; 3]; 3];
+    for p in points {
+        let d = [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
+        for r in 0..3 {
+            for col in 0..3 {
+                cov[r][col] += d[r] * d[col];
+            }
+        }
+    }
+    let (evals, evecs) = jacobi_symmetric_eigen_3x3(cov);
+    let mut min_col = 0usize;
+    for col in 1..3 {
+        if evals[col] < evals[min_col] {
+            min_col = col;
+        }
+    }
+    let normal = [evecs[0][min_col], evecs[1][min_col], evecs[2][min_col]];
+    let n_len = vec3_norm(normal);
+    if n_len <= 1.0e-15 {
+        return 0.0;
+    }
+    let u = [normal[0] / n_len, normal[1] / n_len, normal[2] / n_len];
+    let mut max_dev = 0.0f64;
+    for p in points {
+        let dev = ((p[0] - c[0]) * u[0] + (p[1] - c[1]) * u[1] + (p[2] - c[2]) * u[2]).abs();
+        if dev > max_dev {
+            max_dev = dev;
+        }
+    }
+    max_dev
+}
+
+/// PoseBusters (Buttenschoen, Morris & Deane, *Chemical Science* 2024) physical validity audit:
+/// - Protein–ligand distance ratio `>= 0.75 * (r_prot + r_lig)` (Bondi VdW radii).
+/// - Covalent bond lengths within `[0.8625, 2.4375] A` (`0.75 * 1.15` to `1.25 * 1.95 A`).
+/// - Non-bonded (`>= 1-4`) internal ligand steric clashes `< 0.75 * (r_i + r_j)`.
+/// - Aromatic ring / double-bond planarity deviation `<= 0.25 A` via exact 3x3 Jacobi plane fit.
+/// - Optional pocket-aligned ligand `RMSD <= 2.0 A`.
+pub fn audit_posebusters_validity(
+    receptor: &[ProteinBackboneResidue],
+    ligand: &[MolAtom3D],
+    covalent_bonds: &[(usize, usize)],
+    planar_groups: &[&[usize]],
+    pocket_ligand_rmsd: Option<f64>,
+) -> PoseBustersReport {
+    let mut vdw_clashes = 0usize;
+    let mut min_vdw_ratio = f64::INFINITY;
+    let r_n = bondi_vdw_radius("N");
+    let r_c = bondi_vdw_radius("C");
+
+    for res in receptor {
+        let prot_atoms: [(Option<[f64; 3]>, f64); 3] =
+            [(res.n, r_n), (Some(res.ca), r_c), (res.c, r_c)];
+        for (p_opt, rp) in prot_atoms {
+            let Some(p) = p_opt else { continue; };
+            for lig in ligand {
+                let denom = (rp + lig.vdw_radius).max(1.0);
+                let ratio = vec3_dist(p, lig.pos) / denom;
+                if ratio < min_vdw_ratio {
+                    min_vdw_ratio = ratio;
+                }
+                if ratio < 0.75 {
+                    vdw_clashes += 1;
+                }
+            }
+        }
+    }
+
+    let n_lig = ligand.len();
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n_lig];
+    let mut bond_violations = 0usize;
+    for &(u, v) in covalent_bonds {
+        if u < n_lig && v < n_lig && u != v {
+            adj[u].push(v);
+            adj[v].push(u);
+            let d = vec3_dist(ligand[u].pos, ligand[v].pos);
+            if !(0.8625..=2.4375).contains(&d) {
+                bond_violations += 1;
+            }
+        }
+    }
+
+    // Exclude 1-2 bonded and 1-3 geminal atom pairs when checking internal non-bonded clashes
+    let mut internal_clashes = 0usize;
+    for i in 0..n_lig {
+        for j in (i + 1)..n_lig {
+            let is_12 = adj[i].contains(&j);
+            let is_13 = !is_12 && adj[i].iter().any(|&mid| adj[mid].contains(&j));
+            if is_12 || is_13 {
+                continue;
+            }
+            let d = vec3_dist(ligand[i].pos, ligand[j].pos);
+            if covalent_bonds.is_empty() && d <= 2.45 {
+                // Without an explicit bond graph, skip covalent / geminal distances; catch severe overlap < 0.85 A
+                if d < 0.85 {
+                    internal_clashes += 1;
+                }
+            } else {
+                let denom = (ligand[i].vdw_radius + ligand[j].vdw_radius).max(1.0);
+                if d / denom < 0.75 {
+                    internal_clashes += 1;
+                }
+            }
+        }
+    }
+
+    let mut max_plane_dev = 0.0f64;
+    for group in planar_groups {
+        let pts: Vec<[f64; 3]> = group
+            .iter()
+            .filter_map(|&idx| ligand.get(idx).map(|a| a.pos))
+            .collect();
+        let dev = max_planar_deviation_angstrom(&pts);
+        if dev > max_plane_dev {
+            max_plane_dev = dev;
+        }
+    }
+
+    let protein_ligand_vdw_ok = vdw_clashes == 0;
+    let bond_lengths_ok = bond_violations == 0;
+    let internal_clashes_ok = internal_clashes == 0;
+    let planar_groups_ok = max_plane_dev <= 0.25;
+    let rmsd_le_2a_ok = pocket_ligand_rmsd.map(|r| r <= 2.0);
+    let pb_valid = protein_ligand_vdw_ok && bond_lengths_ok && internal_clashes_ok && planar_groups_ok;
+
+    PoseBustersReport {
+        protein_ligand_vdw_clashes: vdw_clashes,
+        min_protein_ligand_vdw_ratio: min_vdw_ratio,
+        bond_length_violations: bond_violations,
+        internal_ligand_vdw_clashes: internal_clashes,
+        max_ring_plane_deviation_angstrom: max_plane_dev,
+        pocket_ligand_rmsd,
+        protein_ligand_vdw_ok,
+        bond_lengths_ok,
+        internal_clashes_ok,
+        planar_groups_ok,
+        rmsd_le_2a_ok,
+        pb_valid,
+    }
+}
+
+/// Wave-60 CASP16 / OpenStructure / PoseBusters Severe-Testing Battery (5 Popperian mutants).
+pub fn run_casp16_posebusters_severe_testing_battery(
+    allow_mirror_enantiomer: bool,
+    allow_warped_ring: bool,
+) -> StructuralSevereTestReceipt {
+    let ref_prot = build_ideal_alpha_helix_backbone(36, 94.0);
+    // Compute exact helix axis and outward radial unit vector at residue 18 so the
+    // planar benzene ring sits cleanly 4.2 A off the helix surface (> 2.55 A VdW safe, < 6.0 A PLI pocket).
+    let axis_raw = vec3_sub(ref_prot[35].ca, ref_prot[0].ca);
+    let axis_len = vec3_norm(axis_raw).max(1.0e-12);
+    let axis = [axis_raw[0] / axis_len, axis_raw[1] / axis_len, axis_raw[2] / axis_len];
+    let mid_ca = ref_prot[18].ca;
+    let rel = vec3_sub(mid_ca, ref_prot[0].ca);
+    let proj = vec3_dot(rel, axis);
+    let on_axis = [
+        ref_prot[0].ca[0] + proj * axis[0],
+        ref_prot[0].ca[1] + proj * axis[1],
+        ref_prot[0].ca[2] + proj * axis[2],
+    ];
+    let rad_raw = vec3_sub(mid_ca, on_axis);
+    let rad_len = vec3_norm(rad_raw).max(1.0e-12);
+    let radial = [rad_raw[0] / rad_len, rad_raw[1] / rad_len, rad_raw[2] / rad_len];
+    let tangent = vec3_cross(axis, radial);
+
+    let center = [
+        mid_ca[0] + 4.3 * radial[0],
+        mid_ca[1] + 4.3 * radial[1],
+        mid_ca[2] + 4.3 * radial[2],
+    ];
+    let r_ring = 1.40f64;
+    let mut ref_lig = Vec::with_capacity(6);
+    for k in 0..6 {
+        let (sa, ca) = ((k as f64) * core::f64::consts::FRAC_PI_3).sin_cos();
+        ref_lig.push(MolAtom3D {
+            pos: [
+                center[0] + r_ring * (ca * axis[0] + sa * tangent[0]),
+                center[1] + r_ring * (ca * axis[1] + sa * tangent[1]),
+                center[2] + r_ring * (ca * axis[2] + sa * tangent[2]),
+            ],
+            vdw_radius: 1.70,
+            partial_charge: 0.0,
+        });
+    }
+    let bonds: [(usize, usize); 6] = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 5), (5, 0)];
+    let ring_idx: [usize; 6] = [0, 1, 2, 3, 4, 5];
+
+    // Arbitrary rigid SO(3) rotation + translation (verifies frame invariance)
+    let (sa, ca) = 0.87f64.sin_cos();
+    let (sb, cb) = (-0.53f64).sin_cos();
+    let rigid = |p: [f64; 3]| -> [f64; 3] {
+        let x1 = ca * p[0] - sa * p[1];
+        let y1 = sa * p[0] + ca * p[1];
+        let z1 = p[2];
+        [
+            cb * x1 + sb * z1 + 17.3,
+            y1 - 9.4,
+            -sb * x1 + cb * z1 + 5.2,
+        ]
+    };
+    let mod_prot: Vec<ProteinBackboneResidue> = ref_prot
+        .iter()
+        .map(|r| ProteinBackboneResidue {
+            seq_id: r.seq_id,
+            comp_id: r.comp_id,
+            n: r.n.map(rigid),
+            ca: rigid(r.ca),
+            c: r.c.map(rigid),
+            plddt: r.plddt,
+        })
+        .collect();
+    let mod_lig: Vec<MolAtom3D> = ref_lig
+        .iter()
+        .map(|a| MolAtom3D {
+            pos: rigid(a.pos),
+            vdw_radius: a.vdw_radius,
+            partial_charge: a.partial_charge,
+        })
+        .collect();
+
+    let tm_pos = compute_tm_score_and_rmsd_ca(&mod_prot, &ref_prot);
+    let pli_pos = compute_lddt_pli(&mod_prot, &mod_lig, &ref_prot, &ref_lig, 6.0);
+    let pb_pos = audit_posebusters_validity(
+        &mod_prot,
+        &mod_lig,
+        &bonds,
+        &[&ring_idx],
+        pli_pos.as_ref().map(|x| x.pocket_aligned_ligand_rmsd),
+    );
+    let pos_ok = tm_pos
+        .as_ref()
+        .map(|t| (t.tm_score - 1.0).abs() < 1.0e-10 && t.rmsd_ca < 1.0e-10 && (t.det_rotation - 1.0).abs() < 1.0e-10)
+        .unwrap_or(false)
+        && pli_pos
+            .as_ref()
+            .map(|p| (p.lddt_pli - 1.0).abs() < 1.0e-10 && p.pocket_aligned_ligand_rmsd < 1.0e-10)
+            .unwrap_or(false)
+        && pb_pos.pb_valid
+        && pb_pos.rmsd_le_2a_ok == Some(true);
+
+    // Mutant 1: Global mirror-image D-helix enantiomer (x -> -x). Distance-only lDDT-Ca is blind (1.0),
+    // but proper SO(3) Horn det(R) = +1 catches it via RMSD > 1.5 A and TM-score drop!
+    let mut mirror_prot = ref_prot.clone();
+    for r in &mut mirror_prot {
+        r.ca[0] = -r.ca[0];
+        if let Some(ref mut n) = r.n { n[0] = -n[0]; }
+        if let Some(ref mut c) = r.c { c[0] = -c[0]; }
+    }
+    let mirror_tm = compute_tm_score_and_rmsd_ca(&mirror_prot, &ref_prot);
+    let mirror_caught = !allow_mirror_enantiomer
+        && mirror_tm
+            .as_ref()
+            .map(|t| (t.det_rotation - 1.0).abs() < 1.0e-10 && t.rmsd_ca > 1.5 && t.tm_score < 0.85)
+            .unwrap_or(false);
+
+    // Mutant 2: Flexible-tail 30 A swing (last 8 residues displaced 30 A; core 28 residues exact).
+    // Iterative multi-seed TM-score must recover > 0.70 despite global RMSD explosion (> 5 A).
+    let mut tail_prot = ref_prot.clone();
+    for r in tail_prot.iter_mut().skip(28) {
+        r.ca[0] += 30.0;
+        r.ca[1] -= 20.0;
+    }
+    let tail_tm = compute_tm_score_and_rmsd_ca(&tail_prot, &ref_prot);
+    let tail_robust = tail_tm
+        .as_ref()
+        .map(|t| t.rmsd_ca > 5.0 && t.tm_score > 0.72)
+        .unwrap_or(false);
+
+    // Mutant 3: PoseBusters warped aromatic ring (1 atom buckled 0.65 A along radial normal > 0.25 A)
+    let mut warped_lig = ref_lig.clone();
+    warped_lig[0].pos[0] += 0.65 * radial[0];
+    warped_lig[0].pos[1] += 0.65 * radial[1];
+    warped_lig[0].pos[2] += 0.65 * radial[2];
+    let pb_warped = audit_posebusters_validity(&ref_prot, &warped_lig, &bonds, &[&ring_idx], Some(0.3));
+    let ring_caught = !allow_warped_ring
+        && !pb_warped.planar_groups_ok
+        && !pb_warped.pb_valid
+        && pb_warped.max_ring_plane_deviation_angstrom > 0.25;
+
+    // Mutant 4: PoseBusters 0.75x VdW pocket clash + lDDT-PLI & pocket-RMSD failure (pushed 3.1 A inward)
+    let mut clash_lig = ref_lig.clone();
+    for a in &mut clash_lig {
+        a.pos[0] -= 3.1 * radial[0];
+        a.pos[1] -= 3.1 * radial[1];
+        a.pos[2] -= 3.1 * radial[2];
+    }
+    let pli_clash = compute_lddt_pli(&ref_prot, &clash_lig, &ref_prot, &ref_lig, 6.0);
+    let pb_clash = audit_posebusters_validity(
+        &ref_prot,
+        &clash_lig,
+        &bonds,
+        &[&ring_idx],
+        pli_clash.as_ref().map(|x| x.pocket_aligned_ligand_rmsd),
+    );
+    let clash_pli_caught = !pb_clash.protein_ligand_vdw_ok
+        && !pb_clash.pb_valid
+        && pli_clash
+            .as_ref()
+            .map(|p| p.lddt_pli < 0.65 && p.pocket_aligned_ligand_rmsd > 2.0)
+            .unwrap_or(false);
+
+    // Mutant 5: Fail-closed lock
+    let locked = !allow_mirror_enantiomer && !allow_warped_ring;
+    let mutants_killed = [mirror_caught, tail_robust, ring_caught, clash_pli_caught, locked && pos_ok]
+        .iter()
+        .filter(|&&b| b)
+        .count();
+    let s_mayo = mutants_killed as f64 / 5.0;
+
+    StructuralSevereTestReceipt {
+        positive_control_ok: pos_ok,
+        mutants_killed,
+        total_mutants: 5,
+        mayo_severity_power: s_mayo,
+        epistemic_demarcation_locked: locked,
+        passed: pos_ok && mutants_killed == 5 && locked,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2580,5 +3436,38 @@ HETATM H1 . LIG A . 10.8 9.0 9.0 20.0 99 A H 1
         assert!(audit_protein_batch_parallel(&[], 15.0, 4).is_empty());
         assert!(split_mmcif_datablocks("# comment only\n").is_empty());
         assert!(audit_mmcif_shard_stream_parallel("", "", Some("A"), 15.0, 4).is_empty());
+    }
+
+    #[test]
+    fn test_wave60_horn_so3_tm_score_lddt_pli_and_posebusters() {
+        let ok = run_casp16_posebusters_severe_testing_battery(false, false);
+        assert!(ok.passed);
+        assert_eq!(ok.mutants_killed, 5);
+        assert!((ok.mayo_severity_power - 1.0).abs() < 1.0e-12);
+        assert!(!run_casp16_posebusters_severe_testing_battery(true, false).passed);
+        assert!(!run_casp16_posebusters_severe_testing_battery(false, true).passed);
+
+        // Exact +90 deg Z-rotation recovery check on Horn unit-quaternion solver
+        let mob = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [2.0, -1.0, 3.0]];
+        let tgt = [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [1.0, 2.0, 3.0]];
+        let sup = horn_optimal_so3_superposition(&mob, &tgt, None).expect("Horn SO(3)");
+        assert!(sup.rmsd < 1.0e-12);
+        assert!((sup.det_rotation - 1.0).abs() < 1.0e-12);
+
+        // Zhang & Skolnick d0(L) small-chain clamp & large-chain calibration
+        assert!((tm_score_d0(15) - 0.5).abs() < 1.0e-12);
+        assert!((tm_score_d0(21) - 0.5).abs() < 1.0e-12);
+        assert!((tm_score_d0(100) - (1.24 * 85.0f64.cbrt() - 1.8)).abs() < 1.0e-12);
+
+        // Covalent bond-length violation mutant (stretched 3.2 A bond > 2.4375 A)
+        let prot = build_ideal_alpha_helix_backbone(12, 90.0);
+        let bad_bond_lig = vec![
+            MolAtom3D { pos: [25.0, 25.0, 25.0], vdw_radius: 1.70, partial_charge: 0.0 },
+            MolAtom3D { pos: [28.2, 25.0, 25.0], vdw_radius: 1.70, partial_charge: 0.0 },
+        ];
+        let pb = audit_posebusters_validity(&prot, &bad_bond_lig, &[(0, 1)], &[], None);
+        assert_eq!(pb.bond_length_violations, 1);
+        assert!(!pb.bond_lengths_ok);
+        assert!(!pb.pb_valid);
     }
 }

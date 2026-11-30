@@ -5,14 +5,15 @@ use std::env;
 use std::fs;
 use std::time::Instant;
 use tupa_epistemic_verifier::{
-    adjudicate_lean4_submission_trust_boundary, audit_protein_backbone,
+    adjudicate_lean4_submission_trust_boundary, audit_posebusters_validity, audit_protein_backbone,
     audit_protein_batch_parallel, audit_protein_ligand_clashes_spatial,
     build_multi_domain_helix_bundle, calibrated_cross_entropy_bits, compare_model_vs_pdb_lddt_ca,
     compare_model_vs_pdb_lddt_ca_spatial, compute_lddt_ca_and_pairs_bruteforce,
-    count_steric_clashes_ca_bruteforce, count_steric_clashes_ca_spatial,
-    detect_synthetic_citation_hallucination, electrostatic_esp_similarity,
-    evaluate_zeta23_montgomery_taylor_bounds, fisher_rao_geodesic_rad, gaussian_shape_tanimoto,
-    jtms_grounded_closure, parse_mmcif_backbone_chain, parse_mmcif_hetatm_ligand,
+    compute_tm_score_and_rmsd_ca, count_steric_clashes_ca_bruteforce,
+    count_steric_clashes_ca_spatial, detect_synthetic_citation_hallucination,
+    electrostatic_esp_similarity, evaluate_zeta23_montgomery_taylor_bounds, fisher_rao_geodesic_rad,
+    gaussian_shape_tanimoto, jtms_grounded_closure, parse_mmcif_backbone_chain,
+    parse_mmcif_hetatm_ligand, run_casp16_posebusters_severe_testing_battery,
     run_ligand_severe_testing_battery, run_parallel_stream_severe_testing_battery,
     run_protein_severe_testing_battery, run_spatial_hpc_severe_testing_battery,
     scan_lean4_solution_source, sha256_hex, sqrt_jensen_shannon_metric, tsallis_proper_score_bits,
@@ -33,7 +34,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier                              Run core epistemic self-check");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--toolchain <tc>] [--comparator-verified] [--nanoda-verified]");
-    println!("  tupa-epistemic-verifier structural-selftest          Offline Wave-56/57/58/59 protein, ligand, spatial & parallel HPC battery");
+    println!("  tupa-epistemic-verifier structural-selftest          Offline Wave-56..60 protein, ligand, spatial/parallel HPC & CASP16/PoseBusters battery");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
     println!("  tupa-epistemic-verifier bench-parallel [--entries E] [--residues N] [--threads T]  Multi-core lock-free work-stealing batch benchmark");
     println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A] [--spatial]");
@@ -55,11 +56,18 @@ fn main() {
         let lig = run_ligand_severe_testing_battery(false, false);
         let hpc = run_spatial_hpc_severe_testing_battery(false, false);
         let par = run_parallel_stream_severe_testing_battery(false, false);
-        let total_killed =
-            prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed;
-        let total_mutants =
-            prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants;
-        println!("Tupã Epistemic Verifier v0.4.0 — Biomolecular, 3D Field & Spatial/Parallel HPC Battery");
+        let pb = run_casp16_posebusters_severe_testing_battery(false, false);
+        let total_killed = prot.mutants_killed
+            + lig.mutants_killed
+            + hpc.mutants_killed
+            + par.mutants_killed
+            + pb.mutants_killed;
+        let total_mutants = prot.total_mutants
+            + lig.total_mutants
+            + hpc.total_mutants
+            + par.total_mutants
+            + pb.total_mutants;
+        println!("Tupã Epistemic Verifier v0.4.0 — Biomolecular, Spatial/Parallel HPC & CASP16/PoseBusters Battery");
         println!(
             "  [1] Protein Geometry & lDDT-Ca (Wave 56): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
             prot.passed, prot.mutants_killed, prot.total_mutants, prot.mayo_severity_power, prot.epistemic_demarcation_locked
@@ -77,13 +85,17 @@ fn main() {
             par.passed, par.mutants_killed, par.total_mutants, par.mayo_severity_power, par.epistemic_demarcation_locked
         );
         println!(
+            "  [5] Horn SO(3), TM-score, lDDT-PLI & PoseBusters PB-Valid (Wave 60): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+            pb.passed, pb.mutants_killed, pb.total_mutants, pb.mayo_severity_power, pb.epistemic_demarcation_locked
+        );
+        println!(
             "  Combined Severe-Testing Power: {}/{} mutants killed (S_Mayo = {:.4}) · Elapsed: {:.2} ms",
             total_killed,
             total_mutants,
             total_killed as f64 / total_mutants as f64,
             t0.elapsed().as_secs_f64() * 1e3
         );
-        if !prot.passed || !lig.passed || !hpc.passed || !par.passed {
+        if !prot.passed || !lig.passed || !hpc.passed || !par.passed || !pb.passed {
             std::process::exit(2);
         }
         return;
@@ -361,6 +373,12 @@ fn main() {
                     }
                 }
             }
+            if let Some(tm) = compute_tm_score_and_rmsd_ca(&residues, &ref_res) {
+                println!(
+                    "  Global Fold SO(3): TM-score={:.4} (d0={:.2}A) · Horn RMSD-Ca={:.3} A · det(R)={:+.6}",
+                    tm.tm_score, tm.d0_angstrom, tm.rmsd_ca, tm.det_rotation
+                );
+            }
         }
         println!("  Epistemic Scope : Geometry & calibration check only; does NOT validate dynamics, ddG, or clinical pathogenicity.");
         println!("  Elapsed         : {:.2} ms", t0.elapsed().as_secs_f64() * 1e3);
@@ -403,6 +421,7 @@ fn main() {
             std::process::exit(1);
         }
         let (clashes, min_d) = audit_protein_ligand_clashes_spatial(&prot, &lig, clash_th);
+        let pb = audit_posebusters_validity(&prot, &lig, &[], &[], None);
         let self_shape = gaussian_shape_tanimoto(&lig, &lig);
         let mut inv_lig = lig.clone();
         for a in &mut inv_lig {
@@ -413,6 +432,10 @@ fn main() {
         println!("  Complex File    : {} ({} protein res · ligand {} = {} heavy atoms)", cif_path, prot.len(), comp_id, lig.len());
         println!("  SHA-256         : {}", digest);
         println!("  Steric Audit    : clashes(<{:.2}A)={} · min_heavy_backbone_dist={:.3} A", clash_th, clashes, min_d);
+        println!(
+            "  PoseBusters VdW : clashes(<0.75x)={} · min_vdw_ratio={:.3}x · internal_clashes={} · pb_valid={}",
+            pb.protein_ligand_vdw_clashes, pb.min_protein_ligand_vdw_ratio, pb.internal_ligand_vdw_clashes, pb.pb_valid
+        );
         println!("  3D Field Check  : self_shape_tanimoto={:.4} · charge_inv_esp={:.4} · charge_inv_hodgkin={:.4}", self_shape, inv_esp, inv_hodgkin);
         println!("  Epistemic Scope : Physical overlap & clash audit only; does NOT prove binding affinity (Kd/IC50) or clinical efficacy.");
         println!("  Elapsed         : {:.2} ms", t0.elapsed().as_secs_f64() * 1e3);
