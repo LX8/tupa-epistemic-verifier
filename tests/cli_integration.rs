@@ -78,6 +78,7 @@ fn test_cli_help_selftest_and_benchmarks() {
     assert!(help_out.contains("audit-nucleic"));
     assert!(help_out.contains("inspect-mmcif"));
     assert!(help_out.contains("audit-assembly"));
+    assert!(help_out.contains("audit-ensemble"));
     assert!(help_out.contains("ro-crate"));
     assert!(help_out.contains("audit-shard"));
     assert!(help_out.contains("bench-spatial"));
@@ -86,12 +87,12 @@ fn test_cli_help_selftest_and_benchmarks() {
     let st = Command::new(bin_path()).arg("structural-selftest").output().expect("selftest");
     assert!(st.status.success(), "stderr: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("50/50 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
+    assert!(st_out.contains("55/55 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
 
     let st_json = Command::new(bin_path()).args(["structural-selftest", "--json"]).output().expect("selftest json");
     assert!(st_json.status.success());
     let sj = String::from_utf8_lossy(&st_json.stdout);
-    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":50"), "got: {}", sj);
+    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":55"), "got: {}", sj);
 
     let bs = Command::new(bin_path())
         .args(["bench-spatial", "--residues", "128"])
@@ -540,6 +541,77 @@ fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
     let as_bad_out = String::from_utf8_lossy(&as_bad.stdout);
     assert_eq!(as_bad.status.code(), Some(2), "corrupt assembly shard entry must quarantine exit 2: out={}", as_bad_out);
     assert!(as_bad_out.contains("\"verified\":1,\"quarantined\":1,\"passed\":false"), "got: {}", as_bad_out);
+
+    // Wave 66 legacy PDB v3.3 auto-parsing + multi-model audit-ensemble (pass + mode-collapse exit 2)
+    let build_pdb_ens = |identical: bool| -> String {
+        let base = build_ideal_alpha_helix_backbone(24, 94.0);
+        let ax = [base[23].ca[0] - base[0].ca[0], base[23].ca[1] - base[0].ca[1], base[23].ca[2] - base[0].ca[2]];
+        let ax_n = (ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]).sqrt().max(1.0e-9);
+        let u = [ax[0] / ax_n, ax[1] / ax_n, ax[2] / ax_n];
+        let seed = if u[2].abs() < 0.8 { [0.0, 0.0, 1.0] } else { [0.0, 1.0, 0.0] };
+        let kr = [u[1] * seed[2] - u[2] * seed[1], u[2] * seed[0] - u[0] * seed[2], u[0] * seed[1] - u[1] * seed[0]];
+        let kn = (kr[0] * kr[0] + kr[1] * kr[1] + kr[2] * kr[2]).sqrt().max(1.0e-9);
+        let k = [kr[0] / kn, kr[1] / kn, kr[2] / kn];
+        let pivot = base[15].ca;
+        let mut s = String::new();
+        for m in 0..3 {
+            s.push_str(&format!("MODEL     {:>4}\n", m + 1));
+            let angle = if identical { 0.0 } else { (-60.0 + (m as f64) * 45.0).to_radians() };
+            let (sa, ca) = angle.sin_cos();
+            let rot = |p: [f64; 3], do_rot: bool| -> [f64; 3] {
+                if !do_rot { return p; }
+                let d = [p[0] - pivot[0], p[1] - pivot[1], p[2] - pivot[2]];
+                let kxd = [k[1] * d[2] - k[2] * d[1], k[2] * d[0] - k[0] * d[2], k[0] * d[1] - k[1] * d[0]];
+                let kdd = k[0] * d[0] + k[1] * d[1] + k[2] * d[2];
+                let omc = 1.0 - ca;
+                [
+                    pivot[0] + d[0] * ca + kxd[0] * sa + k[0] * kdd * omc,
+                    pivot[1] + d[1] * ca + kxd[1] * sa + k[1] * kdd * omc,
+                    pivot[2] + d[2] * ca + kxd[2] * sa + k[2] * kdd * omc,
+                ]
+            };
+            let mut serial = 1usize;
+            for (i, r) in base.iter().enumerate() {
+                let tail = i >= 16;
+                if let Some(n) = r.n.map(|p| rot(p, tail)) {
+                    s.push_str(&format!("ATOM  {:>5}  N   ALA A{:>4}    {:>8.3}{:>8.3}{:>8.3}  1.00 94.00           N\n", serial, r.seq_id, n[0], n[1], n[2]));
+                    serial += 1;
+                }
+                let cp = rot(r.ca, tail);
+                s.push_str(&format!("ATOM  {:>5}  CA  ALA A{:>4}    {:>8.3}{:>8.3}{:>8.3}  1.00 94.00           C\n", serial, r.seq_id, cp[0], cp[1], cp[2]));
+                serial += 1;
+                if let Some(c) = r.c.map(|p| rot(p, tail)) {
+                    s.push_str(&format!("ATOM  {:>5}  C   ALA A{:>4}    {:>8.3}{:>8.3}{:>8.3}  1.00 94.00           C\n", serial, r.seq_id, c[0], c[1], c[2]));
+                    serial += 1;
+                }
+            }
+            s.push_str("ENDMDL\n");
+        }
+        s.push_str("END\n");
+        s
+    };
+    let pdb_ok = dir.join("ens_ok.pdb");
+    let pdb_col = dir.join("ens_collapse.pdb");
+    let ens_rc = dir.join("ens-ro-crate.json");
+    fs::write(&pdb_ok, build_pdb_ens(false)).expect("write pdb ok");
+    fs::write(&pdb_col, build_pdb_ens(true)).expect("write pdb collapse");
+
+    let e_ok = Command::new(bin_path())
+        .args(["audit-ensemble", pdb_ok.to_str().unwrap(), "--ro-crate", ens_rc.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-ensemble ok");
+    let e_ok_out = String::from_utf8_lossy(&e_ok.stdout);
+    assert!(e_ok.status.success(), "ensemble ok failed: out={} err={}", e_ok_out, String::from_utf8_lossy(&e_ok.stderr));
+    assert!(e_ok_out.contains("\"schema\":\"tupa.ensemble-receipt.v1\"") && e_ok_out.contains("\"n_models\":3") && e_ok_out.contains("\"mode_collapse_detected\":false") && e_ok_out.contains("\"passed\":true"), "got: {}", e_ok_out);
+    assert!(fs::read_to_string(&ens_rc).expect("read ens ro-crate").contains("https://w3id.org/ro/crate/1.1/context"));
+
+    let e_col = Command::new(bin_path())
+        .args(["audit-ensemble", pdb_col.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-ensemble collapse");
+    let e_col_out = String::from_utf8_lossy(&e_col.stdout);
+    assert_eq!(e_col.status.code(), Some(2), "mode-collapsed clone ensemble must fail closed exit 2: out={}", e_col_out);
+    assert!(e_col_out.contains("\"mode_collapse_detected\":true") && e_col_out.contains("\"passed\":false"), "got: {}", e_col_out);
 
     let _ = fs::remove_dir_all(&dir);
 }

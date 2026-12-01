@@ -8,6 +8,14 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 All notable changes to `tupa-epistemic-verifier` are documented in this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), FSFE [REUSE 3.3](https://reuse.software/), and Mayo severe-testing power $S_{\mathrm{Mayo}} = 1.0000$ across planted negative-control mutants.
 
+## [0.5.1] — 2026-12-01
+
+### Added
+- **Wave 66 (Zero-Dependency Legacy PDB v3.3 Auto-Parser & Multi-Model Conformational Ensemble Auditor):**
+  - Pure-`std` `is_legacy_pdb_format`, `pdb_to_mmcif_normalized`, and zero-allocation `ensure_mmcif` (`Cow<'_, str>`) wired transparently into all 10 structural entry points (`inspect-mmcif`, `audit-protein`, `audit-ligand`, `audit-complex`, `audit-interface`, `audit-nucleic`, `audit-assembly`, `audit-ensemble`) so every command seamlessly accepts both `.cif` and legacy fixed-column `.pdb` v3.3 files (including `MODEL`/`ENDMDL`, `ATOM`/`HETATM`, prime nucleic atoms, and element inference). Verified live on legacy RCSB `4TZK.pdb` (`1/1` protein + `2/2` `NAD`/`641` PB-Valid + `0.00` heavy-atom clashscore across `2,061` atoms in `98.2 ms`).
+  - Multi-model conformational ensemble verifier (`parse_ensemble_backbones`, `audit_conformational_ensemble`, CLI `audit-ensemble`) supporting NMR, MD, Boltz-2, and AlphaFold3 ensembles: all-vs-all Horn (1987) $SO(3)$ pairwise RMSD & medoid selection, 3-iteration IRLS core-weighted Horn $SO(3)$ alignment (`w_i = 1/(1+(d_i/2)^2)`), per-residue `RMSF` (`rigid_core < 1.5 Å` vs. `flexible_IDR > 3.0 Å`), generative AI mode-collapse detection (`max_pairwise_rmsd < 0.10 Å`), per-frame physical hygiene, and dual-state metamorphic fold-switch recall (`--ref-a` / `--ref-b`) + optional fail-closed `--ro-crate` emission. Verified live with exact `.cif`/`.pdb` parity on 20-model NMR Human XCL1 `2JP1` (`medoid=model_9`, `mean_pair_RMSD=3.162 Å`, `mean_RMSF=1.527 Å`, `max_RMSF=9.261 Å`, `75.0%` rigid core, `20.0%` flexible IDR, `20/20` clean in `92.0 ms`).
+  - **Live WebAssembly Export #9 (`wasm_ensemble_rmsf_class`):** Upgraded `wasm_verifier_version_hex` → `0x0005_0100`, `wasm_structural_severe_testing_selftest(0)` → `55` (`11` batteries × `5` mutants, $S_{\mathrm{Mayo}} = 1.0000$, `495 KB` release `.wasm`), and `31/31` unit & CLI integration tests (`-D warnings`).
+
 ## [0.5.0] — 2026-12-01
 
 ### Added

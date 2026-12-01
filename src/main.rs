@@ -6,7 +6,7 @@ use std::fs;
 use std::time::Instant;
 use tupa_epistemic_verifier::{
     adjudicate_lean4_submission_trust_boundary, align_named_ligand_atoms,
-    audit_lean4_statement_surface, audit_macromolecular_assembly,
+    audit_conformational_ensemble, audit_lean4_statement_surface, audit_macromolecular_assembly,
     audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
     audit_mmcif_shard_stream_parallel, audit_nucleic_backbone, audit_peptide_omega_and_bonds,
     audit_posebusters_validity, audit_protein_backbone, audit_protein_batch_parallel,
@@ -25,11 +25,12 @@ use tupa_epistemic_verifier::{
     run_assembly_severe_testing_battery, run_casp16_posebusters_severe_testing_battery,
     run_ligand_severe_testing_battery, run_multimer_interface_severe_testing_battery,
     run_nucleic_acid_severe_testing_battery, run_parallel_stream_severe_testing_battery,
-    run_peptide_omega_and_assembly_shard_battery, run_protein_severe_testing_battery,
-    run_spatial_hpc_severe_testing_battery, run_symmetry_topology_severe_testing_battery,
-    scan_lean4_solution_source, sha256_hex, sqrt_jensen_shannon_metric,
-    statement_surface_passes_static_gate, tsallis_proper_score_bits, validate_orcid_iso7064,
-    vovk_ctw_compress_rate_bpb, BatchPairJob, JtmsJustification, LeanSourceStaticScan,
+    run_pdb_and_ensemble_severe_testing_battery, run_peptide_omega_and_assembly_shard_battery,
+    run_protein_severe_testing_battery, run_spatial_hpc_severe_testing_battery,
+    run_symmetry_topology_severe_testing_battery, scan_lean4_solution_source, sha256_hex,
+    sqrt_jensen_shannon_metric, statement_surface_passes_static_gate, tsallis_proper_score_bits,
+    validate_orcid_iso7064, vovk_ctw_compress_rate_bpb, BatchPairJob, JtmsJustification,
+    LeanSourceStaticScan,
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -68,11 +69,12 @@ fn print_help() {
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified]");
     println!("  tupa-epistemic-verifier audit-lean-statement <Statement.lean>  Audit Statement.lean definition surface & human-alignment obligations");
-    println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..65 severe-testing battery (50/50 mutants)");
+    println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..66 severe-testing battery (55/55 mutants)");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
     println!("  tupa-epistemic-verifier bench-parallel [--entries E] [--residues N] [--threads T]  Multi-core lock-free work-stealing batch benchmark");
-    println!("  tupa-epistemic-verifier inspect-mmcif <file.cif> [--json]  Single-pass discovery of protein, RNA/DNA & ligand entities");
-    println!("  tupa-epistemic-verifier audit-assembly <model.cif> [--ref <ref.cif>] [--ro-crate <PATH>] [--json]  Zero-flag full assembly + clashscore audit");
+    println!("  tupa-epistemic-verifier inspect-mmcif <file.cif|pdb> [--json]  Single-pass discovery of protein, RNA/DNA & ligand entities");
+    println!("  tupa-epistemic-verifier audit-assembly <model.cif|pdb> [--ref <ref.cif|pdb>] [--ro-crate <PATH>] [--json]  Zero-flag full assembly + clashscore audit");
+    println!("  tupa-epistemic-verifier audit-ensemble <ens.cif|pdb> [--chain A] [--ref-a <A.cif|pdb>] [--ref-b <B.cif|pdb>] [--ro-crate <PATH>] [--json]");
     println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A] [--spatial] [--json]");
     println!("  tupa-epistemic-verifier audit-ligand <complex.cif> --ligand <COMP_ID> [--chain A] [--clash-threshold 2.0] [--json]");
     println!("  tupa-epistemic-verifier audit-complex <model.cif> --ref <ref.cif> --ligand <COMP_ID> [--chain A] [--ref-chain A] [--json]");
@@ -104,6 +106,7 @@ fn main() {
         let na = run_nucleic_acid_severe_testing_battery(false, false);
         let asm = run_assembly_severe_testing_battery(false, false);
         let omg = run_peptide_omega_and_assembly_shard_battery(false, false);
+        let ens = run_pdb_and_ensemble_severe_testing_battery(false, false);
         let total_killed = prot.mutants_killed
             + lig.mutants_killed
             + hpc.mutants_killed
@@ -113,7 +116,8 @@ fn main() {
             + ifc.mutants_killed
             + na.mutants_killed
             + asm.mutants_killed
-            + omg.mutants_killed;
+            + omg.mutants_killed
+            + ens.mutants_killed;
         let total_mutants = prot.total_mutants
             + lig.total_mutants
             + hpc.total_mutants
@@ -123,7 +127,8 @@ fn main() {
             + ifc.total_mutants
             + na.total_mutants
             + asm.total_mutants
-            + omg.total_mutants;
+            + omg.total_mutants
+            + ens.total_mutants;
         let all_passed = prot.passed
             && lig.passed
             && hpc.passed
@@ -133,7 +138,8 @@ fn main() {
             && ifc.passed
             && na.passed
             && asm.passed
-            && omg.passed;
+            && omg.passed
+            && ens.passed;
         let s_mayo = total_killed as f64 / total_mutants as f64;
         if json_out {
             println!(
@@ -181,6 +187,10 @@ fn main() {
             println!(
                 " [10] Engh-Huber Omega, Clashscore & Assembly Shard (Wave 65): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
                 omg.passed, omg.mutants_killed, omg.total_mutants, omg.mayo_severity_power, omg.epistemic_demarcation_locked
+            );
+            println!(
+                " [11] PDB v3.3 Parser & Conformational Ensemble RMSF (Wave 66): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+                ens.passed, ens.mutants_killed, ens.total_mutants, ens.mayo_severity_power, ens.epistemic_demarcation_locked
             );
             println!(
                 "  Combined Severe-Testing Power: {}/{} mutants killed (S_Mayo = {:.4}) · Elapsed: {:.2} ms",
@@ -1201,6 +1211,118 @@ fn main() {
         return;
     }
 
+    if args.len() >= 3 && args[1] == "audit-ensemble" {
+        let ens_path = &args[2];
+        let chain = flag_value(&args, "--chain");
+        let ref_a_path = flag_value(&args, "--ref-a");
+        let ref_b_path = flag_value(&args, "--ref-b");
+        let ref_chain = flag_value(&args, "--ref-chain").or(chain);
+        let ro_crate_out = flag_value(&args, "--ro-crate");
+        let json_out = has_flag(&args, "--json");
+        let ens_src = match fs::read_to_string(ens_path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", ens_path, e);
+                std::process::exit(1);
+            }
+        };
+        let ref_a_res = match ref_a_path {
+            Some(p) => match fs::read_to_string(p) {
+                Ok(s) => Some(parse_mmcif_backbone_chain(&s, ref_chain)),
+                Err(e) => {
+                    eprintln!("error: failed to read --ref-a '{}': {}", p, e);
+                    std::process::exit(1);
+                }
+            },
+            None => None,
+        };
+        let ref_b_res = match ref_b_path {
+            Some(p) => match fs::read_to_string(p) {
+                Ok(s) => Some(parse_mmcif_backbone_chain(&s, ref_chain)),
+                Err(e) => {
+                    eprintln!("error: failed to read --ref-b '{}': {}", p, e);
+                    std::process::exit(1);
+                }
+            },
+            None => None,
+        };
+        let digest = sha256_hex(ens_src.as_bytes());
+        let Some(rep) = audit_conformational_ensemble(
+            &ens_src,
+            chain,
+            ref_a_res.as_deref(),
+            ref_b_res.as_deref(),
+        ) else {
+            eprintln!("error: could not parse >=3 common backbone residues from ensemble '{}'", ens_path);
+            std::process::exit(1);
+        };
+        if rep.ensemble_passed {
+            if let Some(rc_path) = ro_crate_out {
+                let fname = std::path::Path::new(ens_path)
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or(ens_path);
+                let summary = format!(
+                    "Verified conformational ensemble ({} models, {} common res, medoid={}, mean_RMSF={:.3} A, rigid_core={:.1}%)",
+                    rep.n_models, rep.common_residues, rep.medoid_model_num, rep.mean_rmsf, rep.rigid_core_fraction * 100.0
+                );
+                let orcid = flag_value(&args, "--orcid").unwrap_or("0009-0009-0139-3700");
+                let author = flag_value(&args, "--author").unwrap_or("Alexei Lemos Cavalcante Ferreira");
+                match build_ro_crate_metadata_json(fname, ens_src.as_bytes(), author, orcid, &summary, "2026-12-01") {
+                    Ok(rc_json) => {
+                        if let Err(e) = fs::write(rc_path, rc_json) {
+                            eprintln!("error: failed to write RO-Crate '{}': {}", rc_path, e);
+                            std::process::exit(1);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("error: RO-Crate gate rejected: {}", e);
+                        std::process::exit(2);
+                    }
+                }
+            }
+        }
+        let fmt_opt = |v: Option<f64>| v.map(|x| format!("{:.4}", x)).unwrap_or_else(|| "null".into());
+        let fmt_iopt = |v: Option<i32>| v.map(|x| x.to_string()).unwrap_or_else(|| "null".into());
+        let fmt_bopt = |v: Option<bool>| v.map(|x| x.to_string()).unwrap_or_else(|| "null".into());
+        if json_out {
+            println!(
+                "{{\"schema\":\"tupa.ensemble-receipt.v1\",\"command\":\"audit-ensemble\",\"version\":\"{}\",\"file\":\"{}\",\"sha256\":\"{}\",\"n_models\":{},\"common_residues\":{},\"models_physically_clean\":{},\"medoid_model_num\":{},\"mean_pairwise_rmsd\":{:.4},\"max_pairwise_rmsd\":{:.4},\"mean_rmsf\":{:.4},\"max_rmsf\":{:.4},\"rigid_core_fraction\":{:.4},\"flexible_idr_fraction\":{:.4},\"mode_collapse_detected\":{},\"best_lddt_state_a\":{},\"best_tm_state_a\":{},\"best_model_state_a\":{},\"best_lddt_state_b\":{},\"best_tm_state_b\":{},\"best_model_state_b\":{},\"dual_state_recall_ok\":{},\"passed\":{},\"elapsed_ms\":{:.3}}}",
+                VERSION, json_escape(ens_path), digest, rep.n_models, rep.common_residues, rep.models_physically_clean,
+                rep.medoid_model_num, rep.mean_pairwise_rmsd, rep.max_pairwise_rmsd, rep.mean_rmsf, rep.max_rmsf,
+                rep.rigid_core_fraction, rep.flexible_idr_fraction, rep.mode_collapse_detected,
+                fmt_opt(rep.best_lddt_state_a), fmt_opt(rep.best_tm_state_a), fmt_iopt(rep.best_model_state_a),
+                fmt_opt(rep.best_lddt_state_b), fmt_opt(rep.best_tm_state_b), fmt_iopt(rep.best_model_state_b),
+                fmt_bopt(rep.dual_state_recall_ok), rep.ensemble_passed, t0.elapsed().as_secs_f64() * 1e3
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — Conformational Ensemble & Metamorphic Recall Audit", VERSION);
+            println!("  Ensemble File   : {} ({} models × {} common res · SHA-256 {})", ens_path, rep.n_models, rep.common_residues, digest);
+            println!(
+                "  SO(3) Diversity : medoid=model_{} · mean_pair_RMSD={:.3} A · max_pair_RMSD={:.3} A · mode_collapse={}",
+                rep.medoid_model_num, rep.mean_pairwise_rmsd, rep.max_pairwise_rmsd, rep.mode_collapse_detected
+            );
+            println!(
+                "  RMSF Dynamics   : mean={:.3} A · max={:.3} A · rigid_core(<1.5A)={:.1}% · flexible_IDR(>3.0A)={:.1}%",
+                rep.mean_rmsf, rep.max_rmsf, rep.rigid_core_fraction * 100.0, rep.flexible_idr_fraction * 100.0
+            );
+            println!("  Frame Hygiene   : {}/{} models physically clean (0 Ca breaks / 0 Ca clashes)", rep.models_physically_clean, rep.n_models);
+            if rep.best_tm_state_a.is_some() || rep.best_tm_state_b.is_some() {
+                println!(
+                    "  State Recall    : stateA(TM={}, lDDT={}, model={}) · stateB(TM={}, lDDT={}, model={}) · dual_ok={}",
+                    fmt_opt(rep.best_tm_state_a), fmt_opt(rep.best_lddt_state_a), fmt_iopt(rep.best_model_state_a),
+                    fmt_opt(rep.best_tm_state_b), fmt_opt(rep.best_lddt_state_b), fmt_iopt(rep.best_model_state_b),
+                    fmt_bopt(rep.dual_state_recall_ok)
+                );
+            }
+            println!("  Ensemble Gate   : passed={} · Elapsed: {:.2} ms", rep.ensemble_passed, t0.elapsed().as_secs_f64() * 1e3);
+        }
+        if !rep.ensemble_passed {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "ro-crate" {
         let path = &args[2];
         let orcid = flag_value(&args, "--orcid").unwrap_or("0009-0009-0139-3700");
@@ -1572,9 +1694,10 @@ fn main() {
     let na = run_nucleic_acid_severe_testing_battery(false, false);
     let asm = run_assembly_severe_testing_battery(false, false);
     let omg = run_peptide_omega_and_assembly_shard_battery(false, false);
-    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed;
-    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed;
-    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants;
+    let ens = run_pdb_and_ensemble_severe_testing_battery(false, false);
+    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed && ens.passed;
+    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed;
+    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants;
 
     println!("Tupã Epistemic Verifier v{} (100% std-Rust · Zero Cloud · GPL-3.0-or-later)", VERSION);
     println!("  • LogSumExp Cross-Entropy : {:.4} bits (τ*=0.43) vs {:.4} bits (raw τ=1.00)", ce_cal, ce_raw);

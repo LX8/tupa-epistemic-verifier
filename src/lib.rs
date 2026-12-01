@@ -1052,8 +1052,8 @@ elab "kexactB" t:term : tactic => do
 
     #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
-        assert_eq!(wasm_verifier_version_hex(), 0x0005_0000);
-        assert_eq!(wasm_structural_severe_testing_selftest(0), 50);
+        assert_eq!(wasm_verifier_version_hex(), 0x0005_0100);
+        assert_eq!(wasm_structural_severe_testing_selftest(0), 55);
         assert!(wasm_structural_severe_testing_selftest(1) < 0);
         assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
         assert!((wasm_tm_score_d0(100) - tm_score_d0(100)).abs() < 1.0e-12);
@@ -1065,6 +1065,10 @@ elab "kexactB" t:term : tactic => do
         assert_eq!(wasm_peptide_omega_class(4.0, 1), 1);
         assert_eq!(wasm_peptide_omega_class(4.0, 0), 2);
         assert_eq!(wasm_peptide_omega_class(88.0, 0), 3);
+        assert_eq!(wasm_ensemble_rmsf_class(0.9), 0);
+        assert_eq!(wasm_ensemble_rmsf_class(2.2), 1);
+        assert_eq!(wasm_ensemble_rmsf_class(4.2), 2);
+        assert_eq!(wasm_ensemble_rmsf_class(-1.0), -1);
         assert!((wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0).abs() < 1.0e-12);
         assert!(wasm_tsallis_two_class_bits(0.9, 2.0) < wasm_tsallis_two_class_bits(0.1, 2.0));
     }
@@ -1305,16 +1309,16 @@ pub fn build_ro_crate_metadata_json(
 // WebAssembly / C-ABI Stable Exports (`wasm32-unknown-unknown` & FFI)
 // =============================================================================
 
-/// Packed semantic version (`0x00MM_mmpp` -> `0x0005_0000` for `v0.5.0`).
+/// Packed semantic version (`0x00MM_mmpp` -> `0x0005_0100` for `v0.5.1`).
 #[no_mangle]
 pub extern "C" fn wasm_verifier_version_hex() -> u32 {
-    0x0005_0000
+    0x0005_0100
 }
 
-/// Runs all ten biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
-/// CAPRI/DockQ v2 multimer, RNA/DNA nucleic-acid, universal assembly & Engh-Huber/omega shard
-/// severe-testing batteries (Waves 56–65). Returns total mutants killed (`50`) on full
-/// `S_Mayo = 1.0000` pass, or negative fail-closed.
+/// Runs all eleven biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
+/// CAPRI/DockQ v2 multimer, RNA/DNA nucleic-acid, universal assembly, Engh-Huber/omega shard,
+/// and PDB v3.3 / conformational ensemble severe-testing batteries (Waves 56–66).
+/// Returns total mutants killed (`55`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
 #[no_mangle]
 pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> i32 {
     let fault = allow_faults != 0;
@@ -1328,6 +1332,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
     let b8 = run_nucleic_acid_severe_testing_battery(fault, false);
     let b9 = run_assembly_severe_testing_battery(fault, false);
     let b10 = run_peptide_omega_and_assembly_shard_battery(fault, false);
+    let b11 = run_pdb_and_ensemble_severe_testing_battery(fault, false);
     if fault
         || !b1.passed
         || !b2.passed
@@ -1339,6 +1344,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         || !b8.passed
         || !b9.passed
         || !b10.passed
+        || !b11.passed
     {
         return -1;
     }
@@ -1351,7 +1357,15 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         + b7.mutants_killed
         + b8.mutants_killed
         + b9.mutants_killed
-        + b10.mutants_killed) as i32
+        + b10.mutants_killed
+        + b11.mutants_killed) as i32
+}
+
+/// Per-residue conformational RMSF classifier exported for WebAssembly callers:
+/// `0` = rigid core (`< 1.5 A`), `1` = moderate (`[1.5, 3.0] A`), `2` = flexible/IDR (`> 3.0 A`), `-1` = invalid.
+#[no_mangle]
+pub extern "C" fn wasm_ensemble_rmsf_class(rmsf_angstrom: f64) -> i32 {
+    classify_rmsf_angstrom(rmsf_angstrom)
 }
 
 /// IUPAC peptide omega torsion classifier exported for WebAssembly callers:

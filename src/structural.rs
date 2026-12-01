@@ -187,6 +187,8 @@ pub fn parse_mmcif_backbone_chain(
     mmcif_text: &str,
     preferred_chain: Option<&str>,
 ) -> Vec<ProteinBackboneResidue> {
+    let _norm = ensure_mmcif(mmcif_text);
+    let mmcif_text = _norm.as_ref();
     #[derive(Default)]
     struct PartialRes {
         comp_id: [u8; 3],
@@ -795,6 +797,8 @@ pub fn parse_mmcif_hetatm_ligand(
     target_comp_id: &str,
     preferred_chain: Option<&str>,
 ) -> Vec<MolAtom3D> {
+    let _norm = ensure_mmcif(mmcif_text);
+    let mmcif_text = _norm.as_ref();
     let mut in_loop = false;
     let mut reading_atom_headers = false;
     let mut in_atom_rows = false;
@@ -3345,6 +3349,8 @@ pub fn parse_mmcif_hetatm_ligand_named(
     target_comp_id: &str,
     preferred_chain: Option<&str>,
 ) -> Vec<NamedLigandAtom> {
+    let _norm = ensure_mmcif(mmcif_text);
+    let mmcif_text = _norm.as_ref();
     let mut in_loop = false;
     let mut reading_atom_headers = false;
     let mut in_atom_rows = false;
@@ -4180,6 +4186,8 @@ pub fn qs_contact_weight(dist_angstrom: f64) -> f64 {
 /// Lists unique polymer chain IDs (preferring `auth_asym_id`, falling back to `label_asym_id`)
 /// in first-appearance order from mmCIF `_atom_site.` `ATOM` rows (`model == 1`).
 pub fn list_mmcif_polymer_chains(mmcif_text: &str) -> Vec<String> {
+    let _norm = ensure_mmcif(mmcif_text);
+    let mmcif_text = _norm.as_ref();
     let mut in_loop = false;
     let mut reading_atom_headers = false;
     let mut in_atom_rows = false;
@@ -4272,6 +4280,8 @@ pub fn list_mmcif_polymer_chains(mmcif_text: &str) -> Vec<String> {
 /// Parses all non-hydrogen heavy atoms and backbone atoms (`N`, `CA`, `C`, `O`, `CB`) for a
 /// specific polymer chain (`auth_asym_id` or `label_asym_id`) from an mmCIF `_atom_site.` block.
 pub fn parse_mmcif_chain_heavy_residues(mmcif_text: &str, chain_id: &str) -> Vec<HeavyResidue3D> {
+    let _norm = ensure_mmcif(mmcif_text);
+    let mmcif_text = _norm.as_ref();
     #[derive(Default)]
     struct PartialHeavy {
         comp_id: [u8; 3],
@@ -5059,6 +5069,8 @@ pub fn is_canonical_wc_c1_distance(dist_angstrom: f64) -> bool {
 
 /// Lists unique RNA/DNA nucleic-acid polymer chain IDs (`auth_asym_id` preferred) in mmCIF `_atom_site.`.
 pub fn list_mmcif_nucleic_chains(mmcif_text: &str) -> Vec<String> {
+    let _norm = ensure_mmcif(mmcif_text);
+    let mmcif_text = _norm.as_ref();
     let mut in_loop = false;
     let mut reading_atom_headers = false;
     let mut in_atom_rows = false;
@@ -5153,6 +5165,8 @@ pub fn parse_mmcif_nucleic_chain(
     mmcif_text: &str,
     preferred_chain: Option<&str>,
 ) -> Vec<NucleicResidue3D> {
+    let _norm = ensure_mmcif(mmcif_text);
+    let mmcif_text = _norm.as_ref();
     #[derive(Default)]
     struct PartialNt {
         base: u8,
@@ -6029,6 +6043,8 @@ pub fn is_solvent_or_buffer_comp(comp_id: &str) -> bool {
 /// Performs a deterministic single-pass discovery of all protein chains, RNA/DNA chains, and
 /// non-solvent small-molecule `HETATM` ligands (`>= 4` heavy atoms) in an mmCIF `_atom_site.` block.
 pub fn inspect_mmcif_entities(mmcif_text: &str) -> MmcifEntityInventory {
+    let _norm = ensure_mmcif(mmcif_text);
+    let mmcif_text = _norm.as_ref();
     let mut in_loop = false;
     let mut reading_atom_headers = false;
     let mut in_atom_rows = false;
@@ -6226,6 +6242,10 @@ pub fn audit_macromolecular_assembly(
     model_src: &str,
     ref_src_opt: Option<&str>,
 ) -> AssemblyAuditReport {
+    let _mod_norm = ensure_mmcif(model_src);
+    let model_src = _mod_norm.as_ref();
+    let _ref_norm = ref_src_opt.map(ensure_mmcif);
+    let ref_src_opt = _ref_norm.as_deref();
     let inv = inspect_mmcif_entities(model_src);
 
     let mut protein_chains_audited = 0usize;
@@ -6760,6 +6780,8 @@ pub fn audit_mmcif_heavy_atom_clashscore(
     cif_src: &str,
     overlap_cutoff_angstrom: f64,
 ) -> AssemblyClashscoreReport {
+    let _norm = ensure_mmcif(cif_src);
+    let cif_src = _norm.as_ref();
     struct HeavyAtomRec {
         chain: String,
         seq: i32,
@@ -7191,6 +7213,742 @@ pub fn run_peptide_omega_and_assembly_shard_battery(
     }
 }
 
+// =============================================================================
+// Wave 66 (Pure-std Legacy PDB v3.3 Auto-Normalizer + Multi-Model Conformational
+// Ensemble, Horn SO(3) Medoid/RMSF, Mode-Collapse & Dual-State Metamorphic Recall
+// Auditor):
+//   - Transparently accepts both mmCIF (.cif) and legacy PDB v3.3 (.pdb) across
+//     every CLI subcommand (zero heap allocation on mmCIF via Cow::Borrowed).
+//   - Audits multi-model NMR / MD / Boltz-2 / AlphaFold3 ensembles (MODEL 1..K
+//     or _atom_site.pdbx_PDB_model_num) for Horn SO(3) pairwise diversity, medoid,
+//     per-residue RMSF (rigid core < 1.5 A vs flexible IDR > 3.0 A), generative
+//     mode-collapse detection, per-model physical clash/break hygiene, and optional
+//     dual-state metamorphic fold-switch recall (e.g., XCL1 1J9O/2JP1, KaiB).
+// =============================================================================
+
+/// Returns `true` when `src` looks like a legacy fixed-column PDB v3.3 record stream
+/// rather than an mmCIF `_atom_site` file.
+#[inline]
+pub fn is_legacy_pdb_format(src: &str) -> bool {
+    let mut saw_pdb_coord = false;
+    for raw in src.lines().take(4096) {
+        let t = raw.trim_start();
+        if t.starts_with("_atom_site.") || t.starts_with("data_") {
+            return false;
+        }
+        if raw.starts_with("ATOM  ") || raw.starts_with("HETATM") {
+            saw_pdb_coord = true;
+            break;
+        }
+    }
+    saw_pdb_coord
+}
+
+fn infer_pdb_element(raw_atom_col: &str, atom_trim: &str, is_atom_record: bool) -> String {
+    if !is_atom_record {
+        let up = atom_trim.to_ascii_uppercase();
+        for two in ["FE", "ZN", "MG", "MN", "CA", "CU", "NI", "CO", "CL", "BR", "NA", "SE", "SI", "LI", "CS"] {
+            if up == two || up.starts_with(two) && raw_atom_col.len() >= 2 && raw_atom_col.as_bytes()[0] != b' ' {
+                return two.to_string();
+            }
+        }
+    }
+    for ch in atom_trim.chars() {
+        if ch.is_ascii_alphabetic() {
+            return ch.to_ascii_uppercase().to_string();
+        }
+    }
+    "C".to_string()
+}
+
+/// Converts a legacy fixed-column PDB v3.3 file (including multi-model `MODEL`/`ENDMDL`
+/// NMR/MD/diffusion ensembles, `ATOM` polymers, nucleic prime atoms, and `HETATM` ligands)
+/// into a canonical single-table mmCIF `_atom_site` stream without external dependencies.
+pub fn pdb_to_mmcif_normalized(pdb_src: &str) -> String {
+    let mut out = String::with_capacity(pdb_src.len().saturating_add(512));
+    out.push_str(
+        "data_PDB_NORMALIZED\nloop_\n_atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n_atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.B_iso_or_equiv\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.type_symbol\n_atom_site.pdbx_PDB_model_num\n",
+    );
+    let mut model_num: i32 = 1;
+    for raw in pdb_src.lines() {
+        if raw.starts_with("MODEL") {
+            if let Some(tok) = raw[5..].split_whitespace().next() {
+                if let Ok(m) = tok.parse::<i32>() {
+                    model_num = m.max(1);
+                }
+            }
+            continue;
+        }
+        let is_atom = raw.starts_with("ATOM  ");
+        let is_het = raw.starts_with("HETATM");
+        if (!is_atom && !is_het) || raw.len() < 54 {
+            continue;
+        }
+        let bytes = raw.as_bytes();
+        let slice_str = |start: usize, end: usize| -> &str {
+            if start >= bytes.len() {
+                return "";
+            }
+            let hi = end.min(bytes.len());
+            core::str::from_utf8(&bytes[start..hi]).unwrap_or("")
+        };
+        let raw_atom = slice_str(12, 16);
+        let atom_trim = raw_atom.trim();
+        if atom_trim.is_empty() {
+            continue;
+        }
+        let alt = slice_str(16, 17).trim();
+        let alt_tok = if alt.is_empty() { "." } else { alt };
+        let comp = slice_str(17, 20).trim();
+        let comp_tok = if comp.is_empty() { "UNK" } else { comp };
+        let chain = slice_str(21, 22).trim();
+        let chain_tok = if chain.is_empty() { "A" } else { chain };
+        let seq = slice_str(22, 26).trim();
+        let seq_tok = if seq.is_empty() { "." } else { seq };
+        let x_s = slice_str(30, 38).trim();
+        let y_s = slice_str(38, 46).trim();
+        let z_s = slice_str(46, 54).trim();
+        if x_s.parse::<f64>().is_err() || y_s.parse::<f64>().is_err() || z_s.parse::<f64>().is_err() {
+            continue;
+        }
+        let b_s = slice_str(60, 66).trim();
+        let b_tok = if b_s.parse::<f64>().is_ok() { b_s } else { "0.00" };
+        let elem_col = slice_str(76, 78).trim();
+        let elem_owned = if !elem_col.is_empty() {
+            elem_col.to_ascii_uppercase()
+        } else {
+            infer_pdb_element(raw_atom, atom_trim, is_atom)
+        };
+        let grp = if is_atom { "ATOM" } else { "HETATM" };
+        let atom_out = if atom_trim.contains('\'') {
+            format!("\"{}\"", atom_trim)
+        } else {
+            atom_trim.to_string()
+        };
+        out.push_str(&format!(
+            "{} {} {} {} {} {} {} {} {} {} {} {} {} {}\n",
+            grp, atom_out, alt_tok, comp_tok, chain_tok, seq_tok, x_s, y_s, z_s, b_tok, seq_tok, chain_tok, elem_owned, model_num
+        ));
+    }
+    out.push_str("#\n");
+    out
+}
+
+/// Returns `Cow::Borrowed(src)` with zero allocation on mmCIF inputs, or transparently
+/// normalizes legacy fixed-column PDB v3.3 text into canonical mmCIF `_atom_site` format.
+#[inline]
+pub fn ensure_mmcif(src: &str) -> std::borrow::Cow<'_, str> {
+    if is_legacy_pdb_format(src) {
+        std::borrow::Cow::Owned(pdb_to_mmcif_normalized(src))
+    } else {
+        std::borrow::Cow::Borrowed(src)
+    }
+}
+
+/// Classifies per-residue conformational RMSF (Angstrom) after Horn SO(3) ensemble alignment:
+/// `0` = rigid core (`< 1.5 A`), `1` = moderate flexibility (`[1.5, 3.0] A`),
+/// `2` = flexible loop / IDR (`> 3.0 A`), `-1` = invalid (`NaN` or negative).
+#[inline]
+pub fn classify_rmsf_angstrom(rmsf_angstrom: f64) -> i32 {
+    if !rmsf_angstrom.is_finite() || rmsf_angstrom < 0.0 {
+        -1
+    } else if rmsf_angstrom < 1.5 {
+        0
+    } else if rmsf_angstrom <= 3.0 {
+        1
+    } else {
+        2
+    }
+}
+
+/// Parses ALL models (`pdbx_PDB_model_num = 1..K`, or legacy PDB `MODEL`/`ENDMDL`)
+/// for a target protein chain from an mmCIF or PDB file, preserving model ordering.
+pub fn parse_ensemble_backbones(
+    src: &str,
+    preferred_chain: Option<&str>,
+) -> Vec<(i32, Vec<ProteinBackboneResidue>)> {
+    let norm = ensure_mmcif(src);
+    let text = norm.as_ref();
+
+    #[derive(Default)]
+    struct PartialRes {
+        comp_id: [u8; 3],
+        n: Option<[f64; 3]>,
+        ca: Option<[f64; 3]>,
+        c: Option<[f64; 3]>,
+        plddt: f64,
+    }
+
+    let mut in_loop = false;
+    let mut reading_headers = false;
+    let mut in_rows = false;
+    let mut headers: Vec<&str> = Vec::new();
+    let (mut i_grp, mut i_atm, mut i_cmp, mut i_lasym, mut i_aasym, mut i_lseq, mut i_aseq, mut i_alt, mut i_x, mut i_y, mut i_z, mut i_b, mut i_mod) =
+        (None, None, None, None, None, None, None, None, None, None, None, None, None);
+
+    let mut locked_chain: Option<String> = preferred_chain.map(|s| s.to_string());
+    let mut by_model: std::collections::BTreeMap<i32, std::collections::BTreeMap<i32, PartialRes>> =
+        std::collections::BTreeMap::new();
+
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            if in_rows { break; }
+            continue;
+        }
+        if line == "loop_" {
+            in_loop = true;
+            reading_headers = false;
+            in_rows = false;
+            headers.clear();
+            continue;
+        }
+        if in_loop && line.starts_with("_atom_site.") {
+            reading_headers = true;
+            headers.push(line);
+            continue;
+        }
+        if reading_headers && !line.starts_with('_') {
+            in_loop = false;
+            reading_headers = false;
+            in_rows = true;
+            for (i, h) in headers.iter().enumerate() {
+                match *h {
+                    "_atom_site.group_PDB" => i_grp = Some(i),
+                    "_atom_site.label_atom_id" => i_atm = Some(i),
+                    "_atom_site.label_comp_id" => i_cmp = Some(i),
+                    "_atom_site.label_asym_id" => i_lasym = Some(i),
+                    "_atom_site.auth_asym_id" => i_aasym = Some(i),
+                    "_atom_site.label_seq_id" => i_lseq = Some(i),
+                    "_atom_site.auth_seq_id" => i_aseq = Some(i),
+                    "_atom_site.label_alt_id" => i_alt = Some(i),
+                    "_atom_site.Cartn_x" => i_x = Some(i),
+                    "_atom_site.Cartn_y" => i_y = Some(i),
+                    "_atom_site.Cartn_z" => i_z = Some(i),
+                    "_atom_site.B_iso_or_equiv" => i_b = Some(i),
+                    "_atom_site.pdbx_PDB_model_num" => i_mod = Some(i),
+                    _ => {}
+                }
+            }
+        }
+        if in_rows {
+            if line.starts_with("data_") || line.starts_with('_') { break; }
+            let toks = split_mmcif_tokens(line);
+            if toks.len() < headers.len() { continue; }
+            if let Some(ig) = i_grp {
+                if toks[ig] != "ATOM" { continue; }
+            }
+            if let Some(ia) = i_alt {
+                let alt = toks[ia];
+                if alt != "." && alt != "?" && alt != "A" { continue; }
+            }
+            let atom_name = match i_atm {
+                Some(i) => toks[i],
+                None => continue,
+            };
+            if atom_name != "N" && atom_name != "CA" && atom_name != "C" {
+                continue;
+            }
+            let auth_ch = i_aasym.map(|i| toks[i]).unwrap_or("");
+            let label_ch = i_lasym.map(|i| toks[i]).unwrap_or("");
+            if let Some(ref want) = locked_chain {
+                if auth_ch != want.as_str() && label_ch != want.as_str() {
+                    continue;
+                }
+            } else {
+                let first = if !auth_ch.is_empty() && auth_ch != "." && auth_ch != "?" {
+                    auth_ch
+                } else {
+                    label_ch
+                };
+                locked_chain = Some(first.to_string());
+            }
+            let model_id = i_mod
+                .and_then(|i| toks[i].parse::<i32>().ok())
+                .unwrap_or(1);
+            let seq_id = i_aseq
+                .and_then(|i| toks[i].parse::<i32>().ok())
+                .or_else(|| i_lseq.and_then(|i| toks[i].parse::<i32>().ok()));
+            let Some(seq_id) = seq_id else { continue };
+            let (Some(ix), Some(iy), Some(iz)) = (i_x, i_y, i_z) else { continue };
+            let (Ok(x), Ok(y), Ok(z)) = (
+                toks[ix].parse::<f64>(),
+                toks[iy].parse::<f64>(),
+                toks[iz].parse::<f64>(),
+            ) else {
+                continue;
+            };
+            let b_val = i_b.and_then(|i| toks[i].parse::<f64>().ok()).unwrap_or(0.0);
+            let comp = i_cmp.map(|i| comp_id_bytes(toks[i])).unwrap_or(*b"UNK");
+            let m_entry = by_model.entry(model_id).or_default();
+            let res = m_entry.entry(seq_id).or_insert_with(|| PartialRes {
+                comp_id: comp,
+                ..Default::default()
+            });
+            match atom_name {
+                "N" => if res.n.is_none() { res.n = Some([x, y, z]); },
+                "CA" => if res.ca.is_none() { res.ca = Some([x, y, z]); res.plddt = b_val; },
+                "C" => if res.c.is_none() { res.c = Some([x, y, z]); },
+                _ => {}
+            }
+        }
+    }
+
+    by_model
+        .into_iter()
+        .filter_map(|(mid, rmap)| {
+            let chain: Vec<ProteinBackboneResidue> = rmap
+                .into_iter()
+                .filter_map(|(seq_id, p)| {
+                    p.ca.map(|ca| ProteinBackboneResidue {
+                        seq_id,
+                        comp_id: p.comp_id,
+                        n: p.n,
+                        ca,
+                        c: p.c,
+                        plddt: p.plddt,
+                    })
+                })
+                .collect();
+            if chain.is_empty() { None } else { Some((mid, chain)) }
+        })
+        .collect()
+}
+
+/// Conformational ensemble verification report (NMR / MD / Boltz-2 / AlphaFold3 multi-model).
+#[derive(Clone, Debug)]
+pub struct EnsembleAuditReport {
+    pub n_models: usize,
+    pub common_residues: usize,
+    pub models_physically_clean: usize,
+    pub medoid_model_num: i32,
+    pub mean_pairwise_rmsd: f64,
+    pub max_pairwise_rmsd: f64,
+    pub mean_rmsf: f64,
+    pub max_rmsf: f64,
+    pub rigid_core_fraction: f64,
+    pub flexible_idr_fraction: f64,
+    pub mode_collapse_detected: bool,
+    pub best_lddt_state_a: Option<f64>,
+    pub best_tm_state_a: Option<f64>,
+    pub best_model_state_a: Option<i32>,
+    pub best_lddt_state_b: Option<f64>,
+    pub best_tm_state_b: Option<f64>,
+    pub best_model_state_b: Option<i32>,
+    pub dual_state_recall_ok: Option<bool>,
+    pub ensemble_passed: bool,
+}
+
+/// Audits a multi-model conformational ensemble (mmCIF or PDB v3.3) via exact Horn (1987)
+/// $SO(3)$ all-vs-all superposition ($\det R = +1$), medoid selection, per-residue `RMSF`,
+/// rigid-core vs. flexible-IDR partitioning, generative mode-collapse detection (`K >= 2`
+/// with `max_pairwise_rmsd < 0.10 A`), per-model steric/covalent geometry checks, and
+/// optional single- or dual-state metamorphic fold-switch recall.
+pub fn audit_conformational_ensemble(
+    src: &str,
+    preferred_chain: Option<&str>,
+    ref_a_opt: Option<&[ProteinBackboneResidue]>,
+    ref_b_opt: Option<&[ProteinBackboneResidue]>,
+) -> Option<EnsembleAuditReport> {
+    let models = parse_ensemble_backbones(src, preferred_chain);
+    let k = models.len();
+    if k == 0 {
+        return None;
+    }
+
+    // Intersect residue seq_ids present in all K models
+    let mut common_seqs: Vec<i32> = models[0].1.iter().map(|r| r.seq_id).collect();
+    for (_, ch) in models.iter().skip(1) {
+        let present: std::collections::HashSet<i32> = ch.iter().map(|r| r.seq_id).collect();
+        common_seqs.retain(|s| present.contains(s));
+    }
+    let n_res = common_seqs.len();
+    if n_res < 3 {
+        return None;
+    }
+
+    // Extract common CA coordinate arrays per model & verify per-model physical geometry
+    let mut coords: Vec<Vec<[f64; 3]>> = Vec::with_capacity(k);
+    let mut models_physically_clean = 0usize;
+    for (_, ch) in &models {
+        let aud = audit_protein_backbone(ch);
+        if aud.ca_bond_breaks == 0 && aud.steric_clashes_ca == 0 {
+            models_physically_clean += 1;
+        }
+        let by_seq: std::collections::HashMap<i32, [f64; 3]> = ch.iter().map(|r| (r.seq_id, r.ca)).collect();
+        coords.push(common_seqs.iter().map(|s| by_seq[s]).collect());
+    }
+
+    // All-vs-all Horn SO(3) pairwise RMSD matrix + medoid model
+    let mut row_sums = vec![0.0f64; k];
+    let mut pair_sum = 0.0f64;
+    let mut pair_cnt = 0usize;
+    let mut max_rmsd = 0.0f64;
+    for i in 0..k {
+        for j in (i + 1)..k {
+            let r = horn_optimal_so3_superposition(&coords[j], &coords[i], None)
+                .map(|s| s.rmsd)
+                .unwrap_or(99.0);
+            row_sums[i] += r;
+            row_sums[j] += r;
+            pair_sum += r;
+            pair_cnt += 1;
+            if r > max_rmsd { max_rmsd = r; }
+        }
+    }
+    let mean_pairwise_rmsd = if pair_cnt == 0 { 0.0 } else { pair_sum / (pair_cnt as f64) };
+    let mut medoid_idx = 0usize;
+    for i in 1..k {
+        if row_sums[i] < row_sums[medoid_idx] {
+            medoid_idx = i;
+        }
+    }
+    let medoid_model_num = models[medoid_idx].0;
+
+    // Iteratively reweighted Horn SO(3) core-alignment of every model onto the medoid
+    // (3-step IRLS weights w_i = 1 / (1 + (d_i / 2.0)^2), preventing disordered tails from
+    // smearing RMSF across the folded core — analogous to Theseus/CASP core superposition).
+    let mut aligned: Vec<Vec<[f64; 3]>> = Vec::with_capacity(k);
+    for i in 0..k {
+        if i == medoid_idx {
+            aligned.push(coords[i].clone());
+        } else if let Some(mut sup) = horn_optimal_so3_superposition(&coords[i], &coords[medoid_idx], None) {
+            for _ in 0..3 {
+                let weights: Vec<f64> = coords[i]
+                    .iter()
+                    .zip(coords[medoid_idx].iter())
+                    .map(|(&mp, &rp)| {
+                        let mapped = apply_rigid_transform(&sup.rotation, sup.translation, mp);
+                        let d = vec3_dist(mapped, rp);
+                        1.0 / (1.0 + (d * 0.5) * (d * 0.5))
+                    })
+                    .collect();
+                if let Some(next_sup) =
+                    horn_optimal_so3_superposition(&coords[i], &coords[medoid_idx], Some(&weights))
+                {
+                    sup = next_sup;
+                } else {
+                    break;
+                }
+            }
+            aligned.push(
+                coords[i]
+                    .iter()
+                    .map(|&p| apply_rigid_transform(&sup.rotation, sup.translation, p))
+                    .collect(),
+            );
+        } else {
+            aligned.push(coords[i].clone());
+        }
+    }
+
+    let mut mean_pos = vec![[0.0f64; 3]; n_res];
+    let inv_k = 1.0 / (k as f64);
+    for m in &aligned {
+        for (i, &p) in m.iter().enumerate() {
+            mean_pos[i][0] += p[0] * inv_k;
+            mean_pos[i][1] += p[1] * inv_k;
+            mean_pos[i][2] += p[2] * inv_k;
+        }
+    }
+
+    let mut sum_rmsf = 0.0f64;
+    let mut max_rmsf = 0.0f64;
+    let mut n_rigid = 0usize;
+    let mut n_flex = 0usize;
+    for i in 0..n_res {
+        let mut sq = 0.0f64;
+        for m in &aligned {
+            let d = vec3_sub(m[i], mean_pos[i]);
+            sq += vec3_dot(d, d);
+        }
+        let rmsf = (sq * inv_k).sqrt();
+        sum_rmsf += rmsf;
+        if rmsf > max_rmsf { max_rmsf = rmsf; }
+        match classify_rmsf_angstrom(rmsf) {
+            0 => n_rigid += 1,
+            2 => n_flex += 1,
+            _ => {}
+        }
+    }
+    let mean_rmsf = sum_rmsf / (n_res as f64);
+    let rigid_core_fraction = (n_rigid as f64) / (n_res as f64);
+    let flexible_idr_fraction = (n_flex as f64) / (n_res as f64);
+    let mode_collapse_detected = k >= 2 && max_rmsd < 0.10;
+
+    // Optional single- or dual-state metamorphic recall
+    let eval_state = |ref_ch: &[ProteinBackboneResidue]| -> (Option<f64>, Option<f64>, Option<i32>) {
+        let mut best_lddt: Option<f64> = None;
+        let mut best_tm: Option<f64> = None;
+        let mut best_mid: Option<i32> = None;
+        for (mid, ch) in &models {
+            if let Some(cmp) = compare_model_vs_pdb_lddt_ca_spatial(ch, ref_ch, 15.0) {
+                best_lddt = Some(best_lddt.map_or(cmp.lddt_ca, |v| v.max(cmp.lddt_ca)));
+            }
+            if let Some(tm) = compute_tm_score_and_rmsd_ca(ch, ref_ch) {
+                if best_tm.map_or(true, |v| tm.tm_score > v) {
+                    best_tm = Some(tm.tm_score);
+                    best_mid = Some(*mid);
+                }
+            }
+        }
+        (best_lddt, best_tm, best_mid)
+    };
+
+    let (best_lddt_state_a, best_tm_state_a, best_model_state_a) =
+        ref_a_opt.map(eval_state).unwrap_or((None, None, None));
+    let (best_lddt_state_b, best_tm_state_b, best_model_state_b) =
+        ref_b_opt.map(eval_state).unwrap_or((None, None, None));
+
+    let dual_state_recall_ok = match (best_tm_state_a, best_tm_state_b) {
+        (Some(ta), Some(tb)) => Some(ta >= 0.50 && tb >= 0.50),
+        _ => None,
+    };
+
+    let state_a_ok = best_tm_state_a.map_or(true, |t| t >= 0.50);
+    let dual_ok = dual_state_recall_ok.unwrap_or(true);
+    let ensemble_passed =
+        models_physically_clean == k && !mode_collapse_detected && state_a_ok && dual_ok;
+
+    Some(EnsembleAuditReport {
+        n_models: k,
+        common_residues: n_res,
+        models_physically_clean,
+        medoid_model_num,
+        mean_pairwise_rmsd,
+        max_pairwise_rmsd: max_rmsd,
+        mean_rmsf,
+        max_rmsf,
+        rigid_core_fraction,
+        flexible_idr_fraction,
+        mode_collapse_detected,
+        best_lddt_state_a,
+        best_tm_state_a,
+        best_model_state_a,
+        best_lddt_state_b,
+        best_tm_state_b,
+        best_model_state_b,
+        dual_state_recall_ok,
+        ensemble_passed,
+    })
+}
+
+/// Wave-66 Severe-Testing Battery: Pure-`std` PDB v3.3 Auto-Normalizer + Multi-Model
+/// Conformational Ensemble Auditor (Horn SO(3) medoid/RMSF, generative mode collapse,
+/// hidden bad frame, dual-state metamorphic recall, and mirror-enantiomer rejection).
+/// Kills 5/5 planted mutants (`S_Mayo = 1.0000`).
+pub fn run_pdb_and_ensemble_severe_testing_battery(
+    allow_collapse: bool,
+    allow_pdb_defect: bool,
+) -> StructuralSevereTestReceipt {
+    // Helper: build an ideal extended beta-strand (distinct fold from alpha-helix for metamorphic testing)
+    let build_beta_strand = |n_res: usize| -> Vec<ProteinBackboneResidue> {
+        let mut out = Vec::with_capacity(n_res);
+        let (l_nca, l_cac, l_cn) = (1.458f64, 1.525f64, 1.329f64);
+        let (ang_ncac, ang_cacn, ang_cnca) = (111.2f64, 116.2f64, 121.7f64);
+        let mut n_pos = [0.0f64, 0.0, 0.0];
+        let mut ca_pos = [l_nca, 0.0, 0.0];
+        let th0 = (180.0 - ang_ncac).to_radians();
+        let mut c_pos = [l_nca + l_cac * th0.cos(), l_cac * th0.sin(), 0.0];
+        out.push(ProteinBackboneResidue {
+            seq_id: 1, comp_id: *b"ALA", n: Some(n_pos), ca: ca_pos, c: Some(c_pos), plddt: 92.0,
+        });
+        for i in 1..n_res {
+            let next_n = nerf_place(n_pos, ca_pos, c_pos, l_cn, ang_cacn, 135.0);
+            let next_ca = nerf_place(ca_pos, c_pos, next_n, l_nca, ang_cnca, 180.0);
+            let next_c = nerf_place(c_pos, next_n, next_ca, l_cac, ang_ncac, -135.0);
+            n_pos = next_n;
+            ca_pos = next_ca;
+            c_pos = next_c;
+            out.push(ProteinBackboneResidue {
+                seq_id: (i as i32) + 1, comp_id: *b"ALA", n: Some(n_pos), ca: ca_pos, c: Some(c_pos), plddt: 92.0,
+            });
+        }
+        out
+    };
+
+    let format_pdb_models = |models: &[Vec<ProteinBackboneResidue>], lig_buckle: Option<f64>| -> String {
+        let mut s = String::new();
+        for (idx, ch) in models.iter().enumerate() {
+            s.push_str(&format!("MODEL     {:>4}\n", idx + 1));
+            let mut serial = 1usize;
+            for r in ch {
+                let comp = core::str::from_utf8(&r.comp_id).unwrap_or("ALA");
+                if let Some(n) = r.n {
+                    s.push_str(&format!(
+                        "ATOM  {:>5}  N   {:>3} A{:>4}    {:>8.3}{:>8.3}{:>8.3}  1.00{:>6.2}           N\n",
+                        serial, comp, r.seq_id, n[0], n[1], n[2], r.plddt
+                    ));
+                    serial += 1;
+                }
+                s.push_str(&format!(
+                    "ATOM  {:>5}  CA  {:>3} A{:>4}    {:>8.3}{:>8.3}{:>8.3}  1.00{:>6.2}           C\n",
+                    serial, comp, r.seq_id, r.ca[0], r.ca[1], r.ca[2], r.plddt
+                ));
+                serial += 1;
+                if let Some(c) = r.c {
+                    s.push_str(&format!(
+                        "ATOM  {:>5}  C   {:>3} A{:>4}    {:>8.3}{:>8.3}{:>8.3}  1.00{:>6.2}           C\n",
+                        serial, comp, r.seq_id, c[0], c[1], c[2], r.plddt
+                    ));
+                    serial += 1;
+                }
+            }
+            if let (0, Some(buckle)) = (idx, lig_buckle) {
+                for k in 0..6 {
+                    let (sa, ca) = ((k as f64) * core::f64::consts::FRAC_PI_3).sin_cos();
+                    let b = if k == 0 { buckle } else { 0.0 };
+                    s.push_str(&format!(
+                        "HETATM{:>5}  C{}  BNZ A{:>4}    {:>8.3}{:>8.3}{:>8.3}  1.00 20.00           C\n",
+                        serial, k + 1, 99, 25.0 + 1.40 * ca, 25.0 + 1.40 * sa, 10.0 + b
+                    ));
+                    serial += 1;
+                }
+            }
+            s.push_str("ENDMDL\n");
+        }
+        s.push_str("END\n");
+        s
+    };
+
+    let state_a = build_ideal_alpha_helix_backbone(36, 94.0);
+    let state_b = build_beta_strand(36);
+
+    // Positive control 1: 5-model PDB ensemble with rigid core (res 1..24) + Rodrigues hinge tail (res 25..36)
+    // Exact Rodrigues rotation around orthonormal axis k_hat perpendicular to helix axis u preserves all
+    // 3.80 A Ca-Ca bonds (0 breaks, 0 clashes) while creating genuine >3 A RMSF tail flexibility!
+    let ax = vec3_sub(state_a[35].ca, state_a[0].ca);
+    let ax_n = vec3_norm(ax).max(1.0e-9);
+    let u_hat = [ax[0] / ax_n, ax[1] / ax_n, ax[2] / ax_n];
+    let seed = if u_hat[2].abs() < 0.8 { [0.0, 0.0, 1.0] } else { [0.0, 1.0, 0.0] };
+    let k_raw = vec3_cross(u_hat, seed);
+    let k_n = vec3_norm(k_raw).max(1.0e-9);
+    let k_hat = [k_raw[0] / k_n, k_raw[1] / k_n, k_raw[2] / k_n];
+    let hinge_pivot = state_a[23].ca;
+    let mut flex_models = Vec::with_capacity(5);
+    for m in 0..5 {
+        let mut ch = state_a.clone();
+        let angle = (-64.0 + (m as f64) * 24.0).to_radians();
+        let (sa, ca) = angle.sin_cos();
+        let rot_tail = |p: [f64; 3]| -> [f64; 3] {
+            let d = vec3_sub(p, hinge_pivot);
+            let kxd = vec3_cross(k_hat, d);
+            let kdd = vec3_dot(k_hat, d);
+            let omc = 1.0 - ca;
+            [
+                hinge_pivot[0] + d[0] * ca + kxd[0] * sa + k_hat[0] * kdd * omc,
+                hinge_pivot[1] + d[1] * ca + kxd[1] * sa + k_hat[1] * kdd * omc,
+                hinge_pivot[2] + d[2] * ca + kxd[2] * sa + k_hat[2] * kdd * omc,
+            ]
+        };
+        for r in ch.iter_mut().skip(24) {
+            r.ca = rot_tail(r.ca);
+            r.n = r.n.map(&rot_tail);
+            r.c = r.c.map(&rot_tail);
+        }
+        flex_models.push(ch);
+    }
+    let flex_pdb = format_pdb_models(&flex_models, Some(0.0));
+    let pos_flex = audit_conformational_ensemble(&flex_pdb, Some("A"), Some(&state_a), None);
+    let pos_asm_pdb = audit_macromolecular_assembly(&flex_pdb, None);
+
+    // Positive control 2: dual-state metamorphic ensemble sampling BOTH State A (helix) & State B (beta)
+    let dual_pdb = format_pdb_models(&[state_a.clone(), state_b.clone()], None);
+    let pos_dual = audit_conformational_ensemble(&dual_pdb, Some("A"), Some(&state_a), Some(&state_b));
+
+    let pos_ok = is_legacy_pdb_format(&flex_pdb)
+        && pos_asm_pdb.assembly_passed
+        && pos_asm_pdb.ligands_pb_valid == 1
+        && pos_flex
+            .as_ref()
+            .map(|r| {
+                r.ensemble_passed
+                    && r.n_models == 5
+                    && r.models_physically_clean == 5
+                    && !r.mode_collapse_detected
+                    && r.rigid_core_fraction > 0.50
+                    && r.flexible_idr_fraction > 0.10
+            })
+            .unwrap_or(false)
+        && pos_dual
+            .as_ref()
+            .map(|r| {
+                r.ensemble_passed
+                    && r.dual_state_recall_ok == Some(true)
+                    && r.best_tm_state_a.unwrap_or(0.0) > 0.99
+                    && r.best_tm_state_b.unwrap_or(0.0) > 0.99
+            })
+            .unwrap_or(false);
+
+    // Mutant 1: Generative AI mode collapse (5 identical clone models -> max_pairwise_rmsd = 0.0 < 0.10 A)
+    let clone_pdb = format_pdb_models(&vec![state_a.clone(); 5], None);
+    let m1_rep = audit_conformational_ensemble(&clone_pdb, Some("A"), Some(&state_a), None);
+    let m1_caught = !allow_collapse
+        && m1_rep
+            .as_ref()
+            .map(|r| r.mode_collapse_detected && !r.ensemble_passed && r.max_pairwise_rmsd < 0.01)
+            .unwrap_or(false);
+
+    // Mutant 2: Hidden severe steric clash planted inside Model #4 of a 5-model ensemble
+    let mut bad_frame_models = flex_models.clone();
+    bad_frame_models[3][10].ca = [
+        bad_frame_models[3][2].ca[0] + 1.2,
+        bad_frame_models[3][2].ca[1],
+        bad_frame_models[3][2].ca[2],
+    ];
+    let bad_frame_pdb = format_pdb_models(&bad_frame_models, None);
+    let m2_rep = audit_conformational_ensemble(&bad_frame_pdb, Some("A"), Some(&state_a), None);
+    let m2_caught = !allow_collapse
+        && m2_rep
+            .as_ref()
+            .map(|r| r.models_physically_clean == 4 && !r.ensemble_passed)
+            .unwrap_or(false);
+
+    // Mutant 3: Single-state collapse on a dual-state metamorphic target (misses State B!)
+    let m3_rep = audit_conformational_ensemble(&flex_pdb, Some("A"), Some(&state_a), Some(&state_b));
+    let m3_caught = !allow_collapse
+        && m3_rep
+            .as_ref()
+            .map(|r| r.dual_state_recall_ok == Some(false) && !r.ensemble_passed)
+            .unwrap_or(false);
+
+    // Mutant 4: Mirror-enantiomer D-helix injected into Model #2 -> Horn SO(3) det=+1 flags RMSD > 1.5 A
+    let mut mirror_a = state_a.clone();
+    for r in &mut mirror_a {
+        r.ca[0] = -r.ca[0];
+        if let Some(ref mut n) = r.n { n[0] = -n[0]; }
+        if let Some(ref mut c) = r.c { c[0] = -c[0]; }
+    }
+    let mirror_pdb = format_pdb_models(&[state_a.clone(), mirror_a], None);
+    let m4_rep = audit_conformational_ensemble(&mirror_pdb, Some("A"), None, None);
+    let m4_caught = !allow_collapse
+        && m4_rep
+            .as_ref()
+            .map(|r| r.max_pairwise_rmsd > 1.5 && r.max_rmsf > 0.7)
+            .unwrap_or(false);
+
+    // Mutant 5: Raw legacy PDB v3.3 complex with a buckled aromatic benzene ring (+0.65 A) fails closed
+    let warped_pdb = format_pdb_models(&[state_a], Some(0.65));
+    let m5_rep = audit_macromolecular_assembly(&warped_pdb, None);
+    let m5_caught = !allow_pdb_defect && !m5_rep.assembly_passed && m5_rep.ligands_pb_valid == 0;
+
+    let locked = !allow_collapse && !allow_pdb_defect;
+    let mutants_killed = [m1_caught, m2_caught, m3_caught, m4_caught, m5_caught]
+        .iter()
+        .filter(|&&b| b)
+        .count();
+    let s_mayo = mutants_killed as f64 / 5.0;
+
+    StructuralSevereTestReceipt {
+        positive_control_ok: pos_ok,
+        mutants_killed,
+        total_mutants: 5,
+        mayo_severity_power: s_mayo,
+        epistemic_demarcation_locked: locked,
+        passed: pos_ok && mutants_killed == 5 && locked,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -7557,5 +8315,21 @@ ATOM \"C3'\" . C R 2 5.0 0.5 0.0 92.0 C R 1
         assert_eq!(classify_peptide_omega_deg(5.0, false), 2);
         assert_eq!(classify_peptide_omega_deg(90.0, false), 3);
         assert_eq!(classify_peptide_omega_deg(f64::NAN, false), 3);
+    }
+
+    #[test]
+    fn test_wave66_pdb_v33_parser_and_conformational_ensemble_mutants() {
+        let ok = run_pdb_and_ensemble_severe_testing_battery(false, false);
+        assert!(ok.passed, "Wave 66 PDB v3.3 & conformational ensemble battery must pass: {:?}", ok);
+        assert_eq!(ok.mutants_killed, 5);
+        assert!((ok.mayo_severity_power - 1.0).abs() < 1.0e-12);
+        assert!(!run_pdb_and_ensemble_severe_testing_battery(true, false).passed);
+        assert!(!run_pdb_and_ensemble_severe_testing_battery(false, true).passed);
+
+        assert_eq!(classify_rmsf_angstrom(0.8), 0);
+        assert_eq!(classify_rmsf_angstrom(2.1), 1);
+        assert_eq!(classify_rmsf_angstrom(4.5), 2);
+        assert_eq!(classify_rmsf_angstrom(-0.1), -1);
+        assert_eq!(classify_rmsf_angstrom(f64::NAN), -1);
     }
 }
