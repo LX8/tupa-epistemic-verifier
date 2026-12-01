@@ -34,6 +34,12 @@ cargo run --release -- audit-complex pred_complex.cif --ref crystal_complex.cif 
 # Audit a multi-chain protein-protein dimer interface (CAPRI/DockQ v2 + Bertoni QS-score + inter-chain clashes)
 cargo run --release -- audit-interface pred_dimer.cif --ref pdb_00002hhb.cif --chains A,B --json
 
+# Audit an RNA/DNA chain (lDDT-RNA 30A + C3' TM-score + Leontis-Westhof cWW pairs) & protein-nucleic interface (lDDT-PNI)
+cargo run --release -- audit-nucleic pdb_00001urn.cif --chain P --ref pdb_00001urn.cif --protein-chain A --json
+
+# Emit a fail-closed W3C RO-Crate 1.1 JSON-LD provenance manifest (FIPS 180-4 SHA-256 + ISO 7064 ORCID guard)
+cargo run --release -- ro-crate pdb_00001urn.cif --out ro-crate-metadata.json
+
 # Audit concatenated multi-entry mmCIF shards in parallel (Lustre-friendly zero-copy stream)
 cargo run --release -- audit-shard models_shard.cif --ref refs_shard.cif --chain A --json
 

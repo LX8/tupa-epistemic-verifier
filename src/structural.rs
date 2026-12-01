@@ -4956,6 +4956,980 @@ pub fn run_multimer_interface_severe_testing_battery(
     }
 }
 
+// =============================================================================
+// Wave 63: Nucleic-Acid (RNA/DNA) & Protein-Nucleic-Acid Interface Auditing
+//   - Kretsch et al. (2023), Proteins 91(12):1600-1615, doi:10.1002/prot.26550
+//   - Leontis & Westhof (2001), RNA 7(4):499-512, doi:10.1017/S1355838201002515
+// =============================================================================
+
+/// Single RNA or DNA nucleotide parsed from mmCIF `_atom_site.` (`ATOM` rows).
+#[derive(Clone, Debug)]
+pub struct NucleicResidue3D {
+    pub seq_id: i32,
+    /// Canonical 1-letter nucleobase code (`b'A'`, `b'C'`, `b'G'`, `b'U'`, `b'T'`).
+    pub base: u8,
+    pub is_dna: bool,
+    pub p: Option<[f64; 3]>,
+    pub o3_prime: Option<[f64; 3]>,
+    pub c4_prime: Option<[f64; 3]>,
+    /// Primary CASP15 RNA/DNA backbone anchor (`C3'`, or `C4'` fallback if `C3'` absent).
+    pub c3_prime: [f64; 3],
+    pub c1_prime: Option<[f64; 3]>,
+    /// Glycosidic base ring anchor (`N9` for purines A/G, `N1` for pyrimidines C/U/T).
+    pub base_anchor: Option<[f64; 3]>,
+    pub plddt: f64,
+    pub heavy_atoms: Vec<[f64; 3]>,
+}
+
+/// Deterministic geometric & Watson-Crick audit of a single RNA or DNA polymer chain.
+#[derive(Clone, Debug)]
+pub struct NucleicPhysicalAudit {
+    pub n_nucleotides: usize,
+    pub is_dna: bool,
+    pub mean_plddt: f64,
+    pub phosphodiester_breaks: usize,
+    pub steric_clashes_na: usize,
+    pub watson_crick_pairs: usize,
+}
+
+/// Model-vs-reference RNA/DNA structural accuracy report (`lDDT-RNA`, `C3'` Horn `SO(3)` RMSD/TM-score,
+/// and Leontis-Westhof canonical `cWW` Watson-Crick base-pair F1).
+#[derive(Clone, Debug)]
+pub struct NucleicModelVsRef {
+    pub matched_nucleotides: usize,
+    pub seq_identity: f64,
+    pub lddt_rna: f64,
+    pub rmsd_c3_prime: f64,
+    pub tm_score_c3_prime: f64,
+    pub det_rotation: f64,
+    pub wc_pairs_ref: usize,
+    pub wc_pairs_model: usize,
+    pub wc_pairs_preserved: usize,
+    pub wc_f1: f64,
+}
+
+/// Protein-nucleic-acid interface report (`lDDT-PNI`, native contact fraction `fnat`,
+/// and `< 2.0 A` inter-chain steric clash screening).
+#[derive(Clone, Debug)]
+pub struct ProteinNucleicInterfaceReport {
+    pub n_interface_pairs: u64,
+    pub lddt_pni: f64,
+    pub native_contacts_ref: usize,
+    pub native_contacts_preserved: usize,
+    pub fnat: f64,
+    pub inter_chain_clashes: usize,
+    pub min_inter_chain_dist: f64,
+    pub interface_valid: bool,
+}
+
+#[inline]
+fn classify_nucleic_comp(comp_id: &str) -> Option<(u8, bool)> {
+    match comp_id.to_ascii_uppercase().as_str() {
+        "A" | "ADE" | "RA" => Some((b'A', false)),
+        "C" | "CYT" | "RC" => Some((b'C', false)),
+        "G" | "GUA" | "RG" => Some((b'G', false)),
+        "U" | "URA" | "RU" | "PSU" => Some((b'U', false)),
+        "DA" => Some((b'A', true)),
+        "DC" => Some((b'C', true)),
+        "DG" => Some((b'G', true)),
+        "DT" => Some((b'T', true)),
+        _ => None,
+    }
+}
+
+#[inline]
+fn is_wc_complementary(a: u8, b: u8) -> bool {
+    matches!(
+        (a, b),
+        (b'A', b'U')
+            | (b'U', b'A')
+            | (b'A', b'T')
+            | (b'T', b'A')
+            | (b'G', b'C')
+            | (b'C', b'G')
+    )
+}
+
+/// Leontis & Westhof (2001) canonical *cis* Watson-Crick/Watson-Crick (`cWW`) `C1'-C1'`
+/// distance window (`10.5-10.6 A` ideal; `[8.5, 12.5] A` tolerance).
+#[inline]
+pub fn is_canonical_wc_c1_distance(dist_angstrom: f64) -> bool {
+    dist_angstrom.is_finite() && (8.5..=12.5).contains(&dist_angstrom)
+}
+
+/// Lists unique RNA/DNA nucleic-acid polymer chain IDs (`auth_asym_id` preferred) in mmCIF `_atom_site.`.
+pub fn list_mmcif_nucleic_chains(mmcif_text: &str) -> Vec<String> {
+    let mut in_loop = false;
+    let mut reading_atom_headers = false;
+    let mut in_atom_rows = false;
+    let mut headers: Vec<&str> = Vec::new();
+    let mut idx_group = None;
+    let mut idx_comp = None;
+    let mut idx_label_asym = None;
+    let mut idx_auth_asym = None;
+    let mut idx_model = None;
+    let mut chains: Vec<String> = Vec::new();
+
+    for raw_line in mmcif_text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line == "loop_" {
+            if in_atom_rows {
+                break;
+            }
+            in_loop = true;
+            reading_atom_headers = false;
+            headers.clear();
+            continue;
+        }
+        if in_loop && line.starts_with('_') {
+            if line.starts_with("_atom_site.") {
+                reading_atom_headers = true;
+                headers.push(line);
+            } else if reading_atom_headers {
+                in_loop = false;
+                reading_atom_headers = false;
+                headers.clear();
+            } else {
+                in_loop = false;
+            }
+            continue;
+        }
+        if reading_atom_headers && !line.starts_with('_') {
+            reading_atom_headers = false;
+            in_loop = false;
+            in_atom_rows = true;
+            for (i, h) in headers.iter().enumerate() {
+                match *h {
+                    "_atom_site.group_PDB" => idx_group = Some(i),
+                    "_atom_site.label_comp_id" => idx_comp = Some(i),
+                    "_atom_site.label_asym_id" => idx_label_asym = Some(i),
+                    "_atom_site.auth_asym_id" => idx_auth_asym = Some(i),
+                    "_atom_site.pdbx_PDB_model_num" => idx_model = Some(i),
+                    _ => {}
+                }
+            }
+        }
+        if in_atom_rows {
+            if line.starts_with('#') || line.starts_with("data_") || line.starts_with('_') {
+                break;
+            }
+            let toks = split_mmcif_tokens(line);
+            if toks.len() < headers.len() {
+                continue;
+            }
+            if let Some(ig) = idx_group {
+                if toks[ig] != "ATOM" {
+                    continue;
+                }
+            }
+            if let Some(im) = idx_model {
+                if toks[im] != "1" {
+                    continue;
+                }
+            }
+            let Some(ic) = idx_comp else { continue };
+            if classify_nucleic_comp(toks[ic]).is_none() {
+                continue;
+            }
+            let ch = idx_auth_asym
+                .map(|i| toks[i])
+                .filter(|&s| s != "." && s != "?")
+                .or_else(|| idx_label_asym.map(|i| toks[i]))
+                .unwrap_or("");
+            if !ch.is_empty() && !chains.iter().any(|c| c == ch) {
+                chains.push(ch.to_string());
+            }
+        }
+    }
+    chains
+}
+
+/// Parses an RNA or DNA polymer chain (`P`, `O3'`, `C4'`, `C3'`, `C1'`, `N9`/`N1`, heavy atoms)
+/// from an mmCIF `_atom_site.` block (`model == 1`, `alt in {., ?, A}`, non-hydrogen).
+pub fn parse_mmcif_nucleic_chain(
+    mmcif_text: &str,
+    preferred_chain: Option<&str>,
+) -> Vec<NucleicResidue3D> {
+    #[derive(Default)]
+    struct PartialNt {
+        base: u8,
+        is_dna: bool,
+        p: Option<[f64; 3]>,
+        o3_prime: Option<[f64; 3]>,
+        c4_prime: Option<[f64; 3]>,
+        c3_prime: Option<[f64; 3]>,
+        c1_prime: Option<[f64; 3]>,
+        base_anchor: Option<[f64; 3]>,
+        plddt: f64,
+        heavy_atoms: Vec<[f64; 3]>,
+    }
+
+    let mut in_loop = false;
+    let mut reading_atom_headers = false;
+    let mut in_atom_rows = false;
+    let mut headers: Vec<&str> = Vec::new();
+
+    let mut idx_group = None;
+    let mut idx_atom = None;
+    let mut idx_comp = None;
+    let mut idx_label_asym = None;
+    let mut idx_auth_asym = None;
+    let mut idx_label_seq = None;
+    let mut idx_auth_seq = None;
+    let mut idx_alt = None;
+    let mut idx_x = None;
+    let mut idx_y = None;
+    let mut idx_z = None;
+    let mut idx_b = None;
+    let mut idx_elem = None;
+    let mut idx_model = None;
+
+    let mut locked_chain: Option<String> = preferred_chain.map(str::to_string);
+    let mut residues: BTreeMap<i32, PartialNt> = BTreeMap::new();
+
+    for raw_line in mmcif_text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line == "loop_" {
+            if in_atom_rows {
+                break;
+            }
+            in_loop = true;
+            reading_atom_headers = false;
+            headers.clear();
+            continue;
+        }
+        if in_loop && line.starts_with('_') {
+            if line.starts_with("_atom_site.") {
+                reading_atom_headers = true;
+                headers.push(line);
+            } else if reading_atom_headers {
+                in_loop = false;
+                reading_atom_headers = false;
+                headers.clear();
+            } else {
+                in_loop = false;
+            }
+            continue;
+        }
+        if reading_atom_headers && !line.starts_with('_') {
+            reading_atom_headers = false;
+            in_loop = false;
+            in_atom_rows = true;
+            for (i, h) in headers.iter().enumerate() {
+                match *h {
+                    "_atom_site.group_PDB" => idx_group = Some(i),
+                    "_atom_site.label_atom_id" => idx_atom = Some(i),
+                    "_atom_site.label_comp_id" => idx_comp = Some(i),
+                    "_atom_site.label_asym_id" => idx_label_asym = Some(i),
+                    "_atom_site.auth_asym_id" => idx_auth_asym = Some(i),
+                    "_atom_site.label_seq_id" => idx_label_seq = Some(i),
+                    "_atom_site.auth_seq_id" => idx_auth_seq = Some(i),
+                    "_atom_site.label_alt_id" => idx_alt = Some(i),
+                    "_atom_site.Cartn_x" => idx_x = Some(i),
+                    "_atom_site.Cartn_y" => idx_y = Some(i),
+                    "_atom_site.Cartn_z" => idx_z = Some(i),
+                    "_atom_site.B_iso_or_equiv" => idx_b = Some(i),
+                    "_atom_site.type_symbol" => idx_elem = Some(i),
+                    "_atom_site.pdbx_PDB_model_num" => idx_model = Some(i),
+                    _ => {}
+                }
+            }
+        }
+        if in_atom_rows {
+            if line.starts_with('#') || line.starts_with("data_") || line.starts_with('_') {
+                break;
+            }
+            let toks = split_mmcif_tokens(line);
+            if toks.len() < headers.len() {
+                continue;
+            }
+            if let Some(ig) = idx_group {
+                if toks[ig] != "ATOM" {
+                    continue;
+                }
+            }
+            if let Some(im) = idx_model {
+                if toks[im] != "1" {
+                    continue;
+                }
+            }
+            if let Some(ia) = idx_alt {
+                let alt = toks[ia];
+                if alt != "." && alt != "?" && alt != "A" {
+                    continue;
+                }
+            }
+            let Some(ic) = idx_comp else { continue };
+            let Some((base, is_dna)) = classify_nucleic_comp(toks[ic]) else {
+                continue;
+            };
+            let auth_ch = idx_auth_asym.map(|i| toks[i]).unwrap_or("");
+            let label_ch = idx_label_asym.map(|i| toks[i]).unwrap_or("");
+            match &locked_chain {
+                Some(want) => {
+                    if auth_ch != want.as_str() && label_ch != want.as_str() {
+                        continue;
+                    }
+                }
+                None => {
+                    let chosen = if !auth_ch.is_empty() && auth_ch != "." && auth_ch != "?" {
+                        auth_ch
+                    } else {
+                        label_ch
+                    };
+                    if chosen.is_empty() {
+                        continue;
+                    }
+                    locked_chain = Some(chosen.to_string());
+                }
+            }
+            let atom_name = idx_atom.map(|i| toks[i]).unwrap_or("");
+            let elem = idx_elem.map(|i| toks[i]).unwrap_or("");
+            if elem.eq_ignore_ascii_case("H")
+                || elem.eq_ignore_ascii_case("D")
+                || (elem.is_empty() && atom_name.starts_with('H'))
+            {
+                continue;
+            }
+            let seq_str = idx_label_seq
+                .map(|i| toks[i])
+                .filter(|&s| s != "." && s != "?")
+                .or_else(|| idx_auth_seq.map(|i| toks[i]))
+                .unwrap_or("");
+            let Ok(seq_id) = seq_str.parse::<i32>() else {
+                continue;
+            };
+            let (Some(ix), Some(iy), Some(iz)) = (idx_x, idx_y, idx_z) else {
+                continue;
+            };
+            let (Ok(x), Ok(y), Ok(z)) = (
+                toks[ix].parse::<f64>(),
+                toks[iy].parse::<f64>(),
+                toks[iz].parse::<f64>(),
+            ) else {
+                continue;
+            };
+            if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+                continue;
+            }
+            let pos = [x, y, z];
+            let b_val = idx_b.and_then(|ib| toks[ib].parse::<f64>().ok()).unwrap_or(0.0);
+            let entry = residues.entry(seq_id).or_default();
+            entry.base = base;
+            entry.is_dna = is_dna;
+            match atom_name {
+                "P" => entry.p = Some(pos),
+                "O3'" | "O3*" => entry.o3_prime = Some(pos),
+                "C4'" | "C4*" => entry.c4_prime = Some(pos),
+                "C3'" | "C3*" => {
+                    entry.c3_prime = Some(pos);
+                    entry.plddt = b_val;
+                }
+                "C1'" | "C1*" => entry.c1_prime = Some(pos),
+                "N9" if base == b'A' || base == b'G' => entry.base_anchor = Some(pos),
+                "N1" if base == b'C' || base == b'U' || base == b'T' => entry.base_anchor = Some(pos),
+                _ => {}
+            }
+            entry.heavy_atoms.push(pos);
+        }
+    }
+
+    residues
+        .into_iter()
+        .filter_map(|(seq_id, r)| {
+            let c3 = r.c3_prime.or(r.c4_prime)?;
+            let heavy = if r.heavy_atoms.is_empty() { vec![c3] } else { r.heavy_atoms };
+            Some(NucleicResidue3D {
+                seq_id,
+                base: r.base,
+                is_dna: r.is_dna,
+                p: r.p,
+                o3_prime: r.o3_prime,
+                c4_prime: r.c4_prime,
+                c3_prime: c3,
+                c1_prime: r.c1_prime,
+                base_anchor: r.base_anchor,
+                plddt: r.plddt,
+                heavy_atoms: heavy,
+            })
+        })
+        .collect()
+}
+
+/// Detects canonical Leontis-Westhof (2001) *cis* Watson-Crick (`cWW`) complementary base pairs
+/// (`A-U`, `A-T`, `G-C`) with `|seq_i - seq_j| >= 4`, `C1'-C1'` in `[8.5, 12.5] A` (ideal `10.6 A`),
+/// and inward-facing glycosidic `N9-N1` distance in `[5.5, 10.5] A` (greedy 1-to-1 closest partner).
+pub fn detect_watson_crick_pairs(chain: &[NucleicResidue3D]) -> Vec<(usize, usize)> {
+    let n = chain.len();
+    let mut candidates: Vec<(f64, usize, usize)> = Vec::new();
+    for i in 0..n {
+        let Some(c1_i) = chain[i].c1_prime else { continue };
+        for j in (i + 1)..n {
+            if (chain[j].seq_id - chain[i].seq_id).abs() < 4 {
+                continue;
+            }
+            if !is_wc_complementary(chain[i].base, chain[j].base) {
+                continue;
+            }
+            let Some(c1_j) = chain[j].c1_prime else { continue };
+            let d_c1 = vec3_dist(c1_i, c1_j);
+            if !is_canonical_wc_c1_distance(d_c1) {
+                continue;
+            }
+            if let (Some(b_i), Some(b_j)) = (chain[i].base_anchor, chain[j].base_anchor) {
+                let d_b = vec3_dist(b_i, b_j);
+                if !(5.5..=10.5).contains(&d_b) {
+                    continue;
+                }
+            }
+            candidates.push(((d_c1 - 10.6).abs(), i, j));
+        }
+    }
+    candidates.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    let mut used = vec![false; n];
+    let mut pairs = Vec::new();
+    for (_, i, j) in candidates {
+        if !used[i] && !used[j] {
+            used[i] = true;
+            used[j] = true;
+            pairs.push((i, j));
+        }
+    }
+    pairs.sort_unstable();
+    pairs
+}
+
+/// Deterministic nucleic-acid physical geometry audit: phosphodiester backbone continuity
+/// (`O3'-P` in `[1.30, 2.00] A`), intra-chain backbone clashes (`C3'-C3' < 3.5 A` or `P-P < 3.8 A`),
+/// and canonical Leontis-Westhof Watson-Crick base-pair count.
+pub fn audit_nucleic_backbone(chain: &[NucleicResidue3D]) -> NucleicPhysicalAudit {
+    let n = chain.len();
+    if n == 0 {
+        return NucleicPhysicalAudit {
+            n_nucleotides: 0,
+            is_dna: false,
+            mean_plddt: 0.0,
+            phosphodiester_breaks: 0,
+            steric_clashes_na: 0,
+            watson_crick_pairs: 0,
+        };
+    }
+    let dna_count = chain.iter().filter(|r| r.is_dna).count();
+    let mean_plddt = chain.iter().map(|r| r.plddt).sum::<f64>() / (n as f64);
+
+    let mut breaks = 0usize;
+    for i in 0..n.saturating_sub(1) {
+        if chain[i + 1].seq_id == chain[i].seq_id + 1 {
+            if let (Some(o3), Some(p_next)) = (chain[i].o3_prime, chain[i + 1].p) {
+                let d = vec3_dist(o3, p_next);
+                if !(1.30..=2.00).contains(&d) {
+                    breaks += 1;
+                }
+            } else {
+                let d_c3 = vec3_dist(chain[i].c3_prime, chain[i + 1].c3_prime);
+                if !(4.0..=8.5).contains(&d_c3) {
+                    breaks += 1;
+                }
+            }
+        }
+    }
+
+    let mut clashes = 0usize;
+    for i in 0..n {
+        for j in (i + 1)..n {
+            if (chain[j].seq_id - chain[i].seq_id).abs() < 2 {
+                continue;
+            }
+            if vec3_dist(chain[i].c3_prime, chain[j].c3_prime) < 3.5 {
+                clashes += 1;
+                continue;
+            }
+            if let (Some(pi), Some(pj)) = (chain[i].p, chain[j].p) {
+                if vec3_dist(pi, pj) < 3.8 {
+                    clashes += 1;
+                }
+            }
+        }
+    }
+
+    let wc_pairs = detect_watson_crick_pairs(chain).len();
+
+    NucleicPhysicalAudit {
+        n_nucleotides: n,
+        is_dna: dna_count * 2 >= n,
+        mean_plddt,
+        phosphodiester_breaks: breaks,
+        steric_clashes_na: clashes,
+        watson_crick_pairs: wc_pairs,
+    }
+}
+
+fn align_nucleic_pairs(
+    model: &[NucleicResidue3D],
+    reference: &[NucleicResidue3D],
+) -> Option<(Vec<(usize, usize)>, f64)> {
+    if model.len() < 4 || reference.len() < 4 {
+        return None;
+    }
+    let mut ref_by_seq: HashMap<i32, usize> = HashMap::with_capacity(reference.len());
+    for (j, r) in reference.iter().enumerate() {
+        ref_by_seq.entry(r.seq_id).or_insert(j);
+    }
+    let mut pairs = Vec::with_capacity(model.len().min(reference.len()));
+    let mut same_base = 0usize;
+    for (i, m) in model.iter().enumerate() {
+        if let Some(&j) = ref_by_seq.get(&m.seq_id) {
+            if m.base == reference[j].base {
+                same_base += 1;
+            }
+            pairs.push((i, j));
+        }
+    }
+    if pairs.len() < 4 {
+        pairs.clear();
+        same_base = 0;
+        let k = model.len().min(reference.len());
+        for idx in 0..k {
+            if model[idx].base == reference[idx].base {
+                same_base += 1;
+            }
+            pairs.push((idx, idx));
+        }
+    }
+    if pairs.len() < 4 {
+        return None;
+    }
+    let seq_id = same_base as f64 / pairs.len() as f64;
+    Some((pairs, seq_id))
+}
+
+/// CASP15-style nucleic-acid model-vs-reference verification: superposition-free `lDDT-RNA`
+/// (`C3'` & `C4'`, `R_0 = 30.0 A`, tolerances `0.5/1.0/2.0/4.0 A`), Horn `SO(3)` (`det R = +1.0`)
+/// `C3'` RMSD & `TM-score`, and Leontis-Westhof canonical Watson-Crick base-pair F1.
+pub fn compare_nucleic_model_vs_ref(
+    model: &[NucleicResidue3D],
+    reference: &[NucleicResidue3D],
+    inclusion_radius: f64,
+) -> Option<NucleicModelVsRef> {
+    if !inclusion_radius.is_finite() || inclusion_radius <= 0.0 {
+        return None;
+    }
+    let (pairs, seq_identity) = align_nucleic_pairs(model, reference)?;
+    let m = pairs.len();
+
+    // Superposition-free lDDT-RNA over C3' (and C4' when present in both) within R_0 (30 A)
+    let mut preserved = 0.0f64;
+    let mut total_pairs = 0u64;
+    for a in 0..m {
+        let (ma, ra) = pairs[a];
+        for b in (a + 1)..m {
+            let (mb, rb) = pairs[b];
+            let d_ref_c3 = vec3_dist(reference[ra].c3_prime, reference[rb].c3_prime);
+            if d_ref_c3 < inclusion_radius {
+                let err = (vec3_dist(model[ma].c3_prime, model[mb].c3_prime) - d_ref_c3).abs();
+                let mut h = 0.0f64;
+                if err < 0.5 { h += 0.25; }
+                if err < 1.0 { h += 0.25; }
+                if err < 2.0 { h += 0.25; }
+                if err < 4.0 { h += 0.25; }
+                preserved += h;
+                total_pairs += 1;
+            }
+            if let (Some(rc4a), Some(rc4b), Some(mc4a), Some(mc4b)) = (
+                reference[ra].c4_prime,
+                reference[rb].c4_prime,
+                model[ma].c4_prime,
+                model[mb].c4_prime,
+            ) {
+                let d_ref_c4 = vec3_dist(rc4a, rc4b);
+                if d_ref_c4 < inclusion_radius {
+                    let err = (vec3_dist(mc4a, mc4b) - d_ref_c4).abs();
+                    let mut h = 0.0f64;
+                    if err < 0.5 { h += 0.25; }
+                    if err < 1.0 { h += 0.25; }
+                    if err < 2.0 { h += 0.25; }
+                    if err < 4.0 { h += 0.25; }
+                    preserved += h;
+                    total_pairs += 1;
+                }
+            }
+        }
+    }
+    if total_pairs == 0 {
+        return None;
+    }
+    let lddt_rna = (preserved / total_pairs as f64).clamp(0.0, 1.0);
+
+    // Horn SO(3) C3' superposition & RNA TM-score (Kretsch et al. 2023)
+    let mob_c3: Vec<[f64; 3]> = pairs.iter().map(|&(mi, _)| model[mi].c3_prime).collect();
+    let tgt_c3: Vec<[f64; 3]> = pairs.iter().map(|&(_, ri)| reference[ri].c3_prime).collect();
+    let sup = horn_optimal_so3_superposition(&mob_c3, &tgt_c3, None)?;
+    let d0 = tm_score_d0(reference.len());
+    let inv_d0_sq = 1.0 / (d0 * d0);
+    let mut tm_sum = 0.0f64;
+    for (&mp, &rp) in mob_c3.iter().zip(tgt_c3.iter()) {
+        let aligned = apply_rigid_transform(&sup.rotation, sup.translation, mp);
+        let d = vec3_sub(aligned, rp);
+        tm_sum += 1.0 / (1.0 + vec3_dot(d, d) * inv_d0_sq);
+    }
+    let tm_score = (tm_sum / reference.len() as f64).clamp(0.0, 1.0);
+
+    // Canonical Watson-Crick base-pair preservation F1 on aligned sequence indices
+    let mod_wc_raw = detect_watson_crick_pairs(model);
+    let ref_wc_raw = detect_watson_crick_pairs(reference);
+    let mut mod_to_slot: HashMap<usize, usize> = HashMap::with_capacity(m);
+    let mut ref_to_slot: HashMap<usize, usize> = HashMap::with_capacity(m);
+    for (slot, &(mi, ri)) in pairs.iter().enumerate() {
+        mod_to_slot.insert(mi, slot);
+        ref_to_slot.insert(ri, slot);
+    }
+    let mut ref_slots: Vec<(usize, usize)> = Vec::new();
+    for (i, j) in ref_wc_raw {
+        if let (Some(&si), Some(&sj)) = (ref_to_slot.get(&i), ref_to_slot.get(&j)) {
+            ref_slots.push(if si < sj { (si, sj) } else { (sj, si) });
+        }
+    }
+    let mut mod_slots: Vec<(usize, usize)> = Vec::new();
+    for (i, j) in mod_wc_raw {
+        if let (Some(&si), Some(&sj)) = (mod_to_slot.get(&i), mod_to_slot.get(&j)) {
+            mod_slots.push(if si < sj { (si, sj) } else { (sj, si) });
+        }
+    }
+    let wc_preserved = ref_slots.iter().filter(|p| mod_slots.contains(p)).count();
+    let wc_f1 = if ref_slots.is_empty() && mod_slots.is_empty() {
+        1.0
+    } else if ref_slots.is_empty() || mod_slots.is_empty() {
+        0.0
+    } else {
+        (2.0 * wc_preserved as f64) / ((ref_slots.len() + mod_slots.len()) as f64)
+    };
+
+    Some(NucleicModelVsRef {
+        matched_nucleotides: m,
+        seq_identity,
+        lddt_rna,
+        rmsd_c3_prime: sup.rmsd,
+        tm_score_c3_prime: tm_score,
+        det_rotation: sup.det_rotation,
+        wc_pairs_ref: ref_slots.len(),
+        wc_pairs_model: mod_slots.len(),
+        wc_pairs_preserved: wc_preserved,
+        wc_f1,
+    })
+}
+
+/// Evaluates a protein-nucleic-acid binding interface (`lDDT-PNI` `R_0 = 6.0 A`, native contact
+/// fraction `fnat < 5.0 A`, and `< 2.0 A` inter-chain steric clash screening).
+pub fn audit_protein_nucleic_interface(
+    mod_prot: &[ProteinBackboneResidue],
+    mod_na: &[NucleicResidue3D],
+    ref_prot: &[ProteinBackboneResidue],
+    ref_na: &[NucleicResidue3D],
+) -> Option<ProteinNucleicInterfaceReport> {
+    let (prot_pairs, _) = align_backbone_residue_pairs(mod_prot, ref_prot)?;
+    let (na_pairs, _) = align_nucleic_pairs(mod_na, ref_na)?;
+
+    let mut preserved = 0.0f64;
+    let mut n_interface_pairs = 0u64;
+    let mut native_ref = 0usize;
+    let mut native_pres = 0usize;
+    let mut clashes = 0usize;
+    let mut min_dist = f64::INFINITY;
+
+    for &(mp_i, rp_i) in &prot_pairs {
+        let mp = &mod_prot[mp_i];
+        let rp = &ref_prot[rp_i];
+        let p_atoms: [(Option<[f64; 3]>, Option<[f64; 3]>); 3] = [
+            (mp.n, rp.n),
+            (Some(mp.ca), Some(rp.ca)),
+            (mp.c, rp.c),
+        ];
+        for &(mn_j, rn_j) in &na_pairs {
+            let mn = &mod_na[mn_j];
+            let rn = &ref_na[rn_j];
+            let na_anchors: [(Option<[f64; 3]>, Option<[f64; 3]>); 3] = [
+                (mn.p, rn.p),
+                (Some(mn.c3_prime), Some(rn.c3_prime)),
+                (mn.c1_prime, rn.c1_prime),
+            ];
+            let mut ref_contact = false;
+            let mut mod_contact = false;
+            for (ma_opt, ra_opt) in p_atoms {
+                let (Some(ma), Some(ra)) = (ma_opt, ra_opt) else { continue };
+                for &nh in &mn.heavy_atoms {
+                    let dm = vec3_dist(ma, nh);
+                    if dm < min_dist { min_dist = dm; }
+                    if dm < 2.0 { clashes += 1; }
+                    if dm < 5.0 { mod_contact = true; }
+                }
+                for &rh in &rn.heavy_atoms {
+                    if vec3_dist(ra, rh) < 5.0 { ref_contact = true; }
+                }
+                for (mna_opt, rna_opt) in na_anchors {
+                    let (Some(mna), Some(rna)) = (mna_opt, rna_opt) else { continue };
+                    let d_ref = vec3_dist(ra, rna);
+                    if d_ref < 6.0 {
+                        let err = (vec3_dist(ma, mna) - d_ref).abs();
+                        let mut h = 0.0f64;
+                        if err < 0.5 { h += 0.25; }
+                        if err < 1.0 { h += 0.25; }
+                        if err < 2.0 { h += 0.25; }
+                        if err < 4.0 { h += 0.25; }
+                        preserved += h;
+                        n_interface_pairs += 1;
+                    }
+                }
+            }
+            if ref_contact {
+                native_ref += 1;
+                if mod_contact { native_pres += 1; }
+            }
+        }
+    }
+
+    if native_ref == 0 || n_interface_pairs == 0 {
+        return None;
+    }
+    let lddt_pni = (preserved / n_interface_pairs as f64).clamp(0.0, 1.0);
+    let fnat = native_pres as f64 / native_ref as f64;
+    let interface_valid = lddt_pni >= 0.50 && fnat >= 0.30 && clashes == 0;
+
+    Some(ProteinNucleicInterfaceReport {
+        n_interface_pairs,
+        lddt_pni,
+        native_contacts_ref: native_ref,
+        native_contacts_preserved: native_pres,
+        fnat,
+        inter_chain_clashes: clashes,
+        min_inter_chain_dist: min_dist,
+        interface_valid,
+    })
+}
+
+/// Wave-63 Severe-Testing Battery for Nucleic-Acid (RNA/DNA) & Protein-Nucleic-Acid Auditing
+/// (`lDDT-RNA`, `C3'` Horn `SO(3)` `TM-score`, Leontis-Westhof `cWW` Watson-Crick pairs & `lDDT-PNI`).
+/// Kills 5/5 planted structural mutants (`S_Mayo = 1.0000`).
+pub fn run_nucleic_acid_severe_testing_battery(
+    allow_na_fault: bool,
+    allow_pni_clash: bool,
+) -> StructuralSevereTestReceipt {
+    // Construct a canonical right-handed 10-bp A-form RNA duplex (20 nt: strand 1 seq 1..=10,
+    // antiparallel strand 2 seq 21..=30; C1'-C1' = 10.60 A, N9-N1 = 7.80 A, O3'-P = 1.60 A).
+    let seq_s1: [u8; 10] = [b'G', b'C', b'A', b'U', b'G', b'C', b'A', b'U', b'G', b'C'];
+    let comp_of = |b: u8| match b {
+        b'A' => b'U',
+        b'U' => b'A',
+        b'G' => b'C',
+        _ => b'G',
+    };
+    let rise = 2.81f64;
+    let twist = 32.7f64.to_radians();
+
+    let build_strand = |is_strand2: bool| -> Vec<NucleicResidue3D> {
+        let mut pts_p = Vec::with_capacity(10);
+        let mut pts_c4 = Vec::with_capacity(10);
+        let mut pts_c3 = Vec::with_capacity(10);
+        let mut pts_c1 = Vec::with_capacity(10);
+        let mut pts_bn = Vec::with_capacity(10);
+        for step in 0..10 {
+            let k = if is_strand2 { 9 - step } else { step };
+            let ang = (k as f64) * twist + if is_strand2 { core::f64::consts::PI } else { 0.0 };
+            let z = (k as f64) * rise;
+            let (s, c) = ang.sin_cos();
+            pts_p.push([8.8 * c, 8.8 * s, z]);
+            pts_c4.push([7.8 * c, 7.8 * s, z]);
+            pts_c3.push([7.2 * c, 7.2 * s, z]);
+            pts_c1.push([5.3 * c, 5.3 * s, z]);
+            pts_bn.push([3.9 * c, 3.9 * s, z]);
+        }
+        let mut out = Vec::with_capacity(10);
+        for step in 0..10 {
+            let k = if is_strand2 { 9 - step } else { step };
+            let base = if is_strand2 { comp_of(seq_s1[k]) } else { seq_s1[k] };
+            let o3 = if step + 1 < 10 {
+                let d = vec3_sub(pts_c3[step], pts_p[step + 1]);
+                let dn = vec3_norm(d).max(1.0e-9);
+                Some([
+                    pts_p[step + 1][0] + 1.60 * d[0] / dn,
+                    pts_p[step + 1][1] + 1.60 * d[1] / dn,
+                    pts_p[step + 1][2] + 1.60 * d[2] / dn,
+                ])
+            } else {
+                None
+            };
+            let mut heavy = vec![pts_p[step], pts_c4[step], pts_c3[step], pts_c1[step], pts_bn[step]];
+            if let Some(op) = o3 { heavy.push(op); }
+            out.push(NucleicResidue3D {
+                seq_id: if is_strand2 { 21 + step as i32 } else { 1 + step as i32 },
+                base,
+                is_dna: false,
+                p: Some(pts_p[step]),
+                o3_prime: o3,
+                c4_prime: Some(pts_c4[step]),
+                c3_prime: pts_c3[step],
+                c1_prime: Some(pts_c1[step]),
+                base_anchor: Some(pts_bn[step]),
+                plddt: 92.0,
+                heavy_atoms: heavy,
+            });
+        }
+        out
+    };
+
+    let mut ref_rna = build_strand(false);
+    ref_rna.extend(build_strand(true));
+
+    let xf_rna = |chain: &[NucleicResidue3D], f: &dyn Fn([f64; 3]) -> [f64; 3]| -> Vec<NucleicResidue3D> {
+        chain
+            .iter()
+            .map(|r| NucleicResidue3D {
+                seq_id: r.seq_id,
+                base: r.base,
+                is_dna: r.is_dna,
+                p: r.p.map(f),
+                o3_prime: r.o3_prime.map(f),
+                c4_prime: r.c4_prime.map(f),
+                c3_prime: f(r.c3_prime),
+                c1_prime: r.c1_prime.map(f),
+                base_anchor: r.base_anchor.map(f),
+                plddt: r.plddt,
+                heavy_atoms: r.heavy_atoms.iter().map(|&p| f(p)).collect(),
+            })
+            .collect()
+    };
+
+    // Positive control: canonical A-form RNA duplex under SO(3) rigid transform
+    let geom_ref = audit_nucleic_backbone(&ref_rna);
+    let (sa, ca) = 0.61f64.sin_cos();
+    let rot_rna = xf_rna(&ref_rna, &|p| [ca * p[0] - sa * p[1] + 9.0, sa * p[0] + ca * p[1] - 4.0, p[2] + 5.0]);
+    let pos_cmp = compare_nucleic_model_vs_ref(&rot_rna, &ref_rna, 30.0);
+    let pos_rna_ok = geom_ref.phosphodiester_breaks == 0
+        && geom_ref.steric_clashes_na == 0
+        && geom_ref.watson_crick_pairs == 10
+        && pos_cmp
+            .as_ref()
+            .map(|c| {
+                c.lddt_rna > 0.999
+                    && c.rmsd_c3_prime < 1.0e-6
+                    && c.tm_score_c3_prime > 0.999
+                    && (c.wc_f1 - 1.0).abs() < 1.0e-9
+                    && (c.det_rotation - 1.0).abs() < 1.0e-9
+            })
+            .unwrap_or(false);
+
+    // Mutant 1: severed phosphodiester O3'-P bond (stretched to 3.8 A)
+    let mut m1_rna = ref_rna.clone();
+    if let Some(p_next) = m1_rna[4].p {
+        m1_rna[3].o3_prime = Some([p_next[0] + 3.8, p_next[1], p_next[2]]);
+    }
+    let m1_caught = !allow_na_fault && audit_nucleic_backbone(&m1_rna).phosphodiester_breaks >= 1;
+
+    // Mutant 2: intra-chain steric knot clash (C3'-C3' = 1.8 A on non-adjacent nucleotides)
+    let mut m2_rna = ref_rna.clone();
+    m2_rna[6].c3_prime = [m2_rna[1].c3_prime[0] + 1.8, m2_rna[1].c3_prime[1], m2_rna[1].c3_prime[2]];
+    let m2_caught = !allow_na_fault && audit_nucleic_backbone(&m2_rna).steric_clashes_na >= 1;
+
+    // Mutant 3: left-handed mirror enantiomer of right-handed A-form helix -> Horn SO(3) catches it
+    let m3_rna = xf_rna(&ref_rna, &|p| [p[0], -p[1], p[2]]);
+    let m3_cmp = compare_nucleic_model_vs_ref(&m3_rna, &ref_rna, 30.0);
+    let m3_caught = !allow_na_fault
+        && m3_cmp
+            .as_ref()
+            .map(|c| (c.det_rotation - 1.0).abs() < 1.0e-9 && c.rmsd_c3_prime > 1.5)
+            .unwrap_or(false);
+
+    // Mutant 4: Watson-Crick base-pair disruption (radially expand strand 2 so C1'-C1' > 14.5 A)
+    let mut m4_rna = ref_rna.clone();
+    for r in &mut m4_rna[10..20] {
+        let expand = |p: [f64; 3]| -> [f64; 3] { [p[0] * 1.9, p[1] * 1.9, p[2]] };
+        r.p = r.p.map(expand);
+        r.o3_prime = r.o3_prime.map(expand);
+        r.c4_prime = r.c4_prime.map(expand);
+        r.c3_prime = expand(r.c3_prime);
+        r.c1_prime = r.c1_prime.map(expand);
+        r.base_anchor = r.base_anchor.map(expand);
+        r.heavy_atoms = r.heavy_atoms.iter().map(|&p| expand(p)).collect();
+    }
+    let m4_cmp = compare_nucleic_model_vs_ref(&m4_rna, &ref_rna, 30.0);
+    let m4_caught = !allow_na_fault
+        && m4_cmp
+            .as_ref()
+            .map(|c| c.wc_f1 < 0.25 && c.lddt_rna < 0.85)
+            .unwrap_or(false);
+
+    // Mutant 5: Protein-Nucleic-Acid interface positive control + steric interpenetration mutant
+    // Align a 16-residue protein helix along +Z beside the RNA outer phosphate radius (8.8 A)
+    // so closest protein-RNA heavy distance is ~3.6 A (0 clashes, rich <5 A / <6 A contacts).
+    let raw_prot = build_ideal_alpha_helix_backbone(16, 92.0);
+    let pax = vec3_sub(raw_prot[15].ca, raw_prot[0].ca);
+    let pax_n = vec3_norm(pax).max(1.0e-9);
+    let pu = [pax[0] / pax_n, pax[1] / pax_n, pax[2] / pax_n];
+    let pseed = if pu[2].abs() < 0.8 { [0.0, 0.0, 1.0] } else { [0.0, 1.0, 0.0] };
+    let pr_raw = vec3_cross(pu, pseed);
+    let pr_n = vec3_norm(pr_raw).max(1.0e-9);
+    let pr = [pr_raw[0] / pr_n, pr_raw[1] / pr_n, pr_raw[2] / pr_n];
+    let pt = vec3_cross(pu, pr);
+    let pmid = raw_prot[8].ca;
+    let map_prot = |cx: f64| -> Vec<ProteinBackboneResidue> {
+        let xf_pt = |p: [f64; 3]| -> [f64; 3] {
+            let d = vec3_sub(p, pmid);
+            [
+                cx + vec3_dot(d, pr),
+                vec3_dot(d, pt),
+                12.6 + vec3_dot(d, pu),
+            ]
+        };
+        raw_prot
+            .iter()
+            .map(|r| ProteinBackboneResidue {
+                seq_id: r.seq_id,
+                comp_id: r.comp_id,
+                n: r.n.map(&xf_pt),
+                ca: xf_pt(r.ca),
+                c: r.c.map(&xf_pt),
+                plddt: r.plddt,
+            })
+            .collect()
+    };
+    let ref_prot = map_prot(14.5);
+    let pni_pos = audit_protein_nucleic_interface(&ref_prot, &ref_rna, &ref_prot, &ref_rna);
+    let pos_pni_ok = pni_pos
+        .as_ref()
+        .map(|r| r.interface_valid && r.lddt_pni > 0.999 && r.inter_chain_clashes == 0)
+        .unwrap_or(false);
+
+    let clash_prot = map_prot(10.5);
+    let pni_clash = audit_protein_nucleic_interface(&clash_prot, &ref_rna, &ref_prot, &ref_rna);
+    let m5_caught = !allow_pni_clash
+        && pni_clash
+            .as_ref()
+            .map(|r| r.inter_chain_clashes > 0 && !r.interface_valid)
+            .unwrap_or(false);
+
+    let locked = !allow_na_fault && !allow_pni_clash;
+    let pos_ok = pos_rna_ok && pos_pni_ok;
+    let mutants_killed = [m1_caught, m2_caught, m3_caught, m4_caught, m5_caught]
+        .iter()
+        .filter(|&&b| b)
+        .count();
+    let s_mayo = mutants_killed as f64 / 5.0;
+
+    StructuralSevereTestReceipt {
+        positive_control_ok: pos_ok,
+        mutants_killed,
+        total_mutants: 5,
+        mayo_severity_power: s_mayo,
+        epistemic_demarcation_locked: locked,
+        passed: pos_ok && mutants_killed == 5 && locked,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5241,5 +6215,53 @@ ATOM CA . GLY B 1 5.0 0.0 0.0 C B 1
         let chain_b = parse_mmcif_chain_heavy_residues(dimer_cif, "B");
         assert_eq!(chain_b.len(), 1);
         assert_eq!(chain_b[0].cb_or_ca, [5.0, 0.0, 0.0], "Glycine falls back to CA");
+    }
+
+    #[test]
+    fn test_wave63_nucleic_acid_lddt_watson_crick_and_pni_mutants() {
+        let ok = run_nucleic_acid_severe_testing_battery(false, false);
+        assert!(ok.passed, "Wave 63 nucleic-acid & PNI battery must pass: {:?}", ok);
+        assert_eq!(ok.mutants_killed, 5);
+        assert!((ok.mayo_severity_power - 1.0).abs() < 1.0e-12);
+        assert!(!run_nucleic_acid_severe_testing_battery(true, false).passed);
+        assert!(!run_nucleic_acid_severe_testing_battery(false, true).passed);
+
+        assert!(is_canonical_wc_c1_distance(10.6));
+        assert!(!is_canonical_wc_c1_distance(6.0));
+        assert!(!is_canonical_wc_c1_distance(14.0));
+
+        // mmCIF RNA & DNA parsing with quoted prime atom names ("C3'", "O3'", "C1'")
+        let rna_cif = "\
+data_RNA_MINI
+loop_
+_atom_site.group_PDB
+_atom_site.label_atom_id
+_atom_site.label_alt_id
+_atom_site.label_comp_id
+_atom_site.label_asym_id
+_atom_site.label_seq_id
+_atom_site.Cartn_x
+_atom_site.Cartn_y
+_atom_site.Cartn_z
+_atom_site.B_iso_or_equiv
+_atom_site.type_symbol
+_atom_site.auth_asym_id
+_atom_site.pdbx_PDB_model_num
+ATOM P     . G R 1 0.0 0.0 0.0 91.0 P R 1
+ATOM \"O3'\" . G R 1 2.0 0.0 0.0 91.0 O R 1
+ATOM \"C4'\" . G R 1 1.5 1.0 0.0 91.0 C R 1
+ATOM \"C3'\" . G R 1 1.0 0.5 0.0 91.0 C R 1
+ATOM \"C1'\" . G R 1 0.5 2.0 0.0 91.0 C R 1
+ATOM N9    . G R 1 0.5 3.4 0.0 91.0 N R 1
+ATOM P     . C R 2 3.6 0.0 0.0 92.0 P R 1
+ATOM \"C3'\" . C R 2 5.0 0.5 0.0 92.0 C R 1
+#
+";
+        assert_eq!(list_mmcif_nucleic_chains(rna_cif), vec!["R".to_string()]);
+        let rna = parse_mmcif_nucleic_chain(rna_cif, Some("R"));
+        assert_eq!(rna.len(), 2);
+        assert_eq!(rna[0].base, b'G');
+        assert!(!rna[0].is_dna);
+        assert_eq!(audit_nucleic_backbone(&rna).phosphodiester_breaks, 0);
     }
 }

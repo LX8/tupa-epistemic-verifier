@@ -75,6 +75,8 @@ fn test_cli_help_selftest_and_benchmarks() {
     assert!(help_out.contains(env!("CARGO_PKG_VERSION")));
     assert!(help_out.contains("audit-complex"));
     assert!(help_out.contains("audit-interface"));
+    assert!(help_out.contains("audit-nucleic"));
+    assert!(help_out.contains("ro-crate"));
     assert!(help_out.contains("audit-shard"));
     assert!(help_out.contains("bench-spatial"));
     assert!(help_out.contains("bench-parallel"));
@@ -82,12 +84,12 @@ fn test_cli_help_selftest_and_benchmarks() {
     let st = Command::new(bin_path()).arg("structural-selftest").output().expect("selftest");
     assert!(st.status.success(), "stderr: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("35/35 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
+    assert!(st_out.contains("40/40 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
 
     let st_json = Command::new(bin_path()).args(["structural-selftest", "--json"]).output().expect("selftest json");
     assert!(st_json.status.success());
     let sj = String::from_utf8_lossy(&st_json.stdout);
-    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":35"), "got: {}", sj);
+    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":40"), "got: {}", sj);
 
     let bs = Command::new(bin_path())
         .args(["bench-spatial", "--residues", "128"])
@@ -384,6 +386,111 @@ fn test_cli_audit_interface_dockq_qs_and_json_receipts() {
     let clash_out = String::from_utf8_lossy(&clash_cmd.stdout);
     assert_eq!(clash_cmd.status.code(), Some(2), "clashing dimer must fail closed exit 2: out={}", clash_out);
     assert!(clash_out.contains("\"passed\":false"), "got: {}", clash_out);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
+    let dir = std::env::temp_dir().join(format!("tupa_cli_na_test_{}", std::process::id()));
+    fs::create_dir_all(&dir).expect("mkdir");
+
+    let build_rna = |id: &str, break_bond: bool| -> String {
+        let mut s = format!(
+            "data_{id}\nloop_\n_atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n_atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.B_iso_or_equiv\n_atom_site.type_symbol\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n"
+        );
+        let bases = ["G", "C", "A", "U", "G", "C"];
+        let comps = ["C", "G", "U", "A", "C", "G"];
+        let rise = 2.81f64;
+        let twist = 32.7f64.to_radians();
+        for (idx, b) in bases.iter().enumerate() {
+            let ang = (idx as f64) * twist;
+            let z = (idx as f64) * rise;
+            let (sa, ca) = ang.sin_cos();
+            let p = [8.8 * ca, 8.8 * sa, z];
+            let c4 = [7.8 * ca, 7.8 * sa, z];
+            let c3 = [7.2 * ca, 7.2 * sa, z];
+            let c1 = [5.3 * ca, 5.3 * sa, z];
+            let bn = [3.9 * ca, 3.9 * sa, z];
+            let bn_name = if *b == "G" || *b == "A" { "N9" } else { "N1" };
+            let seq = idx + 1;
+            s.push_str(&format!("ATOM P . {b} R {seq} {:.3} {:.3} {:.3} 92.0 P R 1\n", p[0], p[1], p[2]));
+            if idx + 1 < bases.len() {
+                let n_ang = ((idx + 1) as f64) * twist;
+                let (ns, nc) = n_ang.sin_cos();
+                let np = [8.8 * nc, 8.8 * ns, ((idx + 1) as f64) * rise];
+                let d = [c3[0] - np[0], c3[1] - np[1], c3[2] - np[2]];
+                let dn = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+                let dist = if break_bond && idx == 2 { 3.9 } else { 1.60 };
+                let o3 = [np[0] + dist * d[0] / dn, np[1] + dist * d[1] / dn, np[2] + dist * d[2] / dn];
+                s.push_str(&format!("ATOM \"O3'\" . {b} R {seq} {:.3} {:.3} {:.3} 92.0 O R 1\n", o3[0], o3[1], o3[2]));
+            }
+            s.push_str(&format!("ATOM \"C4'\" . {b} R {seq} {:.3} {:.3} {:.3} 92.0 C R 1\n", c4[0], c4[1], c4[2]));
+            s.push_str(&format!("ATOM \"C3'\" . {b} R {seq} {:.3} {:.3} {:.3} 92.0 C R 1\n", c3[0], c3[1], c3[2]));
+            s.push_str(&format!("ATOM \"C1'\" . {b} R {seq} {:.3} {:.3} {:.3} 92.0 C R 1\n", c1[0], c1[1], c1[2]));
+            s.push_str(&format!("ATOM {bn_name} . {b} R {seq} {:.3} {:.3} {:.3} 92.0 N R 1\n", bn[0], bn[1], bn[2]));
+        }
+        for step in 0..comps.len() {
+            let k = comps.len() - 1 - step;
+            let b = comps[k];
+            let ang = (k as f64) * twist + core::f64::consts::PI;
+            let z = (k as f64) * rise;
+            let (sa, ca) = ang.sin_cos();
+            let p = [8.8 * ca, 8.8 * sa, z];
+            let c4 = [7.8 * ca, 7.8 * sa, z];
+            let c3 = [7.2 * ca, 7.2 * sa, z];
+            let c1 = [5.3 * ca, 5.3 * sa, z];
+            let bn = [3.9 * ca, 3.9 * sa, z];
+            let bn_name = if b == "G" || b == "A" { "N9" } else { "N1" };
+            let seq = 21 + step;
+            s.push_str(&format!("ATOM P . {b} R {seq} {:.3} {:.3} {:.3} 92.0 P R 1\n", p[0], p[1], p[2]));
+            s.push_str(&format!("ATOM \"C4'\" . {b} R {seq} {:.3} {:.3} {:.3} 92.0 C R 1\n", c4[0], c4[1], c4[2]));
+            s.push_str(&format!("ATOM \"C3'\" . {b} R {seq} {:.3} {:.3} {:.3} 92.0 C R 1\n", c3[0], c3[1], c3[2]));
+            s.push_str(&format!("ATOM \"C1'\" . {b} R {seq} {:.3} {:.3} {:.3} 92.0 C R 1\n", c1[0], c1[1], c1[2]));
+            s.push_str(&format!("ATOM {bn_name} . {b} R {seq} {:.3} {:.3} {:.3} 92.0 N R 1\n", bn[0], bn[1], bn[2]));
+        }
+        s.push_str("#\n");
+        s
+    };
+
+    let ok_p = dir.join("rna_ok.cif");
+    let bad_p = dir.join("rna_broken.cif");
+    let crate_p = dir.join("ro-crate-metadata.json");
+    fs::write(&ok_p, build_rna("RNA_OK", false)).expect("write ok");
+    fs::write(&bad_p, build_rna("RNA_BAD", true)).expect("write bad");
+
+    let ok_cmd = Command::new(bin_path())
+        .args(["audit-nucleic", ok_p.to_str().unwrap(), "--ref", ok_p.to_str().unwrap(), "--chain", "R", "--json"])
+        .output()
+        .expect("audit-nucleic ok");
+    let ok_out = String::from_utf8_lossy(&ok_cmd.stdout);
+    assert!(ok_cmd.status.success(), "valid RNA duplex must pass: out={} err={}", ok_out, String::from_utf8_lossy(&ok_cmd.stderr));
+    assert!(ok_out.contains("\"command\":\"audit-nucleic\""), "got: {}", ok_out);
+    assert!(ok_out.contains("\"watson_crick_pairs\":6"), "got: {}", ok_out);
+    assert!(ok_out.contains("\"lddt_rna\":1.0000"), "got: {}", ok_out);
+    assert!(ok_out.contains("\"passed\":true"), "got: {}", ok_out);
+
+    let bad_cmd = Command::new(bin_path())
+        .args(["audit-nucleic", bad_p.to_str().unwrap(), "--chain", "R"])
+        .output()
+        .expect("audit-nucleic broken");
+    assert_eq!(bad_cmd.status.code(), Some(2), "severed phosphodiester bond must fail closed exit 2");
+
+    // W3C RO-Crate 1.1 positive + corrupted ORCID negative control
+    let rc_ok = Command::new(bin_path())
+        .args(["ro-crate", ok_p.to_str().unwrap(), "--out", crate_p.to_str().unwrap()])
+        .output()
+        .expect("ro-crate ok");
+    assert!(rc_ok.status.success(), "ro-crate failed: {}", String::from_utf8_lossy(&rc_ok.stderr));
+    let crate_txt = fs::read_to_string(&crate_p).expect("read ro-crate");
+    assert!(crate_txt.contains("https://w3id.org/ro/crate/1.1/context"));
+    assert!(crate_txt.contains("rna_ok.cif"));
+
+    let rc_bad = Command::new(bin_path())
+        .args(["ro-crate", ok_p.to_str().unwrap(), "--orcid", "0009-0009-0139-3701"])
+        .output()
+        .expect("ro-crate bad orcid");
+    assert_eq!(rc_bad.status.code(), Some(2), "invalid ORCID must fail closed exit 2");
 
     let _ = fs::remove_dir_all(&dir);
 }

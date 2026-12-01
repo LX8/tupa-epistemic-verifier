@@ -902,14 +902,55 @@ elab "kexactB" t:term : tactic => do
     #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
         assert_eq!(wasm_verifier_version_hex(), 0x0005_0000);
-        assert_eq!(wasm_structural_severe_testing_selftest(0), 35);
+        assert_eq!(wasm_structural_severe_testing_selftest(0), 40);
         assert!(wasm_structural_severe_testing_selftest(1) < 0);
         assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
         assert!((wasm_tm_score_d0(100) - tm_score_d0(100)).abs() < 1.0e-12);
         assert!((wasm_dockq_score(1.0, 0.0, 0.0) - 1.0).abs() < 1.0e-12);
         assert!((wasm_dockq_score(0.5, 1.5, 8.5) - 0.5).abs() < 1.0e-12);
+        assert_eq!(wasm_wc_c1_distance_ok(10.6), 1);
+        assert_eq!(wasm_wc_c1_distance_ok(15.0), 0);
         assert!((wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0).abs() < 1.0e-12);
         assert!(wasm_tsallis_two_class_bits(0.9, 2.0) < wasm_tsallis_two_class_bits(0.1, 2.0));
+    }
+
+    #[test]
+    fn test_w3c_ro_crate_metadata_emitter_and_fail_closed_orcid_citation_guards() {
+        let ok = build_ro_crate_metadata_json(
+            "4TZK.cif",
+            b"data_4TZK\n",
+            "Alexei Lemos Cavalcante Ferreira",
+            "0009-0009-0139-3700",
+            "Deterministic structural verification receipt",
+            "2026-12-01",
+        )
+        .expect("valid RO-Crate 1.1 JSON-LD");
+        assert!(ok.contains("https://w3id.org/ro/crate/1.1/context"));
+        assert!(ok.contains("ro-crate-metadata.json"));
+        assert!(ok.contains(&sha256_hex(b"data_4TZK\n")));
+        assert!(ok.contains("https://orcid.org/0009-0009-0139-3700"));
+
+        // Negative control 1: corrupted ISO 7064 ORCID check digit MUST fail closed
+        assert!(build_ro_crate_metadata_json(
+            "4TZK.cif",
+            b"data_4TZK\n",
+            "Alexei",
+            "0009-0009-0139-3701",
+            "Summary",
+            "2026-12-01",
+        )
+        .is_err());
+
+        // Negative control 2: synthetic hallucinated DOI in summary MUST fail closed
+        assert!(build_ro_crate_metadata_json(
+            "4TZK.cif",
+            b"data_4TZK\n",
+            "Alexei",
+            "0009-0009-0139-3700",
+            "Verified via doi:10.1234/fake.99999",
+            "2026-12-01",
+        )
+        .is_err());
     }
 }
 
@@ -982,6 +1023,63 @@ pub fn verify_manifest_parity(
     }
 }
 
+/// Builds a deterministic, zero-dependency W3C RO-Crate 1.1 JSON-LD manifest
+/// (`ro-crate-metadata.json`, Soiland-Reyes et al., *Data Science* 2022) embedding FIPS 180-4
+/// SHA-256 content addressing, fail-closed ISO 7064 ORCID verification, and synthetic citation
+/// screening.
+pub fn build_ro_crate_metadata_json(
+    artifact_name: &str,
+    artifact_bytes: &[u8],
+    author_name: &str,
+    author_orcid: &str,
+    summary: &str,
+    date_iso: &str,
+) -> Result<String, String> {
+    if artifact_name.trim().is_empty() {
+        return Err("artifact_name must not be empty".to_string());
+    }
+    if !validate_orcid_iso7064(author_orcid) {
+        return Err(format!("invalid ISO 7064 ORCID checksum: `{author_orcid}`"));
+    }
+    let bad_cites = detect_synthetic_citation_hallucination(summary);
+    if !bad_cites.is_empty() {
+        return Err(format!("synthetic citation pattern rejected: {bad_cites:?}"));
+    }
+    let esc = |s: &str| -> String {
+        let mut out = String::with_capacity(s.len());
+        for c in s.chars() {
+            match c {
+                '"' => out.push_str("\\\""),
+                '\\' => out.push_str("\\\\"),
+                '\n' => out.push_str("\\n"),
+                '\r' => out.push_str("\\r"),
+                '\t' => out.push_str("\\t"),
+                c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+                c => out.push(c),
+            }
+        }
+        out
+    };
+    let digest = sha256_hex(artifact_bytes);
+    let version = env!("CARGO_PKG_VERSION");
+    Ok(format!(
+        "{{\n  \"@context\": \"https://w3id.org/ro/crate/1.1/context\",\n  \"@graph\": [\n    {{\n      \"@type\": \"CreativeWork\",\n      \"@id\": \"ro-crate-metadata.json\",\n      \"conformsTo\": {{\"@id\": \"https://w3id.org/ro/crate/1.1\"}},\n      \"about\": {{\"@id\": \"./\"}}\n    }},\n    {{\n      \"@id\": \"./\",\n      \"@type\": \"Dataset\",\n      \"name\": \"{}\",\n      \"datePublished\": \"{}\",\n      \"license\": \"https://spdx.org/licenses/CC-BY-4.0\",\n      \"author\": {{\"@id\": \"https://orcid.org/{}\"}},\n      \"hasPart\": [{{\"@id\": \"{}\"}}]\n    }},\n    {{\n      \"@id\": \"{}\",\n      \"@type\": \"File\",\n      \"contentSize\": \"{}\",\n      \"sha256\": \"{}\",\n      \"encodingFormat\": \"application/octet-stream\"\n    }},\n    {{\n      \"@id\": \"https://orcid.org/{}\",\n      \"@type\": \"Person\",\n      \"name\": \"{}\"\n    }},\n    {{\n      \"@id\": \"https://doi.org/10.5281/zenodo.24476043\",\n      \"@type\": \"SoftwareApplication\",\n      \"name\": \"tupa-epistemic-verifier\",\n      \"version\": \"{}\",\n      \"license\": \"https://spdx.org/licenses/GPL-3.0-or-later\"\n    }},\n    {{\n      \"@id\": \"#verify-action\",\n      \"@type\": \"CreateAction\",\n      \"instrument\": {{\"@id\": \"https://doi.org/10.5281/zenodo.24476043\"}},\n      \"agent\": {{\"@id\": \"https://orcid.org/{}\"}},\n      \"object\": {{\"@id\": \"{}\"}},\n      \"endTime\": \"{}\",\n      \"actionStatus\": \"http://schema.org/CompletedActionStatus\"\n    }}\n  ]\n}}",
+        esc(summary),
+        esc(date_iso),
+        esc(author_orcid),
+        esc(artifact_name),
+        esc(artifact_name),
+        artifact_bytes.len(),
+        digest,
+        esc(author_orcid),
+        esc(author_name),
+        esc(version),
+        esc(author_orcid),
+        esc(artifact_name),
+        esc(date_iso),
+    ))
+}
+
 // =============================================================================
 // WebAssembly / C-ABI Stable Exports (`wasm32-unknown-unknown` & FFI)
 // =============================================================================
@@ -992,9 +1090,9 @@ pub extern "C" fn wasm_verifier_version_hex() -> u32 {
     0x0005_0000
 }
 
-/// Runs all seven biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology
-/// & CAPRI/DockQ v2 multimer interface severe-testing batteries (Waves 56–62). Returns total
-/// mutants killed (`35`) on full `S_Mayo = 1.0000` pass, or negative code fail-closed.
+/// Runs all eight biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
+/// CAPRI/DockQ v2 multimer & RNA/DNA nucleic-acid severe-testing batteries (Waves 56–63).
+/// Returns total mutants killed (`40`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
 #[no_mangle]
 pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> i32 {
     let fault = allow_faults != 0;
@@ -1005,6 +1103,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
     let b5 = run_casp16_posebusters_severe_testing_battery(fault, false);
     let b6 = run_symmetry_topology_severe_testing_battery(fault, false);
     let b7 = run_multimer_interface_severe_testing_battery(fault, false);
+    let b8 = run_nucleic_acid_severe_testing_battery(fault, false);
     if fault
         || !b1.passed
         || !b2.passed
@@ -1013,6 +1112,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         || !b5.passed
         || !b6.passed
         || !b7.passed
+        || !b8.passed
     {
         return -1;
     }
@@ -1022,7 +1122,14 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         + b4.mutants_killed
         + b5.mutants_killed
         + b6.mutants_killed
-        + b7.mutants_killed) as i32
+        + b7.mutants_killed
+        + b8.mutants_killed) as i32
+}
+
+/// Leontis & Westhof (2001) canonical `cWW` Watson-Crick `C1'-C1'` distance gate (`1` if `[8.5, 12.5] A`).
+#[no_mangle]
+pub extern "C" fn wasm_wc_c1_distance_ok(dist_angstrom: f64) -> i32 {
+    if is_canonical_wc_c1_distance(dist_angstrom) { 1 } else { 0 }
 }
 
 /// Basu & Wallner (2016) continuous DockQ score in `[0, 1]` exported for WebAssembly callers.

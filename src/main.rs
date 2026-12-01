@@ -6,19 +6,21 @@ use std::fs;
 use std::time::Instant;
 use tupa_epistemic_verifier::{
     adjudicate_lean4_submission_trust_boundary, align_named_ligand_atoms,
-    audit_mmcif_shard_stream_parallel, audit_posebusters_validity, audit_protein_backbone,
-    audit_protein_batch_parallel, audit_protein_ligand_clashes_spatial,
-    audit_protein_protein_interface, build_multi_domain_helix_bundle,
-    calibrated_cross_entropy_bits, compare_model_vs_pdb_lddt_ca,
-    compare_model_vs_pdb_lddt_ca_spatial, compute_lddt_ca_and_pairs_bruteforce,
+    audit_mmcif_shard_stream_parallel, audit_nucleic_backbone, audit_posebusters_validity,
+    audit_protein_backbone, audit_protein_batch_parallel, audit_protein_ligand_clashes_spatial,
+    audit_protein_nucleic_interface, audit_protein_protein_interface,
+    build_multi_domain_helix_bundle, build_ro_crate_metadata_json, calibrated_cross_entropy_bits,
+    compare_model_vs_pdb_lddt_ca, compare_model_vs_pdb_lddt_ca_spatial,
+    compare_nucleic_model_vs_ref, compute_lddt_ca_and_pairs_bruteforce,
     compute_symmetry_corrected_lddt_pli, compute_tm_score_and_rmsd_ca,
     count_steric_clashes_ca_bruteforce, count_steric_clashes_ca_spatial, detect_planar_rings_5_6,
     detect_synthetic_citation_hallucination, electrostatic_esp_similarity,
     evaluate_zeta23_montgomery_taylor_bounds, fisher_rao_geodesic_rad, gaussian_shape_tanimoto,
     infer_covalent_bonds_cordero, jtms_grounded_closure, list_mmcif_polymer_chains,
     parse_mmcif_backbone_chain, parse_mmcif_chain_heavy_residues,
-    parse_mmcif_hetatm_ligand_named, run_casp16_posebusters_severe_testing_battery,
-    run_ligand_severe_testing_battery, run_multimer_interface_severe_testing_battery,
+    parse_mmcif_hetatm_ligand_named, parse_mmcif_nucleic_chain,
+    run_casp16_posebusters_severe_testing_battery, run_ligand_severe_testing_battery,
+    run_multimer_interface_severe_testing_battery, run_nucleic_acid_severe_testing_battery,
     run_parallel_stream_severe_testing_battery, run_protein_severe_testing_battery,
     run_spatial_hpc_severe_testing_battery, run_symmetry_topology_severe_testing_battery,
     scan_lean4_solution_source, sha256_hex, sqrt_jensen_shannon_metric, tsallis_proper_score_bits,
@@ -61,14 +63,16 @@ fn print_help() {
     println!("  tupa-epistemic-verifier                              Run core epistemic self-check");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--toolchain <tc>] [--comparator-verified] [--nanoda-verified]");
-    println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..62 severe-testing battery (35/35 mutants)");
+    println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..63 severe-testing battery (40/40 mutants)");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
     println!("  tupa-epistemic-verifier bench-parallel [--entries E] [--residues N] [--threads T]  Multi-core lock-free work-stealing batch benchmark");
     println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A] [--spatial] [--json]");
     println!("  tupa-epistemic-verifier audit-ligand <complex.cif> --ligand <COMP_ID> [--chain A] [--clash-threshold 2.0] [--json]");
     println!("  tupa-epistemic-verifier audit-complex <model.cif> --ref <ref.cif> --ligand <COMP_ID> [--chain A] [--ref-chain A] [--json]");
     println!("  tupa-epistemic-verifier audit-interface <model.cif> --ref <ref.cif> [--chains A,B] [--ref-chains A,B] [--json]");
+    println!("  tupa-epistemic-verifier audit-nucleic <model.cif> [--chain R] [--ref <ref.cif>] [--ref-chain R] [--protein-chain A] [--json]");
     println!("  tupa-epistemic-verifier audit-shard <model_shard.cif> --ref <ref_shard.cif> [--chain A] [--threads T] [--json]");
+    println!("  tupa-epistemic-verifier ro-crate <file> [--orcid <ORCID>] [--author <NAME>] [--summary <TEXT>] [--out <PATH>]");
     println!("  tupa-epistemic-verifier compress <file>              5-order Vovk/CTW rate & FIPS 180-4 SHA-256 digest");
 }
 
@@ -90,27 +94,31 @@ fn main() {
         let pb = run_casp16_posebusters_severe_testing_battery(false, false);
         let sym = run_symmetry_topology_severe_testing_battery(false, false);
         let ifc = run_multimer_interface_severe_testing_battery(false, false);
+        let na = run_nucleic_acid_severe_testing_battery(false, false);
         let total_killed = prot.mutants_killed
             + lig.mutants_killed
             + hpc.mutants_killed
             + par.mutants_killed
             + pb.mutants_killed
             + sym.mutants_killed
-            + ifc.mutants_killed;
+            + ifc.mutants_killed
+            + na.mutants_killed;
         let total_mutants = prot.total_mutants
             + lig.total_mutants
             + hpc.total_mutants
             + par.total_mutants
             + pb.total_mutants
             + sym.total_mutants
-            + ifc.total_mutants;
+            + ifc.total_mutants
+            + na.total_mutants;
         let all_passed = prot.passed
             && lig.passed
             && hpc.passed
             && par.passed
             && pb.passed
             && sym.passed
-            && ifc.passed;
+            && ifc.passed
+            && na.passed;
         let s_mayo = total_killed as f64 / total_mutants as f64;
         if json_out {
             println!(
@@ -118,7 +126,7 @@ fn main() {
                 VERSION, all_passed, total_killed, total_mutants, s_mayo, t0.elapsed().as_secs_f64() * 1e3
             );
         } else {
-            println!("Tupã Epistemic Verifier v{} — Biomolecular, HPC, CASP16/PoseBusters & CAPRI/DockQ v2 Battery", VERSION);
+            println!("Tupã Epistemic Verifier v{} — Biomolecular, HPC, CASP16/PoseBusters, CAPRI/DockQ v2 & RNA/DNA Battery", VERSION);
             println!(
                 "  [1] Protein Geometry & lDDT-Ca (Wave 56): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
                 prot.passed, prot.mutants_killed, prot.total_mutants, prot.mayo_severity_power, prot.epistemic_demarcation_locked
@@ -146,6 +154,10 @@ fn main() {
             println!(
                 "  [7] CAPRI/DockQ v2 & QS-score Multimer Interface (Wave 62): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
                 ifc.passed, ifc.mutants_killed, ifc.total_mutants, ifc.mayo_severity_power, ifc.epistemic_demarcation_locked
+            );
+            println!(
+                "  [8] RNA/DNA lDDT, Watson-Crick cWW & Protein-NA PNI (Wave 63): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+                na.passed, na.mutants_killed, na.total_mutants, na.mayo_severity_power, na.epistemic_demarcation_locked
             );
             println!(
                 "  Combined Severe-Testing Power: {}/{} mutants killed (S_Mayo = {:.4}) · Elapsed: {:.2} ms",
@@ -874,6 +886,150 @@ fn main() {
         return;
     }
 
+    if args.len() >= 3 && args[1] == "audit-nucleic" {
+        let model_path = &args[2];
+        let chain = flag_value(&args, "--chain");
+        let ref_path = flag_value(&args, "--ref");
+        let ref_chain = flag_value(&args, "--ref-chain").or(chain);
+        let prot_chain = flag_value(&args, "--protein-chain");
+        let ref_prot_chain = flag_value(&args, "--ref-protein-chain").or(prot_chain);
+        let json_out = has_flag(&args, "--json");
+        let mod_src = match fs::read_to_string(model_path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", model_path, e);
+                std::process::exit(1);
+            }
+        };
+        let mod_na = parse_mmcif_nucleic_chain(&mod_src, chain);
+        if mod_na.is_empty() {
+            eprintln!("error: no RNA/DNA nucleotides parsed from '{}'", model_path);
+            std::process::exit(1);
+        }
+        let geom = audit_nucleic_backbone(&mod_na);
+        let digest = sha256_hex(mod_src.as_bytes());
+        let mut gate_failed = geom.phosphodiester_breaks > 0 || geom.steric_clashes_na > 0;
+        let mut cmp_out = None;
+        let mut pni_out = None;
+        if let Some(rp) = ref_path {
+            let ref_src = match fs::read_to_string(rp) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("error: failed to read reference '{}': {}", rp, e);
+                    std::process::exit(1);
+                }
+            };
+            let ref_na = parse_mmcif_nucleic_chain(&ref_src, ref_chain);
+            if let Some(cmp) = compare_nucleic_model_vs_ref(&mod_na, &ref_na, 30.0) {
+                if cmp.lddt_rna < 0.50 {
+                    gate_failed = true;
+                }
+                cmp_out = Some(cmp);
+            } else {
+                eprintln!("error: fewer than 4 aligned nucleotides against '{}'", rp);
+                std::process::exit(1);
+            }
+            if let Some(pc) = prot_chain {
+                let mod_prot = parse_mmcif_backbone_chain(&mod_src, Some(pc));
+                let ref_prot = parse_mmcif_backbone_chain(&ref_src, ref_prot_chain);
+                if let Some(pni) = audit_protein_nucleic_interface(&mod_prot, &mod_na, &ref_prot, &ref_na) {
+                    if !pni.interface_valid {
+                        gate_failed = true;
+                    }
+                    pni_out = Some(pni);
+                }
+            }
+        }
+        if json_out {
+            let fmt_opt = |v: Option<f64>| v.map(|x| format!("{:.4}", x)).unwrap_or_else(|| "null".into());
+            let pni_clashes = pni_out.as_ref().map(|p| p.inter_chain_clashes.to_string()).unwrap_or_else(|| "null".into());
+            println!(
+                "{{\"schema\":\"tupa.audit-receipt.v1\",\"command\":\"audit-nucleic\",\"version\":\"{}\",\"file\":\"{}\",\"sha256\":\"{}\",\"nucleotides\":{},\"polymer\":\"{}\",\"phosphodiester_breaks\":{},\"steric_clashes_na\":{},\"watson_crick_pairs\":{},\"lddt_rna\":{},\"rmsd_c3_prime\":{},\"tm_score_c3_prime\":{},\"wc_f1\":{},\"lddt_pni\":{},\"pni_fnat\":{},\"pni_clashes\":{},\"passed\":{},\"elapsed_ms\":{:.3}}}",
+                VERSION,
+                json_escape(model_path),
+                digest,
+                geom.n_nucleotides,
+                if geom.is_dna { "DNA" } else { "RNA" },
+                geom.phosphodiester_breaks,
+                geom.steric_clashes_na,
+                geom.watson_crick_pairs,
+                fmt_opt(cmp_out.as_ref().map(|c| c.lddt_rna)),
+                fmt_opt(cmp_out.as_ref().map(|c| c.rmsd_c3_prime)),
+                fmt_opt(cmp_out.as_ref().map(|c| c.tm_score_c3_prime)),
+                fmt_opt(cmp_out.as_ref().map(|c| c.wc_f1)),
+                fmt_opt(pni_out.as_ref().map(|p| p.lddt_pni)),
+                fmt_opt(pni_out.as_ref().map(|p| p.fnat)),
+                pni_clashes,
+                !gate_failed,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — Nucleic-Acid (RNA/DNA) & Protein-NA Audit", VERSION);
+            println!("  Model File      : {} ({} {} nt)", model_path, geom.n_nucleotides, if geom.is_dna { "DNA" } else { "RNA" });
+            println!("  SHA-256         : {}", digest);
+            println!(
+                "  Geometry & WC   : O3'-P_breaks={} · steric_clashes_na={} · canonical_cWW_pairs={}",
+                geom.phosphodiester_breaks, geom.steric_clashes_na, geom.watson_crick_pairs
+            );
+            if let Some(ref c) = cmp_out {
+                println!(
+                    "  vs Experimental : matched={} nt · lDDT-RNA(30A)={:.4} · C3'_TM={:.4} · Horn_RMSD_C3'={:.3} A · det(R)={:+.6} · WC_F1={:.4} ({}/{})",
+                    c.matched_nucleotides, c.lddt_rna, c.tm_score_c3_prime, c.rmsd_c3_prime, c.det_rotation, c.wc_f1, c.wc_pairs_preserved, c.wc_pairs_ref
+                );
+            }
+            if let Some(ref p) = pni_out {
+                println!(
+                    "  Protein-NA PNI  : lDDT-PNI={:.4} ({} pairs <6A) · fnat={:.4} ({}/{}) · clashes(<2A)={} (min={:.3} A) · valid={}",
+                    p.lddt_pni, p.n_interface_pairs, p.fnat, p.native_contacts_preserved, p.native_contacts_ref, p.inter_chain_clashes, p.min_inter_chain_dist, p.interface_valid
+                );
+            }
+            println!("  Epistemic Scope : Nucleic geometry, cWW base pairing & PNI check only; does NOT prove cellular folding kinetics or catalytic activity.");
+            println!("  Elapsed         : {:.2} ms", t0.elapsed().as_secs_f64() * 1e3);
+        }
+        if gate_failed {
+            std::process::exit(2);
+        }
+        return;
+    }
+
+    if args.len() >= 3 && args[1] == "ro-crate" {
+        let path = &args[2];
+        let orcid = flag_value(&args, "--orcid").unwrap_or("0009-0009-0139-3700");
+        let author = flag_value(&args, "--author").unwrap_or("Alexei Lemos Cavalcante Ferreira");
+        let summary = flag_value(&args, "--summary").unwrap_or("Verified scientific artifact bundle");
+        let date_iso = flag_value(&args, "--date").unwrap_or("2026-12-01");
+        let out_path = flag_value(&args, "--out");
+        let bytes = match fs::read(path) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", path, e);
+                std::process::exit(1);
+            }
+        };
+        let fname = std::path::Path::new(path)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(path);
+        match build_ro_crate_metadata_json(fname, &bytes, author, orcid, summary, date_iso) {
+            Ok(json) => {
+                if let Some(op) = out_path {
+                    if let Err(e) = fs::write(op, &json) {
+                        eprintln!("error: failed to write '{}': {}", op, e);
+                        std::process::exit(1);
+                    }
+                    println!("W3C RO-Crate 1.1 manifest written: {} (sha256={})", op, sha256_hex(&bytes));
+                } else {
+                    println!("{}", json);
+                }
+            }
+            Err(e) => {
+                eprintln!("error: RO-Crate provenance gate rejected: {}", e);
+                std::process::exit(2);
+            }
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "audit-shard" {
         let model_path = &args[2];
         let ref_path = match flag_value(&args, "--ref") {
@@ -1051,9 +1207,10 @@ fn main() {
     let pb = run_casp16_posebusters_severe_testing_battery(false, false);
     let sym = run_symmetry_topology_severe_testing_battery(false, false);
     let ifc = run_multimer_interface_severe_testing_battery(false, false);
-    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed;
-    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed;
-    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants;
+    let na = run_nucleic_acid_severe_testing_battery(false, false);
+    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed;
+    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed;
+    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants;
 
     println!("Tupã Epistemic Verifier v{} (100% std-Rust · Zero Cloud · GPL-3.0-or-later)", VERSION);
     println!("  • LogSumExp Cross-Entropy : {:.4} bits (τ*=0.43) vs {:.4} bits (raw τ=1.00)", ce_cal, ce_raw);
