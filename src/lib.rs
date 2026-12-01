@@ -902,7 +902,7 @@ elab "kexactB" t:term : tactic => do
     #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
         assert_eq!(wasm_verifier_version_hex(), 0x0005_0000);
-        assert_eq!(wasm_structural_severe_testing_selftest(0), 45);
+        assert_eq!(wasm_structural_severe_testing_selftest(0), 50);
         assert!(wasm_structural_severe_testing_selftest(1) < 0);
         assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
         assert!((wasm_tm_score_d0(100) - tm_score_d0(100)).abs() < 1.0e-12);
@@ -910,6 +910,10 @@ elab "kexactB" t:term : tactic => do
         assert!((wasm_dockq_score(0.5, 1.5, 8.5) - 0.5).abs() < 1.0e-12);
         assert_eq!(wasm_wc_c1_distance_ok(10.6), 1);
         assert_eq!(wasm_wc_c1_distance_ok(15.0), 0);
+        assert_eq!(wasm_peptide_omega_class(179.0, 0), 0);
+        assert_eq!(wasm_peptide_omega_class(4.0, 1), 1);
+        assert_eq!(wasm_peptide_omega_class(4.0, 0), 2);
+        assert_eq!(wasm_peptide_omega_class(88.0, 0), 3);
         assert!((wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0).abs() < 1.0e-12);
         assert!(wasm_tsallis_two_class_bits(0.9, 2.0) < wasm_tsallis_two_class_bits(0.1, 2.0));
     }
@@ -1090,9 +1094,10 @@ pub extern "C" fn wasm_verifier_version_hex() -> u32 {
     0x0005_0000
 }
 
-/// Runs all nine biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
-/// CAPRI/DockQ v2 multimer, RNA/DNA nucleic-acid & universal assembly severe-testing batteries
-/// (Waves 56–64). Returns total mutants killed (`45`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
+/// Runs all ten biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
+/// CAPRI/DockQ v2 multimer, RNA/DNA nucleic-acid, universal assembly & Engh-Huber/omega shard
+/// severe-testing batteries (Waves 56–65). Returns total mutants killed (`50`) on full
+/// `S_Mayo = 1.0000` pass, or negative fail-closed.
 #[no_mangle]
 pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> i32 {
     let fault = allow_faults != 0;
@@ -1105,6 +1110,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
     let b7 = run_multimer_interface_severe_testing_battery(fault, false);
     let b8 = run_nucleic_acid_severe_testing_battery(fault, false);
     let b9 = run_assembly_severe_testing_battery(fault, false);
+    let b10 = run_peptide_omega_and_assembly_shard_battery(fault, false);
     if fault
         || !b1.passed
         || !b2.passed
@@ -1115,6 +1121,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         || !b7.passed
         || !b8.passed
         || !b9.passed
+        || !b10.passed
     {
         return -1;
     }
@@ -1126,7 +1133,15 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         + b6.mutants_killed
         + b7.mutants_killed
         + b8.mutants_killed
-        + b9.mutants_killed) as i32
+        + b9.mutants_killed
+        + b10.mutants_killed) as i32
+}
+
+/// IUPAC peptide omega torsion classifier exported for WebAssembly callers:
+/// `0` = trans (`|omega|>150`), `1` = cis-PRO, `2` = cis-nonPRO (fault), `3` = twisted (fault).
+#[no_mangle]
+pub extern "C" fn wasm_peptide_omega_class(omega_deg: f64, is_proline: i32) -> i32 {
+    classify_peptide_omega_deg(omega_deg, is_proline != 0)
 }
 
 /// Leontis & Westhof (2001) canonical `cWW` Watson-Crick `C1'-C1'` distance gate (`1` if `[8.5, 12.5] A`).

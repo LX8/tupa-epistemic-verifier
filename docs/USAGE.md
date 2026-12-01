@@ -17,7 +17,7 @@ cargo run --release -- riemann-audit
 # Audit an untrusted Lean 4 file against soundness holes & toolchain advisories
 cargo run --release -- audit-lean path/to/Solution.lean --toolchain leanprover/lean4:v4.33.1
 
-# Offline biomolecular, spatial/parallel HPC, CASP16, CAPRI, RNA/DNA & universal assembly battery (45/45 mutants killed, S_Mayo = 1.0000)
+# Offline biomolecular, spatial/parallel HPC, CASP16, CAPRI, RNA/DNA, universal assembly & Engh-Huber/omega battery (50/50 mutants killed, S_Mayo = 1.0000)
 cargo run --release -- structural-selftest
 
 # Reproducible O(N^2) vs 3D spatial voxel SoA & multi-core lock-free work-stealing benchmarks
@@ -37,15 +37,16 @@ cargo run --release -- audit-interface pred_dimer.cif --ref pdb_00002hhb.cif --c
 # Audit an RNA/DNA chain (lDDT-RNA 30A + C3' TM-score + Leontis-Westhof cWW pairs) & protein-nucleic interface (lDDT-PNI)
 cargo run --release -- audit-nucleic pdb_00001urn.cif --chain P --ref pdb_00001urn.cif --protein-chain A --json
 
-# Zero-flag multi-entity mmCIF inventory & universal macromolecular assembly audit (proteins, PPIs, RNA/DNA, PNIs, ligands)
+# Zero-flag multi-entity mmCIF inventory & universal macromolecular assembly + heavy clashscore + auto RO-Crate 1.1 audit
 cargo run --release -- inspect-mmcif pdb_00002hhb.cif --json
-cargo run --release -- audit-assembly pdb_00002hhb.cif --ref pdb_00002hhb.cif --json
+cargo run --release -- audit-assembly pdb_00002hhb.cif --ref pdb_00002hhb.cif --ro-crate ro-crate-metadata.json --json
 
 # Emit a fail-closed W3C RO-Crate 1.1 JSON-LD provenance manifest (FIPS 180-4 SHA-256 + ISO 7064 ORCID guard)
 cargo run --release -- ro-crate pdb_00001urn.cif --out ro-crate-metadata.json
 
-# Audit concatenated multi-entry mmCIF shards in parallel (Lustre-friendly zero-copy stream)
+# Audit concatenated multi-entry mmCIF shards in parallel (protein chain mode OR zero-flag --assembly mode with auto RO-Crate)
 cargo run --release -- audit-shard models_shard.cif --ref refs_shard.cif --chain A --json
+cargo run --release -- audit-shard models_shard.cif --assembly --threads 4 --ro-crate shard-ro-crate.json --json
 
 # Universal 5-order Vovk/CTW compression + FIPS 180-4 SHA-256 provenance digest
 cargo run --release -- compress path/to/dataset.csv

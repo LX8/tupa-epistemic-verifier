@@ -6632,6 +6632,565 @@ pub fn run_assembly_severe_testing_battery(
     }
 }
 
+// =============================================================================
+// Wave 65 (Engh & Huber 1991 Backbone Geometry + Peptide Omega Torsion Auditor +
+// O(N) Spatial Heavy-Atom MolProbity Clashscore + Parallel Multi-Entity Assembly
+// Shard Verifier):
+//   - Engh & Huber (1991), Acta Cryst. A47:392-400, doi:10.1107/S0108767391001071
+//   - Williams et al. (2018), Protein Sci. 27:293-315, doi:10.1002/pro.3330
+// =============================================================================
+
+/// Classifies a peptide bond omega torsion (`CA(i)-C(i)-N(i+1)-CA(i+1)`) in degrees:
+/// `0` = canonical `trans` (`|omega| > 150 deg`),
+/// `1` = biologically allowed `cis-PRO` (`|omega| < 30 deg` before Proline),
+/// `2` = unphysical `cis-nonPRO` (`|omega| < 30 deg` before non-Proline),
+/// `3` = severely `twisted` peptide plane (`30 <= |omega| <= 150 deg`).
+#[inline]
+pub fn classify_peptide_omega_deg(omega_deg: f64, is_proline: bool) -> i32 {
+    if !omega_deg.is_finite() {
+        return 3;
+    }
+    let a = omega_deg.abs();
+    if a > 150.0 {
+        0
+    } else if a < 30.0 {
+        if is_proline { 1 } else { 2 }
+    } else {
+        3
+    }
+}
+
+/// Engh & Huber (1991) backbone bond-length & IUPAC peptide-plane omega torsion audit report.
+#[derive(Clone, Debug)]
+pub struct PeptideBondGeometryReport {
+    pub peptide_bonds_evaluated: usize,
+    pub trans_peptides: usize,
+    pub cis_proline: usize,
+    pub cis_non_proline: usize,
+    pub twisted_peptides: usize,
+    pub engh_huber_bond_outliers: usize,
+    pub max_bond_deviation_angstrom: f64,
+    pub peptide_geometry_ok: bool,
+}
+
+/// Audits consecutive peptide bonds `(i, i+1)` for IUPAC omega planarity (`CA-C-N-CA`)
+/// and Engh & Huber (1991) backbone bond lengths (`N-CA = 1.458 A`, `CA-C = 1.525 A`,
+/// `C-N = 1.329 A`, tolerance `+/- 0.15 A`).
+pub fn audit_peptide_omega_and_bonds(chain: &[ProteinBackboneResidue]) -> PeptideBondGeometryReport {
+    let mut peptide_bonds_evaluated = 0usize;
+    let mut trans_peptides = 0usize;
+    let mut cis_proline = 0usize;
+    let mut cis_non_proline = 0usize;
+    let mut twisted_peptides = 0usize;
+    let mut engh_huber_bond_outliers = 0usize;
+    let mut max_dev = 0.0f64;
+
+    const L_NCA: f64 = 1.458;
+    const L_CAC: f64 = 1.525;
+    const L_CN: f64 = 1.329;
+    const TOL: f64 = 0.15;
+
+    for r in chain {
+        if let Some(n) = r.n {
+            let dev = (vec3_dist(n, r.ca) - L_NCA).abs();
+            if dev > max_dev { max_dev = dev; }
+            if dev > TOL { engh_huber_bond_outliers += 1; }
+        }
+        if let Some(c) = r.c {
+            let dev = (vec3_dist(r.ca, c) - L_CAC).abs();
+            if dev > max_dev { max_dev = dev; }
+            if dev > TOL { engh_huber_bond_outliers += 1; }
+        }
+    }
+
+    for w in chain.windows(2) {
+        if w[1].seq_id != w[0].seq_id + 1 {
+            continue;
+        }
+        let (Some(c0), Some(n1)) = (w[0].c, w[1].n) else {
+            continue;
+        };
+        let d_cn = vec3_dist(c0, n1);
+        let dev_cn = (d_cn - L_CN).abs();
+        if dev_cn > max_dev { max_dev = dev_cn; }
+        if dev_cn > TOL {
+            engh_huber_bond_outliers += 1;
+        }
+        let omega = protein_dihedral_deg(w[0].ca, c0, n1, w[1].ca);
+        let is_pro = &w[1].comp_id == b"PRO";
+        peptide_bonds_evaluated += 1;
+        match classify_peptide_omega_deg(omega, is_pro) {
+            0 => trans_peptides += 1,
+            1 => cis_proline += 1,
+            2 => cis_non_proline += 1,
+            _ => twisted_peptides += 1,
+        }
+    }
+
+    let peptide_geometry_ok =
+        cis_non_proline == 0 && twisted_peptides == 0 && engh_huber_bond_outliers == 0;
+    PeptideBondGeometryReport {
+        peptide_bonds_evaluated,
+        trans_peptides,
+        cis_proline,
+        cis_non_proline,
+        twisted_peptides,
+        engh_huber_bond_outliers,
+        max_bond_deviation_angstrom: max_dev,
+        peptide_geometry_ok,
+    }
+}
+
+/// All-heavy-atom spatial clashscore report across a full mmCIF assembly (MolProbity-style clashes per 1,000 heavy atoms).
+#[derive(Clone, Debug)]
+pub struct AssemblyClashscoreReport {
+    pub heavy_atoms: usize,
+    pub severe_clashes: usize,
+    pub clashscore_per_1000: f64,
+    pub min_nonbonded_dist: f64,
+    pub clashscore_ok: bool,
+}
+
+/// Computes an $O(N)$ `SpatialVoxelGrid3D` all-heavy-atom severe clashscore across all polymer
+/// (`ATOM`) and non-solvent (`HETATM`) heavy atoms in Model 1 of an mmCIF file.
+/// Skips same-residue pairs, covalently adjacent polymer residues (`|Δseq| <= 1`), and metal
+/// coordination (`>= 1.75 A`), flagging genuine non-bonded heavy-atom steric collisions
+/// (`d < overlap_cutoff_angstrom`, default `1.85 A`).
+pub fn audit_mmcif_heavy_atom_clashscore(
+    cif_src: &str,
+    overlap_cutoff_angstrom: f64,
+) -> AssemblyClashscoreReport {
+    struct HeavyAtomRec {
+        chain: String,
+        seq: i32,
+        is_atom: bool,
+        comp: String,
+        elem: String,
+        pos: [f64; 3],
+    }
+
+    let mut atoms: Vec<HeavyAtomRec> = Vec::new();
+    let mut in_loop = false;
+    let mut headers: Vec<&str> = Vec::new();
+    let mut in_rows = false;
+    let (mut i_grp, mut i_atm, mut i_alt, mut i_cmp, mut i_lasym, mut i_aasym, mut i_lseq, mut i_aseq, mut i_x, mut i_y, mut i_z, mut i_elm, mut i_mod) =
+        (None, None, None, None, None, None, None, None, None, None, None, None, None);
+
+    for raw in cif_src.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            if in_rows { break; }
+            continue;
+        }
+        if line == "loop_" {
+            in_loop = true;
+            headers.clear();
+            in_rows = false;
+            continue;
+        }
+        if in_loop && line.starts_with("_atom_site.") {
+            headers.push(line);
+            continue;
+        }
+        if in_loop && !headers.is_empty() && !line.starts_with('_') {
+            in_loop = false;
+            in_rows = true;
+            for (idx, h) in headers.iter().enumerate() {
+                match *h {
+                    "_atom_site.group_PDB" => i_grp = Some(idx),
+                    "_atom_site.label_atom_id" => i_atm = Some(idx),
+                    "_atom_site.label_alt_id" => i_alt = Some(idx),
+                    "_atom_site.label_comp_id" => i_cmp = Some(idx),
+                    "_atom_site.label_asym_id" => i_lasym = Some(idx),
+                    "_atom_site.auth_asym_id" => i_aasym = Some(idx),
+                    "_atom_site.label_seq_id" => i_lseq = Some(idx),
+                    "_atom_site.auth_seq_id" => i_aseq = Some(idx),
+                    "_atom_site.Cartn_x" => i_x = Some(idx),
+                    "_atom_site.Cartn_y" => i_y = Some(idx),
+                    "_atom_site.Cartn_z" => i_z = Some(idx),
+                    "_atom_site.type_symbol" => i_elm = Some(idx),
+                    "_atom_site.pdbx_PDB_model_num" => i_mod = Some(idx),
+                    _ => {}
+                }
+            }
+        }
+        if in_rows {
+            if line.starts_with("data_") || line.starts_with('_') { break; }
+            let toks = split_mmcif_tokens(line);
+            if toks.len() < headers.len() { continue; }
+            if let Some(im) = i_mod {
+                if toks[im] != "1" { continue; }
+            }
+            if let Some(ia) = i_alt {
+                let alt = toks[ia];
+                if alt != "." && alt != "?" && alt != "A" { continue; }
+            }
+            let grp = i_grp.map(|i| toks[i]).unwrap_or("ATOM");
+            let is_atom = grp == "ATOM";
+            if !is_atom && grp != "HETATM" { continue; }
+            let comp = i_cmp.map(|i| toks[i]).unwrap_or("");
+            if !is_atom && is_solvent_or_buffer_comp(comp) { continue; }
+            let atom_id = i_atm.map(|i| toks[i]).unwrap_or("");
+            let elem = i_elm
+                .map(|i| toks[i].trim_matches('"').trim_matches('\'').to_ascii_uppercase())
+                .unwrap_or_else(|| atom_id.chars().take(1).collect::<String>().to_ascii_uppercase());
+            if elem == "H" || elem == "D" || atom_id.starts_with('H') { continue; }
+            let (Some(ix), Some(iy), Some(iz)) = (i_x, i_y, i_z) else { continue };
+            let (Ok(x), Ok(y), Ok(z)) = (toks[ix].parse::<f64>(), toks[iy].parse::<f64>(), toks[iz].parse::<f64>()) else {
+                continue;
+            };
+            let chain = i_aasym
+                .map(|i| toks[i])
+                .filter(|s| !s.is_empty() && *s != "." && *s != "?")
+                .or_else(|| i_lasym.map(|i| toks[i]))
+                .unwrap_or("A")
+                .to_string();
+            let seq = i_aseq
+                .and_then(|i| toks[i].parse::<i32>().ok())
+                .or_else(|| i_lseq.and_then(|i| toks[i].parse::<i32>().ok()))
+                .unwrap_or(0);
+            atoms.push(HeavyAtomRec {
+                chain,
+                seq,
+                is_atom,
+                comp: comp.to_string(),
+                elem,
+                pos: [x, y, z],
+            });
+        }
+    }
+
+    let n = atoms.len();
+    if n == 0 {
+        return AssemblyClashscoreReport {
+            heavy_atoms: 0,
+            severe_clashes: 0,
+            clashscore_per_1000: 0.0,
+            min_nonbonded_dist: f64::INFINITY,
+            clashscore_ok: false,
+        };
+    }
+
+    let cutoff = overlap_cutoff_angstrom.max(0.5);
+    let cutoff_sq = cutoff * cutoff;
+    let soa = SoaCoords3D {
+        xs: atoms.iter().map(|a| a.pos[0]).collect(),
+        ys: atoms.iter().map(|a| a.pos[1]).collect(),
+        zs: atoms.iter().map(|a| a.pos[2]).collect(),
+    };
+    let mut clashes = 0usize;
+    let mut min_d = f64::INFINITY;
+
+    let mut eval_pair = |i: usize, j: usize| {
+        let a = &atoms[i];
+        let b = &atoms[j];
+        if a.chain == b.chain {
+            if a.seq == b.seq && a.comp == b.comp {
+                return;
+            }
+            if a.is_atom && b.is_atom && (a.seq - b.seq).abs() <= 1 {
+                return;
+            }
+            if !a.is_atom && !b.is_atom && a.comp == b.comp {
+                return;
+            }
+        }
+        let dx = a.pos[0] - b.pos[0];
+        let dy = a.pos[1] - b.pos[1];
+        let dz = a.pos[2] - b.pos[2];
+        let d2 = dx * dx + dy * dy + dz * dz;
+        if d2 < min_d * min_d {
+            let d = d2.sqrt();
+            if d < min_d { min_d = d; }
+        }
+        if d2 < cutoff_sq {
+            let d = d2.sqrt();
+            if (a.elem == "FE" || b.elem == "FE" || a.elem == "ZN" || b.elem == "ZN" || a.elem == "MG" || b.elem == "MG")
+                && d >= 1.75
+            {
+                return;
+            }
+            clashes += 1;
+        }
+    };
+
+    if let Some(grid) = SpatialVoxelGrid3D::build(&soa, cutoff.max(2.5)) {
+        for c_idx in 0..grid.n_cells() {
+            let (s_a, e_a) = grid.cell_range(c_idx);
+            for pa in s_a..e_a {
+                let ia = grid.atom_indices[pa] as usize;
+                for pb in (pa + 1)..e_a {
+                    eval_pair(ia, grid.atom_indices[pb] as usize);
+                }
+            }
+            let [cx, cy, cz] = grid.cell_coords[c_idx];
+            for &(ox, oy, oz) in &HALF_SHELL_OFFSETS_13 {
+                let (nx, ny, nz) = (cx as i64 + ox, cy as i64 + oy, cz as i64 + oz);
+                if nx < 0
+                    || ny < 0
+                    || nz < 0
+                    || nx > SPATIAL_MAX_CELL_COORD as i64
+                    || ny > SPATIAL_MAX_CELL_COORD as i64
+                    || nz > SPATIAL_MAX_CELL_COORD as i64
+                {
+                    continue;
+                }
+                if let Some(nb_idx) = grid.lookup_cell(nx as u32, ny as u32, nz as u32) {
+                    let (s_b, e_b) = grid.cell_range(nb_idx);
+                    for pa in s_a..e_a {
+                        let ia = grid.atom_indices[pa] as usize;
+                        for pb in s_b..e_b {
+                            eval_pair(ia, grid.atom_indices[pb] as usize);
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        for i in 0..n {
+            for j in (i + 1)..n {
+                eval_pair(i, j);
+            }
+        }
+    }
+
+    let clashscore = 1000.0 * (clashes as f64) / (n as f64);
+    AssemblyClashscoreReport {
+        heavy_atoms: n,
+        severe_clashes: clashes,
+        clashscore_per_1000: clashscore,
+        min_nonbonded_dist: min_d,
+        clashscore_ok: clashes == 0,
+    }
+}
+
+/// Per-entry result emitted by the lock-free multi-core universal assembly shard verifier.
+#[derive(Clone, Debug)]
+pub struct AssemblyShardEntryResult {
+    pub label: String,
+    pub sha256: String,
+    pub report: AssemblyAuditReport,
+    pub clashscore: AssemblyClashscoreReport,
+    pub quarantined: bool,
+}
+
+/// Audits a concatenated multi-entry mmCIF shard stream via full zero-flag multi-entity
+/// assembly verification (`audit_macromolecular_assembly` + `audit_mmcif_heavy_atom_clashscore`)
+/// across `num_threads` workers using lock-free `AtomicUsize` work-stealing (`std::thread::scope`,
+/// with deterministic serial fallback on `wasm32`). Works with or without a matching reference shard.
+pub fn audit_mmcif_assembly_shard_parallel(
+    model_shard_src: &str,
+    ref_shard_src: Option<&str>,
+    num_threads: usize,
+) -> Vec<AssemblyShardEntryResult> {
+    let mod_blocks = split_mmcif_datablocks(model_shard_src);
+    if mod_blocks.is_empty() {
+        return Vec::new();
+    }
+    let ref_blocks = ref_shard_src.map(split_mmcif_datablocks).unwrap_or_default();
+    let ref_map: std::collections::HashMap<&str, &str> = ref_blocks
+        .iter()
+        .map(|b| (b.id, b.content))
+        .collect();
+
+    let eval_one = |idx: usize| -> AssemblyShardEntryResult {
+        let blk = &mod_blocks[idx];
+        let lbl = blk.id;
+        let mtxt = blk.content;
+        let rtxt = ref_map
+            .get(lbl)
+            .copied()
+            .or_else(|| ref_blocks.get(idx).map(|r| r.content));
+        let digest = crate::sha256_hex(mtxt.as_bytes());
+        let rep = audit_macromolecular_assembly(mtxt, rtxt);
+        let cs = audit_mmcif_heavy_atom_clashscore(mtxt, 1.85);
+        let quarantined = !rep.assembly_passed || !cs.clashscore_ok;
+        AssemblyShardEntryResult {
+            label: lbl.to_string(),
+            sha256: digest,
+            report: rep,
+            clashscore: cs,
+            quarantined,
+        }
+    };
+
+    let n = mod_blocks.len();
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = num_threads;
+        return (0..n).map(eval_one).collect();
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let workers = num_threads.max(1).min(n);
+        if workers <= 1 {
+            return (0..n).map(eval_one).collect();
+        }
+        let next_idx = std::sync::atomic::AtomicUsize::new(0);
+        let mut results: Vec<Option<AssemblyShardEntryResult>> = (0..n).map(|_| None).collect();
+        let shards_out: Vec<Vec<(usize, AssemblyShardEntryResult)>> = std::thread::scope(|s| {
+            let mut handles = Vec::with_capacity(workers);
+            for _ in 0..workers {
+                let next_ref = &next_idx;
+                let eval_ref = &eval_one;
+                handles.push(s.spawn(move || {
+                    let mut local = Vec::new();
+                    loop {
+                        let i = next_ref.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if i >= n { break; }
+                        local.push((i, eval_ref(i)));
+                    }
+                    local
+                }));
+            }
+            handles.into_iter().map(|h| h.join().expect("assembly shard worker")).collect()
+        });
+        for chunk in shards_out {
+            for (i, res) in chunk {
+                results[i] = Some(res);
+            }
+        }
+        results.into_iter().map(|o| o.expect("all shard entries populated")).collect()
+    }
+}
+
+/// Wave-65 Severe-Testing Battery: Engh & Huber (1991) Backbone Bond-Lengths, IUPAC Peptide Omega
+/// Torsions (`cis-nonPRO` vs allowed `cis-PRO` vs `twisted`), $O(N)$ Heavy-Atom Assembly Clashscore,
+/// and Lock-Free Multi-Core Universal Assembly Shard Verification. Kills 5/5 mutants (`S_Mayo = 1.0000`).
+pub fn run_peptide_omega_and_assembly_shard_battery(
+    allow_omega_fault: bool,
+    allow_shard_fault: bool,
+) -> StructuralSevereTestReceipt {
+    let build_peptide = |omega_deg: f64, res6_comp: [u8; 3], cn_len: f64| -> Vec<ProteinBackboneResidue> {
+        let mut out = Vec::with_capacity(12);
+        let (l_nca, l_cac, l_cn0) = (1.458f64, 1.525f64, 1.329f64);
+        let (ang_ncac, ang_cacn, ang_cnca) = (111.2f64, 116.2f64, 121.7f64);
+        let mut n_pos = [0.0f64, 0.0, 0.0];
+        let mut ca_pos = [l_nca, 0.0, 0.0];
+        let th0 = (180.0 - ang_ncac).to_radians();
+        let mut c_pos = [l_nca + l_cac * th0.cos(), l_cac * th0.sin(), 0.0];
+        out.push(ProteinBackboneResidue {
+            seq_id: 1, comp_id: *b"ALA", n: Some(n_pos), ca: ca_pos, c: Some(c_pos), plddt: 95.0,
+        });
+        for i in 1..12 {
+            let this_cn = if i == 5 { cn_len } else { l_cn0 };
+            let this_om = if i == 5 { omega_deg } else { 180.0 };
+            let next_n = nerf_place(n_pos, ca_pos, c_pos, this_cn, ang_cacn, -47.0);
+            let next_ca = nerf_place(ca_pos, c_pos, next_n, l_nca, ang_cnca, this_om);
+            let next_c = nerf_place(c_pos, next_n, next_ca, l_cac, ang_ncac, -57.0);
+            n_pos = next_n;
+            ca_pos = next_ca;
+            c_pos = next_c;
+            out.push(ProteinBackboneResidue {
+                seq_id: (i as i32) + 1,
+                comp_id: if i == 5 { res6_comp } else { *b"ALA" },
+                n: Some(n_pos), ca: ca_pos, c: Some(c_pos), plddt: 95.0,
+            });
+        }
+        out
+    };
+
+    let trans_ok = audit_peptide_omega_and_bonds(&build_peptide(180.0, *b"ALA", 1.329));
+    let cis_pro_ok = audit_peptide_omega_and_bonds(&build_peptide(0.0, *b"PRO", 1.329));
+
+    let make_entry = |name: &str, buckle_ring: f64, inject_clash: bool| -> String {
+        let chain = build_ideal_alpha_helix_backbone(16, 94.0);
+        let mut s = format!(
+            "data_{name}\nloop_\n_atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n_atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.B_iso_or_equiv\n_atom_site.type_symbol\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n"
+        );
+        for r in &chain {
+            if let Some(n) = r.n {
+                s.push_str(&format!("ATOM N . ALA A {} {:.3} {:.3} {:.3} 94.0 N A 1\n", r.seq_id, n[0], n[1], n[2]));
+            }
+            s.push_str(&format!("ATOM CA . ALA A {} {:.3} {:.3} {:.3} 94.0 C A 1\n", r.seq_id, r.ca[0], r.ca[1], r.ca[2]));
+            if let Some(c) = r.c {
+                s.push_str(&format!("ATOM C . ALA A {} {:.3} {:.3} {:.3} 94.0 C A 1\n", r.seq_id, c[0], c[1], c[2]));
+            }
+        }
+        if inject_clash {
+            let p = chain[7].ca;
+            s.push_str(&format!("ATOM CA . ALA B 1 {:.3} {:.3} {:.3} 90.0 C B 1\n", p[0] + 1.10, p[1], p[2]));
+        }
+        for k in 0..6 {
+            let (sa, ca) = ((k as f64) * core::f64::consts::FRAC_PI_3).sin_cos();
+            let b = if k == 0 { buckle_ring } else { 0.0 };
+            s.push_str(&format!(
+                "HETATM C{} . BNZ A . {:.3} {:.3} {:.3} 20.0 C A 1\n",
+                k + 1, 20.0 + 1.40 * ca, 20.0 + 1.40 * sa, 10.0 + b
+            ));
+        }
+        s.push_str("#\n");
+        s
+    };
+
+    let clean_shard = format!(
+        "{}{}{}{}",
+        make_entry("E1", 0.0, false),
+        make_entry("E2", 0.0, false),
+        make_entry("E3", 0.0, false),
+        make_entry("E4", 0.0, false),
+    );
+    let ser_clean = audit_mmcif_assembly_shard_parallel(&clean_shard, Some(&clean_shard), 1);
+    let par_clean = audit_mmcif_assembly_shard_parallel(&clean_shard, Some(&clean_shard), 4);
+    let pos_ok = trans_ok.peptide_geometry_ok
+        && trans_ok.trans_peptides == 11
+        && cis_pro_ok.peptide_geometry_ok
+        && cis_pro_ok.cis_proline == 1
+        && cis_pro_ok.cis_non_proline == 0
+        && ser_clean.len() == 4
+        && par_clean.len() == 4
+        && ser_clean.iter().all(|r| !r.quarantined && r.clashscore.clashscore_ok)
+        && par_clean.iter().zip(ser_clean.iter()).all(|(a, b)| a.label == b.label && a.quarantined == b.quarantined && a.sha256 == b.sha256);
+
+    // Mutant 1: Unphysical cis non-proline peptide bond (omega = 0 deg on ALA-ALA)
+    let m1_rep = audit_peptide_omega_and_bonds(&build_peptide(0.0, *b"ALA", 1.329));
+    let m1_caught = !allow_omega_fault && !m1_rep.peptide_geometry_ok && m1_rep.cis_non_proline == 1;
+
+    // Mutant 2: Severely twisted peptide bond (omega = 90 deg)
+    let m2_rep = audit_peptide_omega_and_bonds(&build_peptide(90.0, *b"ALA", 1.329));
+    let m2_caught = !allow_omega_fault && !m2_rep.peptide_geometry_ok && m2_rep.twisted_peptides == 1;
+
+    // Mutant 3: Stretched Engh-Huber C-N peptide bond (2.10 A vs 1.329 A)
+    let m3_rep = audit_peptide_omega_and_bonds(&build_peptide(180.0, *b"ALA", 2.10));
+    let m3_caught = !allow_omega_fault && !m3_rep.peptide_geometry_ok && m3_rep.engh_huber_bond_outliers >= 1;
+
+    // Mutant 4: Hidden warped ligand ring planted inside entry #3 of 4-entry parallel assembly shard
+    let defect_shard = format!(
+        "{}{}{}{}",
+        make_entry("E1", 0.0, false),
+        make_entry("E2", 0.0, false),
+        make_entry("E3", 0.65, false),
+        make_entry("E4", 0.0, false),
+    );
+    let ser_def = audit_mmcif_assembly_shard_parallel(&defect_shard, Some(&clean_shard), 1);
+    let par_def = audit_mmcif_assembly_shard_parallel(&defect_shard, Some(&clean_shard), 4);
+    let q_flags: Vec<bool> = par_def.iter().map(|r| r.quarantined).collect();
+    let ser_flags: Vec<bool> = ser_def.iter().map(|r| r.quarantined).collect();
+    let m4_caught = !allow_shard_fault && q_flags == vec![false, false, true, false] && q_flags == ser_flags;
+
+    // Mutant 5: Heavy-atom interpenetration clashscore spike (> 10 / 1,000 atoms)
+    let clash_cif = make_entry("CLASH", 0.0, true);
+    let cs_rep = audit_mmcif_heavy_atom_clashscore(&clash_cif, 1.85);
+    let m5_caught = !allow_shard_fault && !cs_rep.clashscore_ok && cs_rep.severe_clashes >= 1 && cs_rep.clashscore_per_1000 > 10.0;
+
+    let locked = !allow_omega_fault && !allow_shard_fault;
+    let mutants_killed = [m1_caught, m2_caught, m3_caught, m4_caught, m5_caught]
+        .iter()
+        .filter(|&&b| b)
+        .count();
+    let s_mayo = mutants_killed as f64 / 5.0;
+
+    StructuralSevereTestReceipt {
+        positive_control_ok: pos_ok,
+        mutants_killed,
+        total_mutants: 5,
+        mayo_severity_power: s_mayo,
+        epistemic_demarcation_locked: locked,
+        passed: pos_ok && mutants_killed == 5 && locked,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -6981,5 +7540,22 @@ ATOM \"C3'\" . C R 2 5.0 0.5 0.0 92.0 C R 1
         assert!(!is_solvent_or_buffer_comp("641"));
         assert!(!is_solvent_or_buffer_comp("HEM"));
         assert!(!is_solvent_or_buffer_comp("NAD"));
+    }
+
+    #[test]
+    fn test_wave65_engh_huber_omega_clashscore_and_assembly_shard() {
+        let ok = run_peptide_omega_and_assembly_shard_battery(false, false);
+        assert!(ok.passed, "Wave 65 peptide omega & assembly shard battery must pass: {:?}", ok);
+        assert_eq!(ok.mutants_killed, 5);
+        assert!((ok.mayo_severity_power - 1.0).abs() < 1.0e-12);
+        assert!(!run_peptide_omega_and_assembly_shard_battery(true, false).passed);
+        assert!(!run_peptide_omega_and_assembly_shard_battery(false, true).passed);
+
+        assert_eq!(classify_peptide_omega_deg(178.0, false), 0);
+        assert_eq!(classify_peptide_omega_deg(-175.0, true), 0);
+        assert_eq!(classify_peptide_omega_deg(5.0, true), 1);
+        assert_eq!(classify_peptide_omega_deg(5.0, false), 2);
+        assert_eq!(classify_peptide_omega_deg(90.0, false), 3);
+        assert_eq!(classify_peptide_omega_deg(f64::NAN, false), 3);
     }
 }

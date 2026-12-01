@@ -41,13 +41,14 @@ jobs:
             WebAssembly.instantiate(bytes).then(({ instance }) => {
               const e = instance.exports;
               if (e.wasm_verifier_version_hex() !== 0x00050000) throw new Error("version mismatch");
-              if (e.wasm_structural_severe_testing_selftest(0) !== 45) throw new Error("selftest mismatch");
+              if (e.wasm_structural_severe_testing_selftest(0) !== 50) throw new Error("selftest mismatch");
               if (!(e.wasm_structural_severe_testing_selftest(1) < 0)) throw new Error("sabotage did not fail closed");
               if (e.wasm_tm_score_d0(21) !== 0.5) throw new Error("d0 clamp mismatch");
               if (Math.abs(e.wasm_dockq_score(0.5, 1.5, 8.5) - 0.5) > 1e-12) throw new Error("dockq mismatch");
               if (e.wasm_wc_c1_distance_ok(10.6) !== 1 || e.wasm_wc_c1_distance_ok(16.0) !== 0) throw new Error("wc c1 mismatch");
+              if (e.wasm_peptide_omega_class(179.0, 0) !== 0 || e.wasm_peptide_omega_class(4.0, 1) !== 1 || e.wasm_peptide_omega_class(4.0, 0) !== 2 || e.wasm_peptide_omega_class(90.0, 0) !== 3) throw new Error("omega class mismatch");
               if (Math.abs(e.wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0) > 1e-12) throw new Error("ce mismatch");
               if (!(e.wasm_tsallis_two_class_bits(0.9, 2.0) < e.wasm_tsallis_two_class_bits(0.1, 2.0))) throw new Error("tsallis mismatch");
-              console.log("WASM C-ABI 7/7 exports verified live");
+              console.log("WASM C-ABI 8/8 exports verified live");
             });
           '

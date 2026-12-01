@@ -86,12 +86,12 @@ fn test_cli_help_selftest_and_benchmarks() {
     let st = Command::new(bin_path()).arg("structural-selftest").output().expect("selftest");
     assert!(st.status.success(), "stderr: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("45/45 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
+    assert!(st_out.contains("50/50 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
 
     let st_json = Command::new(bin_path()).args(["structural-selftest", "--json"]).output().expect("selftest json");
     assert!(st_json.status.success());
     let sj = String::from_utf8_lossy(&st_json.stdout);
-    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":45"), "got: {}", sj);
+    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":50"), "got: {}", sj);
 
     let bs = Command::new(bin_path())
         .args(["bench-spatial", "--residues", "128"])
@@ -503,19 +503,43 @@ fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
     let insp_out = String::from_utf8_lossy(&insp.stdout);
     assert!(insp_out.contains("\"command\":\"inspect-mmcif\"") && insp_out.contains("\"nucleotides\":12"), "got: {}", insp_out);
 
+    let asm_rc_p = dir.join("assembly-ro-crate.json");
     let asm_ok = Command::new(bin_path())
-        .args(["audit-assembly", ok_p.to_str().unwrap(), "--ref", ok_p.to_str().unwrap(), "--json"])
+        .args(["audit-assembly", ok_p.to_str().unwrap(), "--ref", ok_p.to_str().unwrap(), "--ro-crate", asm_rc_p.to_str().unwrap(), "--json"])
         .output()
         .expect("audit-assembly ok");
     let asm_ok_out = String::from_utf8_lossy(&asm_ok.stdout);
     assert!(asm_ok.status.success(), "assembly ok failed: out={} err={}", asm_ok_out, String::from_utf8_lossy(&asm_ok.stderr));
-    assert!(asm_ok_out.contains("\"schema\":\"tupa.assembly-receipt.v1\"") && asm_ok_out.contains("\"passed\":true"), "got: {}", asm_ok_out);
+    assert!(asm_ok_out.contains("\"schema\":\"tupa.assembly-receipt.v1\"") && asm_ok_out.contains("\"heavy_clashscore\":0.000") && asm_ok_out.contains("\"passed\":true"), "got: {}", asm_ok_out);
+    assert!(fs::read_to_string(&asm_rc_p).expect("read assembly ro-crate").contains("https://w3id.org/ro/crate/1.1/context"));
 
     let asm_bad = Command::new(bin_path())
         .args(["audit-assembly", bad_p.to_str().unwrap()])
         .output()
         .expect("audit-assembly bad");
     assert_eq!(asm_bad.status.code(), Some(2), "broken RNA inside audit-assembly must fail closed exit 2");
+
+    // Wave 65 de-novo parallel multi-entity assembly shard (pass + quarantine fail-closed)
+    let shard_ok_p = dir.join("asm_shard_ok.cif");
+    let shard_bad_p = dir.join("asm_shard_bad.cif");
+    fs::write(&shard_ok_p, format!("{}{}", build_rna("A1", false), build_rna("A2", false))).expect("write asm shard ok");
+    fs::write(&shard_bad_p, format!("{}{}", build_rna("A1", false), build_rna("A2", true))).expect("write asm shard bad");
+
+    let as_ok = Command::new(bin_path())
+        .args(["audit-shard", shard_ok_p.to_str().unwrap(), "--assembly", "--threads", "2", "--json"])
+        .output()
+        .expect("audit-shard assembly ok");
+    let as_ok_out = String::from_utf8_lossy(&as_ok.stdout);
+    assert!(as_ok.status.success(), "assembly shard ok failed: out={} err={}", as_ok_out, String::from_utf8_lossy(&as_ok.stderr));
+    assert!(as_ok_out.contains("\"schema\":\"tupa.assembly-shard-receipt.v1\"") && as_ok_out.contains("\"verified\":2,\"quarantined\":0,\"passed\":true"), "got: {}", as_ok_out);
+
+    let as_bad = Command::new(bin_path())
+        .args(["audit-shard", shard_bad_p.to_str().unwrap(), "--assembly", "--threads", "2", "--json"])
+        .output()
+        .expect("audit-shard assembly bad");
+    let as_bad_out = String::from_utf8_lossy(&as_bad.stdout);
+    assert_eq!(as_bad.status.code(), Some(2), "corrupt assembly shard entry must quarantine exit 2: out={}", as_bad_out);
+    assert!(as_bad_out.contains("\"verified\":1,\"quarantined\":1,\"passed\":false"), "got: {}", as_bad_out);
 
     let _ = fs::remove_dir_all(&dir);
 }
