@@ -80,6 +80,7 @@ fn test_cli_help_selftest_and_benchmarks() {
     assert!(help_out.contains("audit-assembly"));
     assert!(help_out.contains("audit-ensemble"));
     assert!(help_out.contains("audit-chemistry"));
+    assert!(help_out.contains("audit-hbond"));
     assert!(help_out.contains("ro-crate"));
     assert!(help_out.contains("audit-shard"));
     assert!(help_out.contains("bench-spatial"));
@@ -88,12 +89,12 @@ fn test_cli_help_selftest_and_benchmarks() {
     let st = Command::new(bin_path()).arg("structural-selftest").output().expect("selftest");
     assert!(st.status.success(), "stderr: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("60/60 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
+    assert!(st_out.contains("65/65 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
 
     let st_json = Command::new(bin_path()).args(["structural-selftest", "--json"]).output().expect("selftest json");
     assert!(st_json.status.success());
     let sj = String::from_utf8_lossy(&st_json.stdout);
-    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":60"), "got: {}", sj);
+    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":65"), "got: {}", sj);
 
     let bs = Command::new(bin_path())
         .args(["bench-spatial", "--residues", "128"])
@@ -657,6 +658,72 @@ fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
     let c_bad_out = String::from_utf8_lossy(&c_bad.stdout);
     assert_eq!(c_bad.status.code(), Some(2), "floating ZN must fail closed exit 2: out={}", c_bad_out);
     assert!(c_bad_out.contains("\"metal_under_coordinated\":1") && c_bad_out.contains("\"passed\":false"), "got: {}", c_bad_out);
+
+    // Wave 68 audit-hbond CLI positive (canonical helix + salt bridge) + fail-closed like-charge clash
+    let hb_ok_p = dir.join("hb_ok.cif");
+    let hb_bad_p = dir.join("hb_bad.cif");
+    let hb_rc_p = dir.join("hb-ro-crate.json");
+    let build_hb_cif = |like_clash: bool| -> String {
+        let h = build_ideal_alpha_helix_backbone(16, 94.0);
+        let mut s = String::from(
+            "data_HB\nloop_\n\
+             _atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n\
+             _atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n\
+             _atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n\
+             _atom_site.type_symbol\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n",
+        );
+        for i in 0..h.len() {
+            let n = h[i].n.unwrap();
+            let ca = h[i].ca;
+            let c = h[i].c.unwrap();
+            let o = if i + 1 < h.len() {
+                let nn = h[i + 1].n.unwrap();
+                let u1 = [ca[0] - c[0], ca[1] - c[1], ca[2] - c[2]];
+                let l1 = (u1[0]*u1[0] + u1[1]*u1[1] + u1[2]*u1[2]).sqrt();
+                let u2 = [nn[0] - c[0], nn[1] - c[1], nn[2] - c[2]];
+                let l2 = (u2[0]*u2[0] + u2[1]*u2[1] + u2[2]*u2[2]).sqrt();
+                let b = [u1[0]/l1 + u2[0]/l2, u1[1]/l1 + u2[1]/l2, u1[2]/l1 + u2[2]/l2];
+                let lb = (b[0]*b[0] + b[1]*b[1] + b[2]*b[2]).sqrt();
+                [c[0] - 1.231*b[0]/lb, c[1] - 1.231*b[1]/lb, c[2] - 1.231*b[2]/lb]
+            } else {
+                [c[0] + 1.231, c[1], c[2]]
+            };
+            let seq = i + 1;
+            s.push_str(&format!(
+                "ATOM N  . ALA A {seq} {:.3} {:.3} {:.3} N {seq} A 1\n\
+                 ATOM CA . ALA A {seq} {:.3} {:.3} {:.3} C {seq} A 1\n\
+                 ATOM C  . ALA A {seq} {:.3} {:.3} {:.3} C {seq} A 1\n\
+                 ATOM O  . ALA A {seq} {:.3} {:.3} {:.3} O {seq} A 1\n",
+                n[0], n[1], n[2], ca[0], ca[1], ca[2], c[0], c[1], c[2], o[0], o[1], o[2]
+            ));
+        }
+        if like_clash {
+            s.push_str("ATOM OD1 . ASP A 3 40.000 0.000 0.000 O 3 A 1\nATOM OE1 . GLU A 7 42.000 0.000 0.000 O 7 A 1\n");
+        } else {
+            s.push_str("ATOM OD1 . ASP A 3 40.000 0.000 0.000 O 3 A 1\nATOM NZ  . LYS A 7 43.000 0.000 0.000 N 7 A 1\n");
+        }
+        s.push_str("#\n");
+        s
+    };
+    fs::write(&hb_ok_p, build_hb_cif(false)).expect("write hb ok");
+    fs::write(&hb_bad_p, build_hb_cif(true)).expect("write hb bad");
+
+    let h_ok = Command::new(bin_path())
+        .args(["audit-hbond", hb_ok_p.to_str().unwrap(), "--ref", hb_ok_p.to_str().unwrap(), "--ro-crate", hb_rc_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-hbond ok");
+    let h_ok_out = String::from_utf8_lossy(&h_ok.stdout);
+    assert!(h_ok.status.success(), "hbond ok failed: out={} err={}", h_ok_out, String::from_utf8_lossy(&h_ok.stderr));
+    assert!(h_ok_out.contains("\"schema\":\"tupa.hbond-sasa-receipt.v1\"") && h_ok_out.contains("\"salt_bridges\":1") && h_ok_out.contains("\"passed\":true"), "got: {}", h_ok_out);
+    assert!(fs::read_to_string(&hb_rc_p).expect("read hb ro-crate").contains("https://w3id.org/ro/crate/1.1/context"));
+
+    let h_bad = Command::new(bin_path())
+        .args(["audit-hbond", hb_bad_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-hbond bad");
+    let h_bad_out = String::from_utf8_lossy(&h_bad.stdout);
+    assert_eq!(h_bad.status.code(), Some(2), "like-charge clash must fail closed exit 2: out={}", h_bad_out);
+    assert!(h_bad_out.contains("\"like_charge_clashes\":1") && h_bad_out.contains("\"passed\":false"), "got: {}", h_bad_out);
 
     let _ = fs::remove_dir_all(&dir);
 }

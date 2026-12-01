@@ -1052,8 +1052,8 @@ elab "kexactB" t:term : tactic => do
 
     #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
-        assert_eq!(wasm_verifier_version_hex(), 0x0006_0000);
-        assert_eq!(wasm_structural_severe_testing_selftest(0), 60);
+        assert_eq!(wasm_verifier_version_hex(), 0x0007_0000);
+        assert_eq!(wasm_structural_severe_testing_selftest(0), 65);
         assert!(wasm_structural_severe_testing_selftest(1) < 0);
         assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
         assert!((wasm_tm_score_d0(100) - tm_score_d0(100)).abs() < 1.0e-12);
@@ -1072,6 +1072,8 @@ elab "kexactB" t:term : tactic => do
         assert!((wasm_metal_bond_valence(0, 0, 2.08) - ((1.776 - 2.08) / 0.37f64).exp()).abs() < 1.0e-12);
         assert!(wasm_metal_bond_valence(99, 0, 2.0) < 0.0);
         assert!(wasm_metal_bond_valence(0, 99, 2.0) < 0.0);
+        assert!(wasm_dssp_hbond_energy_kcal(2.90, 3.12, 1.89, 4.13) < -2.5);
+        assert!(wasm_dssp_hbond_energy_kcal(4.13, 1.89, 3.12, 2.90) > 2.5);
         assert!((wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0).abs() < 1.0e-12);
         assert!(wasm_tsallis_two_class_bits(0.9, 2.0) < wasm_tsallis_two_class_bits(0.1, 2.0));
     }
@@ -1312,16 +1314,17 @@ pub fn build_ro_crate_metadata_json(
 // WebAssembly / C-ABI Stable Exports (`wasm32-unknown-unknown` & FFI)
 // =============================================================================
 
-/// Packed semantic version (`0x00MM_mmpp` -> `0x0006_0000` for `v0.6.0`).
+/// Packed semantic version (`0x00MM_mmpp` -> `0x0007_0000` for `v0.7.0`).
 #[no_mangle]
 pub extern "C" fn wasm_verifier_version_hex() -> u32 {
-    0x0006_0000
+    0x0007_0000
 }
 
-/// Runs all twelve biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
+/// Runs all thirteen biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
 /// CAPRI/DockQ v2 multimer, RNA/DNA nucleic-acid, universal assembly, Engh-Huber/omega shard,
-/// PDB v3.3 / conformational ensemble, and all-atom MolProbity/BVS severe-testing batteries (Waves 56–67).
-/// Returns total mutants killed (`60`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
+/// PDB v3.3 / conformational ensemble, all-atom MolProbity/BVS, and DSSP H-bond/SASA/BUNS
+/// severe-testing batteries (Waves 56–68).
+/// Returns total mutants killed (`65`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
 #[no_mangle]
 pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> i32 {
     let fault = allow_faults != 0;
@@ -1337,6 +1340,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
     let b10 = run_peptide_omega_and_assembly_shard_battery(fault, false);
     let b11 = run_pdb_and_ensemble_severe_testing_battery(fault, false);
     let b12 = run_all_atom_chemistry_severe_testing_battery(fault, false);
+    let b13 = run_hbond_and_sasa_severe_testing_battery(fault, false);
     if fault
         || !b1.passed
         || !b2.passed
@@ -1350,6 +1354,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         || !b10.passed
         || !b11.passed
         || !b12.passed
+        || !b13.passed
     {
         return -1;
     }
@@ -1364,7 +1369,20 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         + b9.mutants_killed
         + b10.mutants_killed
         + b11.mutants_killed
-        + b12.mutants_killed) as i32
+        + b12.mutants_killed
+        + b13.mutants_killed) as i32
+}
+
+/// Kabsch & Sander (1983) DSSP electrostatic backbone H-bond energy (kcal/mol) exported for
+/// WebAssembly callers from distances `(r_on, r_ch, r_oh, r_cn)` in Angstroms (`< -0.5` = H-bond).
+#[no_mangle]
+pub extern "C" fn wasm_dssp_hbond_energy_kcal(
+    r_on: f64,
+    r_ch: f64,
+    r_oh: f64,
+    r_cn: f64,
+) -> f64 {
+    dssp_hbond_energy_from_dists_kcal(r_on, r_ch, r_oh, r_cn)
 }
 
 /// Brown & Altermatt (1985) metal-donor bond-valence contribution `exp((R_0 - d) / 0.37)`

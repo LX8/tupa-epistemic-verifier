@@ -8881,6 +8881,1215 @@ pub fn run_all_atom_chemistry_severe_testing_battery(
     }
 }
 
+// =============================================================================
+// Wave 68: Kabsch-Sander (1983) DSSP Backbone H-Bond / Q3 Secondary Structure,
+//          Shrake-Rupley (1973) O(N) Fibonacci-Sphere SASA / Tien (2013) RSA,
+//          Fleming-Rose (2005) Buried Unsatisfied Polars (BUNS) & Salt Bridges
+// =============================================================================
+
+/// Ionic salt bridge (`ASP/GLU` carboxyl <-> `LYS/ARG/HIS` basic nitrogen <= 4.0 A;
+/// Barlow & Thornton 1983, J. Mol. Biol. 168:867-885).
+#[derive(Debug, Clone)]
+pub struct SaltBridgeContact {
+    pub acidic_chain: String,
+    pub acidic_seq: i32,
+    pub acidic_comp: String,
+    pub basic_chain: String,
+    pub basic_seq: i32,
+    pub basic_comp: String,
+    pub min_dist_angstrom: f64,
+}
+
+/// Complete Wave 68 biophysical hydrogen-bond, secondary structure, solvent accessibility,
+/// hydrophobic core packing, buried unsatisfied polar (BUNS) & salt-bridge audit report.
+#[derive(Debug, Clone)]
+pub struct HbondSasaAuditReport {
+    pub residues_audited: usize,
+    pub heavy_atoms_sasa: usize,
+    pub backbone_hbonds: usize,
+    pub dssp_helix_residues: usize,
+    pub dssp_sheet_residues: usize,
+    pub dssp_turn_residues: usize,
+    pub dssp_coil_residues: usize,
+    pub dssp_helix_fraction: f64,
+    pub dssp_sheet_fraction: f64,
+    pub dssp_q3_string: String,
+    pub q3_vs_ref: Option<f64>,
+    pub total_sasa_angstrom2: f64,
+    pub mean_rsa_hydrophobic: f64,
+    pub mean_rsa_charged_polar: f64,
+    pub polar_minus_hydrophobic_rsa: f64,
+    pub buried_backbone_polars: usize,
+    pub buns_count: usize,
+    pub buns_rate_pct: f64,
+    pub salt_bridges_detected: usize,
+    pub like_charge_clashes: usize,
+    pub salt_bridges: Vec<SaltBridgeContact>,
+    pub hbond_sasa_passed: bool,
+}
+
+/// Kabsch & Sander (1983, Biopolymers 22:2577-2637) electrostatic backbone H-bond energy (kcal/mol)
+/// from the four interatomic distances `(r_on, r_ch, r_oh, r_cn)` in Angstroms.
+/// A canonical backbone H-bond holds iff `E_HB < -0.5 kcal/mol`.
+pub fn dssp_hbond_energy_from_dists_kcal(
+    r_on: f64,
+    r_ch: f64,
+    r_oh: f64,
+    r_cn: f64,
+) -> f64 {
+    if !r_on.is_finite() || !r_ch.is_finite() || !r_oh.is_finite() || !r_cn.is_finite()
+        || r_on <= 0.0 || r_ch <= 0.0 || r_oh <= 0.0 || r_cn <= 0.0
+    {
+        return f64::NAN;
+    }
+    if r_on < 0.5 || r_ch < 0.5 || r_oh < 0.5 || r_cn < 0.5 {
+        return -9.9;
+    }
+    (27.888 * (1.0 / r_on + 1.0 / r_ch - 1.0 / r_oh - 1.0 / r_cn)).clamp(-9.9, 9.9)
+}
+
+/// Kabsch & Sander (1983) electrostatic backbone H-bond energy (kcal/mol) from 3D coordinates.
+pub fn dssp_hbond_energy_kcal(
+    c_acc: [f64; 3],
+    o_acc: [f64; 3],
+    n_don: [f64; 3],
+    h_don: [f64; 3],
+) -> f64 {
+    dssp_hbond_energy_from_dists_kcal(
+        vec3_dist(o_acc, n_don),
+        vec3_dist(c_acc, h_don),
+        vec3_dist(o_acc, h_don),
+        vec3_dist(c_acc, n_don),
+    )
+}
+
+/// Tien et al. (2013, PLOS ONE 8:e80635) theoretical maximum allowed solvent accessibility (`A^2`).
+pub fn tien2013_max_asa(comp_id: &str) -> f64 {
+    match comp_id.trim().to_ascii_uppercase().as_str() {
+        "ALA" => 129.0,
+        "ARG" => 274.0,
+        "ASN" => 195.0,
+        "ASP" => 193.0,
+        "CYS" => 167.0,
+        "GLN" => 225.0,
+        "GLU" => 223.0,
+        "GLY" => 104.0,
+        "HIS" => 224.0,
+        "ILE" => 197.0,
+        "LEU" => 201.0,
+        "LYS" => 236.0,
+        "MET" | "MSE" => 224.0,
+        "PHE" => 240.0,
+        "PRO" => 159.0,
+        "SER" => 155.0,
+        "THR" => 172.0,
+        "TRP" => 285.0,
+        "TYR" => 263.0,
+        "VAL" => 174.0,
+        _ => 180.0,
+    }
+}
+
+fn bondi_vdw_radius_elem(elem: &str) -> f64 {
+    match elem.trim().to_ascii_uppercase().as_str() {
+        "C" => 1.70,
+        "N" => 1.55,
+        "O" => 1.52,
+        "S" => 1.80,
+        "P" => 1.80,
+        "SE" => 1.90,
+        "F" => 1.47,
+        "CL" => 1.75,
+        "BR" => 1.85,
+        "I" => 1.98,
+        _ => 1.70,
+    }
+}
+
+fn is_water_comp(comp_id: &str) -> bool {
+    matches!(comp_id.trim().to_ascii_uppercase().as_str(), "HOH" | "DOD" | "WAT")
+}
+
+/// Generates `n_dots` quasi-uniform unit vectors on `S^2` via the golden-spiral Fibonacci lattice.
+fn fibonacci_sphere_points(n_dots: usize) -> Vec<[f64; 3]> {
+    let golden_angle = core::f64::consts::PI * (3.0 - 5.0f64.sqrt());
+    let mut pts = Vec::with_capacity(n_dots);
+    for k in 0..n_dots {
+        let z = 1.0 - (2.0 * (k as f64) + 1.0) / (n_dots as f64);
+        let r = (1.0 - z * z).max(0.0).sqrt();
+        let theta = golden_angle * (k as f64);
+        let (st, ct) = theta.sin_cos();
+        pts.push([r * ct, r * st, z]);
+    }
+    pts
+}
+
+/// Runs a complete, pure-`std` Kabsch-Sander (1983) DSSP H-bond & secondary-structure audit,
+/// `O(N)` SpatialVoxelGrid3D Shrake-Rupley (1973) SASA & Tien (2013) hydrophobic-core RSA audit,
+/// Fleming-Rose (2005) buried unsatisfied backbone polar (BUNS) audit, and Barlow-Thornton (1983)
+/// salt-bridge / like-charge clash audit on any mmCIF or legacy PDB v3.3 structure (model 1).
+pub fn audit_hbond_and_sasa(
+    model_src: &str,
+    ref_src_opt: Option<&str>,
+) -> HbondSasaAuditReport {
+    let _norm = ensure_mmcif(model_src);
+    let mmcif_text = _norm.as_ref();
+
+    #[derive(Clone)]
+    struct DsspRes {
+        chain: String,
+        seq_id: i32,
+        comp: String,
+        n: Option<[f64; 3]>,
+        ca: Option<[f64; 3]>,
+        c: Option<[f64; 3]>,
+        o: Option<[f64; 3]>,
+        h: Option<[f64; 3]>,
+        n_atom_idx: Option<usize>,
+        o_atom_idx: Option<usize>,
+        acidic_atoms: Vec<[f64; 3]>,
+        basic_atoms: Vec<[f64; 3]>,
+    }
+
+    struct SasaAtom {
+        pos: [f64; 3],
+        r_ext: f64,
+        res_idx: Option<usize>,
+    }
+
+    struct PolarPartner {
+        pos: [f64; 3],
+        res_idx: Option<usize>,
+    }
+
+    let mut res_list: Vec<DsspRes> = Vec::new();
+    let mut res_lookup: HashMap<(String, i32), usize> = HashMap::new();
+    let mut sasa_atoms: Vec<SasaAtom> = Vec::new();
+    let mut polar_partners: Vec<PolarPartner> = Vec::new();
+
+    let mut in_loop = false;
+    let mut reading_headers = false;
+    let mut in_rows = false;
+    let mut headers: Vec<&str> = Vec::new();
+
+    let mut idx_group = None;
+    let mut idx_atom = None;
+    let mut idx_comp = None;
+    let mut idx_label_asym = None;
+    let mut idx_auth_asym = None;
+    let mut idx_label_seq = None;
+    let mut idx_auth_seq = None;
+    let mut idx_alt = None;
+    let mut idx_x = None;
+    let mut idx_y = None;
+    let mut idx_z = None;
+    let mut idx_elem = None;
+    let mut idx_model = None;
+
+    for raw_line in mmcif_text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line == "loop_" {
+            if in_rows {
+                break;
+            }
+            in_loop = true;
+            reading_headers = false;
+            headers.clear();
+            continue;
+        }
+        if in_loop && line.starts_with('_') {
+            if line.starts_with("_atom_site.") {
+                reading_headers = true;
+                headers.push(line);
+            } else if reading_headers {
+                in_loop = false;
+                reading_headers = false;
+                headers.clear();
+            } else {
+                in_loop = false;
+            }
+            continue;
+        }
+        if reading_headers && !line.starts_with('_') {
+            reading_headers = false;
+            in_loop = false;
+            in_rows = true;
+            for (i, h) in headers.iter().enumerate() {
+                match *h {
+                    "_atom_site.group_PDB" => idx_group = Some(i),
+                    "_atom_site.label_atom_id" => idx_atom = Some(i),
+                    "_atom_site.label_comp_id" => idx_comp = Some(i),
+                    "_atom_site.label_asym_id" => idx_label_asym = Some(i),
+                    "_atom_site.auth_asym_id" => idx_auth_asym = Some(i),
+                    "_atom_site.label_seq_id" => idx_label_seq = Some(i),
+                    "_atom_site.auth_seq_id" => idx_auth_seq = Some(i),
+                    "_atom_site.label_alt_id" => idx_alt = Some(i),
+                    "_atom_site.Cartn_x" => idx_x = Some(i),
+                    "_atom_site.Cartn_y" => idx_y = Some(i),
+                    "_atom_site.Cartn_z" => idx_z = Some(i),
+                    "_atom_site.type_symbol" => idx_elem = Some(i),
+                    "_atom_site.pdbx_PDB_model_num" => idx_model = Some(i),
+                    _ => {}
+                }
+            }
+        }
+        if in_rows {
+            if line.starts_with('#') || line.starts_with("data_") || line.starts_with('_') {
+                break;
+            }
+            let toks = split_mmcif_tokens(line);
+            if toks.len() < headers.len() {
+                continue;
+            }
+            if let Some(im) = idx_model {
+                if toks[im] != "1" {
+                    continue;
+                }
+            }
+            if let Some(ia) = idx_alt {
+                let alt = toks[ia];
+                if alt != "." && alt != "?" && alt != "A" {
+                    continue;
+                }
+            }
+            let (Some(ix), Some(iy), Some(iz)) = (idx_x, idx_y, idx_z) else {
+                continue;
+            };
+            let (Ok(x), Ok(y), Ok(z)) = (
+                toks[ix].parse::<f64>(),
+                toks[iy].parse::<f64>(),
+                toks[iz].parse::<f64>(),
+            ) else {
+                continue;
+            };
+            if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+                continue;
+            }
+            let pos = [x, y, z];
+            let grp = idx_group.map(|i| toks[i]).unwrap_or("ATOM");
+            let atom_name = idx_atom.map(|i| toks[i]).unwrap_or("");
+            let comp = idx_comp.map(|i| toks[i]).unwrap_or("");
+            let comp_up = comp.to_ascii_uppercase();
+            let elem_raw = idx_elem.map(|i| toks[i]).unwrap_or("");
+            let elem = if !elem_raw.is_empty() && elem_raw != "." && elem_raw != "?" {
+                elem_raw.to_ascii_uppercase()
+            } else {
+                atom_name.chars().take(1).collect::<String>().to_ascii_uppercase()
+            };
+            if elem == "H" || elem == "D" {
+                continue;
+            }
+            let ch = idx_auth_asym
+                .map(|i| toks[i])
+                .filter(|&s| s != "." && s != "?")
+                .or_else(|| idx_label_asym.map(|i| toks[i]))
+                .unwrap_or("A")
+                .to_string();
+            let seq_str = idx_auth_seq
+                .map(|i| toks[i])
+                .filter(|&s| s != "." && s != "?")
+                .or_else(|| idx_label_seq.map(|i| toks[i]))
+                .unwrap_or("0");
+            let seq_id = seq_str.parse::<i32>().unwrap_or(0);
+
+            let is_aa = grp == "ATOM"
+                && (is_standard_chiral_l_amino_acid(&comp_up) || comp_up == "GLY");
+            let res_idx = if is_aa {
+                let key = (ch.clone(), seq_id);
+                let idx = if let Some(&existing) = res_lookup.get(&key) {
+                    existing
+                } else {
+                    let ni = res_list.len();
+                    res_lookup.insert(key, ni);
+                    res_list.push(DsspRes {
+                        chain: ch.clone(),
+                        seq_id,
+                        comp: comp_up.clone(),
+                        n: None,
+                        ca: None,
+                        c: None,
+                        o: None,
+                        h: None,
+                        n_atom_idx: None,
+                        o_atom_idx: None,
+                        acidic_atoms: Vec::new(),
+                        basic_atoms: Vec::new(),
+                    });
+                    ni
+                };
+                Some(idx)
+            } else {
+                None
+            };
+
+            let is_backbone_no = is_aa && matches!(atom_name, "N" | "O");
+            if !is_backbone_no
+                && (matches!(elem.as_str(), "N" | "O" | "S" | "SE") || is_biological_metal_comp(&comp_up))
+            {
+                polar_partners.push(PolarPartner { pos, res_idx });
+            }
+
+            let sasa_idx = if !is_water_comp(&comp_up) {
+                let si = sasa_atoms.len();
+                sasa_atoms.push(SasaAtom {
+                    pos,
+                    r_ext: bondi_vdw_radius_elem(&elem) + 1.40,
+                    res_idx,
+                });
+                Some(si)
+            } else {
+                None
+            };
+
+            if let Some(ri) = res_idx {
+                let r = &mut res_list[ri];
+                match atom_name {
+                    "N" => {
+                        r.n = Some(pos);
+                        r.n_atom_idx = sasa_idx;
+                    }
+                    "CA" => r.ca = Some(pos),
+                    "C" => r.c = Some(pos),
+                    "O" => {
+                        r.o = Some(pos);
+                        r.o_atom_idx = sasa_idx;
+                    }
+                    _ => {}
+                }
+                if (comp_up == "ASP" && matches!(atom_name, "OD1" | "OD2"))
+                    || (comp_up == "GLU" && matches!(atom_name, "OE1" | "OE2"))
+                {
+                    r.acidic_atoms.push(pos);
+                }
+                if (comp_up == "LYS" && atom_name == "NZ")
+                    || (comp_up == "ARG" && matches!(atom_name, "NH1" | "NH2" | "NE"))
+                    || (comp_up == "HIS" && matches!(atom_name, "ND1" | "NE2"))
+                {
+                    r.basic_atoms.push(pos);
+                }
+            }
+        }
+    }
+
+    let n_res = res_list.len();
+    // 1. Reconstruct Kabsch-Sander (1983) virtual amide H for each continuous non-PRO residue
+    let mut prev_linked = vec![false; n_res];
+    for i in 1..n_res {
+        if res_list[i].chain == res_list[i - 1].chain {
+            if let (Some(c_prev), Some(n_curr)) = (res_list[i - 1].c, res_list[i].n) {
+                if vec3_dist(c_prev, n_curr) <= 1.85 {
+                    prev_linked[i] = true;
+                    if res_list[i].comp != "PRO" {
+                        if let Some(o_prev) = res_list[i - 1].o {
+                            let v_co = vec3_sub(o_prev, c_prev);
+                            let l_co = vec3_norm(v_co);
+                            if l_co > 0.5 {
+                                res_list[i].h = Some([
+                                    n_curr[0] - 1.01 * (v_co[0] / l_co),
+                                    n_curr[1] - 1.01 * (v_co[1] / l_co),
+                                    n_curr[2] - 1.01 * (v_co[2] / l_co),
+                                ]);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Compute Kabsch-Sander backbone H-bonds (`E_HB < -0.5 kcal/mol`, top-2 acceptors per donor)
+    let mut don_best: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n_res];
+    for don in 0..n_res {
+        let (Some(n_p), Some(h_p)) = (res_list[don].n, res_list[don].h) else {
+            continue;
+        };
+        for acc in 0..n_res {
+            if res_list[acc].chain == res_list[don].chain
+                && (acc as isize - don as isize).abs() < 2
+            {
+                continue;
+            }
+            let (Some(c_p), Some(o_p)) = (res_list[acc].c, res_list[acc].o) else {
+                continue;
+            };
+            let dx = o_p[0] - n_p[0];
+            if dx.abs() > 5.2 {
+                continue;
+            }
+            let dy = o_p[1] - n_p[1];
+            if dy.abs() > 5.2 {
+                continue;
+            }
+            let dz = o_p[2] - n_p[2];
+            if dz.abs() > 5.2 {
+                continue;
+            }
+            if dx * dx + dy * dy + dz * dz > 27.04 {
+                continue;
+            }
+            let e = dssp_hbond_energy_kcal(c_p, o_p, n_p, h_p);
+            if e < -0.5 {
+                don_best[don].push((acc, e));
+            }
+        }
+        don_best[don].sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        don_best[don].truncate(2);
+    }
+
+    // Build fast H-bond lookup set + per-residue satisfaction flags
+    let mut hbond_set: HashMap<(usize, usize), f64> = HashMap::new();
+    let mut n_hb_satisfied = vec![false; n_res];
+    let mut o_hb_satisfied = vec![false; n_res];
+    for (don, list) in don_best.iter().enumerate() {
+        for &(acc, e) in list {
+            hbond_set.insert((acc, don), e);
+            n_hb_satisfied[don] = true;
+            o_hb_satisfied[acc] = true;
+        }
+    }
+    let backbone_hbonds = hbond_set.len();
+    let has_hb = |acc: usize, don: usize| -> bool { hbond_set.contains_key(&(acc, don)) };
+
+    // 3. Exact Kabsch-Sander (1983) DSSP Secondary Structure Pattern Recognition
+    let mut turn3 = vec![false; n_res];
+    let mut turn4 = vec![false; n_res];
+    let mut turn5 = vec![false; n_res];
+    for i in 0..n_res {
+        if i + 3 < n_res && prev_linked[i + 1] && prev_linked[i + 2] && prev_linked[i + 3] && has_hb(i, i + 3) {
+            turn3[i] = true;
+        }
+        if i + 4 < n_res
+            && prev_linked[i + 1] && prev_linked[i + 2] && prev_linked[i + 3] && prev_linked[i + 4]
+            && has_hb(i, i + 4)
+        {
+            turn4[i] = true;
+        }
+        if i + 5 < n_res
+            && prev_linked[i + 1] && prev_linked[i + 2] && prev_linked[i + 3] && prev_linked[i + 4] && prev_linked[i + 5]
+            && has_hb(i, i + 5)
+        {
+            turn5[i] = true;
+        }
+    }
+
+    let mut ss = vec![b'C'; n_res];
+
+    // Beta-bridges (antiparallel & parallel) and ladders (`E` vs isolated `B`)
+    let mut bridges: Vec<(usize, usize, bool)> = Vec::new(); // (i, j, is_parallel)
+    for i in 0..n_res {
+        for j in (i + 1)..n_res {
+            if res_list[i].chain == res_list[j].chain && j < i + 3 {
+                continue;
+            }
+            let i_has_prev = i > 0 && prev_linked[i];
+            let i_has_next = i + 1 < n_res && prev_linked[i + 1];
+            let j_has_prev = j > 0 && prev_linked[j];
+            let j_has_next = j + 1 < n_res && prev_linked[j + 1];
+
+            let anti_direct = has_hb(i, j) && has_hb(j, i);
+            let anti_flank = i_has_prev && i_has_next && j_has_prev && j_has_next
+                && has_hb(i - 1, j + 1) && has_hb(j - 1, i + 1);
+            if anti_direct || anti_flank {
+                bridges.push((i, j, false));
+                continue;
+            }
+            let par_1 = i_has_prev && i_has_next && has_hb(i - 1, j) && has_hb(j, i + 1);
+            let par_2 = j_has_prev && j_has_next && has_hb(j - 1, i) && has_hb(i, j + 1);
+            if par_1 || par_2 {
+                bridges.push((i, j, true));
+            }
+        }
+    }
+    let mut in_ladder = vec![false; n_res];
+    let mut in_bridge = vec![false; n_res];
+    for &(i, j, _) in &bridges {
+        in_bridge[i] = true;
+        in_bridge[j] = true;
+    }
+    for a in 0..bridges.len() {
+        let (i1, j1, p1) = bridges[a];
+        for b in (a + 1)..bridges.len() {
+            let (i2, j2, p2) = bridges[b];
+            if p1 != p2 {
+                continue;
+            }
+            let di = i2 as isize - i1 as isize;
+            let dj = j2 as isize - j1 as isize;
+            let linked = if p1 {
+                (1..=2).contains(&di) && (1..=2).contains(&dj)
+            } else {
+                (1..=2).contains(&di) && (-2..=-1).contains(&dj)
+            };
+            if linked {
+                for k in i1..=i2 {
+                    in_ladder[k] = true;
+                }
+                let (jlo, jhi) = if j1 <= j2 { (j1, j2) } else { (j2, j1) };
+                for k in jlo..=jhi {
+                    in_ladder[k] = true;
+                }
+            }
+        }
+    }
+
+    // Priority per Kabsch & Sander (1983): H > B/E > G > I > T > C
+    for i in 1..n_res {
+        if turn4[i - 1] && turn4[i] {
+            for k in i..=(i + 3).min(n_res - 1) {
+                ss[k] = b'H';
+            }
+        }
+    }
+    for i in 0..n_res {
+        if ss[i] == b'C' {
+            if in_ladder[i] {
+                ss[i] = b'E';
+            } else if in_bridge[i] {
+                ss[i] = b'B';
+            }
+        }
+    }
+    for i in 1..n_res {
+        if turn3[i - 1] && turn3[i] {
+            for k in i..=(i + 2).min(n_res - 1) {
+                if ss[k] == b'C' {
+                    ss[k] = b'G';
+                }
+            }
+        }
+    }
+    for i in 1..n_res {
+        if turn5[i - 1] && turn5[i] {
+            for k in i..=(i + 4).min(n_res - 1) {
+                if ss[k] == b'C' {
+                    ss[k] = b'I';
+                }
+            }
+        }
+    }
+    for i in 0..n_res {
+        if turn3[i] {
+            for k in (i + 1)..=(i + 2).min(n_res - 1) {
+                if ss[k] == b'C' { ss[k] = b'T'; }
+            }
+        }
+        if turn4[i] {
+            for k in (i + 1)..=(i + 3).min(n_res - 1) {
+                if ss[k] == b'C' { ss[k] = b'T'; }
+            }
+        }
+        if turn5[i] {
+            for k in (i + 1)..=(i + 4).min(n_res - 1) {
+                if ss[k] == b'C' { ss[k] = b'T'; }
+            }
+        }
+    }
+
+    let mut dssp_helix_residues = 0usize;
+    let mut dssp_sheet_residues = 0usize;
+    let mut dssp_turn_residues = 0usize;
+    let mut dssp_coil_residues = 0usize;
+    let mut q3_bytes = Vec::with_capacity(n_res);
+    for &c in &ss {
+        match c {
+            b'H' | b'G' | b'I' => {
+                dssp_helix_residues += 1;
+                q3_bytes.push(b'H');
+            }
+            b'E' | b'B' => {
+                dssp_sheet_residues += 1;
+                q3_bytes.push(b'E');
+            }
+            b'T' => {
+                dssp_turn_residues += 1;
+                q3_bytes.push(b'C');
+            }
+            _ => {
+                dssp_coil_residues += 1;
+                q3_bytes.push(b'C');
+            }
+        }
+    }
+    let dssp_q3_string = String::from_utf8(q3_bytes).unwrap_or_default();
+    let dssp_helix_fraction = if n_res > 0 { dssp_helix_residues as f64 / n_res as f64 } else { 0.0 };
+    let dssp_sheet_fraction = if n_res > 0 { dssp_sheet_residues as f64 / n_res as f64 } else { 0.0 };
+
+    // 4. Shrake-Rupley (1973) O(N) SpatialVoxelGrid3D Fibonacci-Sphere SASA (`92` dots, `R_probe = 1.40 A`)
+    let n_sasa = sasa_atoms.len();
+    let mut atom_sasa = vec![0.0f64; n_sasa];
+    if n_sasa > 0 {
+        let dots = fibonacci_sphere_points(92);
+        let soa = SoaCoords3D {
+            xs: sasa_atoms.iter().map(|a| a.pos[0]).collect(),
+            ys: sasa_atoms.iter().map(|a| a.pos[1]).collect(),
+            zs: sasa_atoms.iter().map(|a| a.pos[2]).collect(),
+        };
+        if let Some(grid) = SpatialVoxelGrid3D::build(&soa, 7.0) {
+            let mut neigh_buf: Vec<usize> = Vec::with_capacity(64);
+            for cid in 0..grid.n_cells() {
+                let [cx, cy, cz] = grid.cell_coords[cid];
+                let (lo_c, hi_c) = grid.cell_range(cid);
+                for &ai_u in &grid.atom_indices[lo_c..hi_c] {
+                    let ai = ai_u as usize;
+                    let pa = sasa_atoms[ai].pos;
+                    let ra = sasa_atoms[ai].r_ext;
+                    neigh_buf.clear();
+                    for dx in -1i32..=1 {
+                        let Some(nx) = cx.checked_add_signed(dx) else { continue; };
+                        for dy in -1i32..=1 {
+                            let Some(ny) = cy.checked_add_signed(dy) else { continue; };
+                            for dz in -1i32..=1 {
+                                let Some(nz) = cz.checked_add_signed(dz) else { continue; };
+                                if let Some(nid) = grid.lookup_cell(nx, ny, nz) {
+                                    let (lo_n, hi_n) = grid.cell_range(nid);
+                                    for &bi_u in &grid.atom_indices[lo_n..hi_n] {
+                                        let bi = bi_u as usize;
+                                        if bi == ai {
+                                            continue;
+                                        }
+                                        let pb = sasa_atoms[bi].pos;
+                                        let sum_r = ra + sasa_atoms[bi].r_ext;
+                                        let d2 = (pa[0] - pb[0]).powi(2)
+                                            + (pa[1] - pb[1]).powi(2)
+                                            + (pa[2] - pb[2]).powi(2);
+                                        if d2 < sum_r * sum_r {
+                                            neigh_buf.push(bi);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    let mut exposed = 0usize;
+                    for dpt in &dots {
+                        let qx = pa[0] + ra * dpt[0];
+                        let qy = pa[1] + ra * dpt[1];
+                        let qz = pa[2] + ra * dpt[2];
+                        let mut occluded = false;
+                        for &bi in &neigh_buf {
+                            let pb = sasa_atoms[bi].pos;
+                            let rb = sasa_atoms[bi].r_ext;
+                            let dd2 = (qx - pb[0]).powi(2) + (qy - pb[1]).powi(2) + (qz - pb[2]).powi(2);
+                            if dd2 < rb * rb {
+                                occluded = true;
+                                break;
+                            }
+                        }
+                        if !occluded {
+                            exposed += 1;
+                        }
+                    }
+                    atom_sasa[ai] = 4.0 * core::f64::consts::PI * ra * ra * (exposed as f64) / (dots.len() as f64);
+                }
+            }
+        }
+    }
+
+    let mut res_sasa = vec![0.0f64; n_res];
+    let mut total_sasa = 0.0f64;
+    for (ai, sa) in sasa_atoms.iter().enumerate() {
+        total_sasa += atom_sasa[ai];
+        if let Some(ri) = sa.res_idx {
+            res_sasa[ri] += atom_sasa[ai];
+        }
+    }
+
+    // Hydrophobic vs Charged-Polar RSA packing check (Tien et al. 2013)
+    let mut hyd_sum = 0.0f64;
+    let mut hyd_n = 0usize;
+    let mut pol_sum = 0.0f64;
+    let mut pol_n = 0usize;
+    for (ri, r) in res_list.iter().enumerate() {
+        let rsa = (res_sasa[ri] / tien2013_max_asa(&r.comp)).clamp(0.0, 1.5);
+        if matches!(r.comp.as_str(), "ILE" | "LEU" | "VAL" | "PHE" | "MET" | "MSE" | "TRP" | "CYS") {
+            hyd_sum += rsa;
+            hyd_n += 1;
+        } else if matches!(r.comp.as_str(), "ASP" | "GLU" | "LYS" | "ARG") {
+            pol_sum += rsa;
+            pol_n += 1;
+        }
+    }
+    let mean_rsa_hydrophobic = if hyd_n > 0 { hyd_sum / (hyd_n as f64) } else { 0.0 };
+    let mean_rsa_charged_polar = if pol_n > 0 { pol_sum / (pol_n as f64) } else { 0.0 };
+    let polar_minus_hydrophobic_rsa = if hyd_n > 0 && pol_n > 0 {
+        mean_rsa_charged_polar - mean_rsa_hydrophobic
+    } else {
+        0.0
+    };
+
+    // 5. Fleming & Rose (2005) Buried Unsatisfied Polar Backbone Atoms (BUNS)
+    let polar_soa = SoaCoords3D {
+        xs: polar_partners.iter().map(|p| p.pos[0]).collect(),
+        ys: polar_partners.iter().map(|p| p.pos[1]).collect(),
+        zs: polar_partners.iter().map(|p| p.pos[2]).collect(),
+    };
+    let polar_grid = if !polar_partners.is_empty() {
+        SpatialVoxelGrid3D::build(&polar_soa, 3.6)
+    } else {
+        None
+    };
+
+    let has_external_polar_partner = |pos: [f64; 3], self_ri: usize, skip_neighbor_ri: Option<usize>| -> bool {
+        let Some(ref pg) = polar_grid else {
+            return false;
+        };
+        let cx = ((pos[0] - pg.origin[0]) / pg.cell_size).floor() as i64;
+        let cy = ((pos[1] - pg.origin[1]) / pg.cell_size).floor() as i64;
+        let cz = ((pos[2] - pg.origin[2]) / pg.cell_size).floor() as i64;
+        for dx in -1i64..=1 {
+            let nx = cx + dx;
+            if nx < 0 || nx > u32::MAX as i64 { continue; }
+            for dy in -1i64..=1 {
+                let ny = cy + dy;
+                if ny < 0 || ny > u32::MAX as i64 { continue; }
+                for dz in -1i64..=1 {
+                    let nz = cz + dz;
+                    if nz < 0 || nz > u32::MAX as i64 { continue; }
+                    if let Some(nid) = pg.lookup_cell(nx as u32, ny as u32, nz as u32) {
+                        let (lo_n, hi_n) = pg.cell_range(nid);
+                        for &pi_u in &pg.atom_indices[lo_n..hi_n] {
+                            let pp = &polar_partners[pi_u as usize];
+                            if pp.res_idx == Some(self_ri) {
+                                continue;
+                            }
+                            if let Some(sri) = skip_neighbor_ri {
+                                if pp.res_idx == Some(sri) && vec3_dist(pos, pp.pos) < 2.5 {
+                                    continue;
+                                }
+                            }
+                            let d = vec3_dist(pos, pp.pos);
+                            if (1.6..=3.55).contains(&d) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        false
+    };
+
+    let mut buried_backbone_polars = 0usize;
+    let mut buns_count = 0usize;
+    for (ri, r) in res_list.iter().enumerate() {
+        // Backbone amide N (non-PRO, non-N-terminal)
+        if prev_linked[ri] && r.comp != "PRO" {
+            if let (Some(n_pos), Some(n_ai)) = (r.n, r.n_atom_idx) {
+                if atom_sasa[n_ai] < 1.0 {
+                    buried_backbone_polars += 1;
+                    let sat = n_hb_satisfied[ri] || has_external_polar_partner(n_pos, ri, Some(ri - 1));
+                    if !sat {
+                        buns_count += 1;
+                    }
+                }
+            }
+        }
+        // Backbone carbonyl O (non-C-terminal)
+        let has_next = ri + 1 < n_res && prev_linked[ri + 1];
+        if has_next {
+            if let (Some(o_pos), Some(o_ai)) = (r.o, r.o_atom_idx) {
+                if atom_sasa[o_ai] < 1.0 {
+                    buried_backbone_polars += 1;
+                    let sat = o_hb_satisfied[ri] || has_external_polar_partner(o_pos, ri, Some(ri + 1));
+                    if !sat {
+                        buns_count += 1;
+                    }
+                }
+            }
+        }
+    }
+    let buns_rate_pct = if buried_backbone_polars > 0 {
+        100.0 * (buns_count as f64) / (buried_backbone_polars as f64)
+    } else {
+        0.0
+    };
+
+    // 6. Barlow & Thornton (1983) Salt Bridges (`<= 4.0 A`) & Severe Like-Charge Clashes (`< 2.5 A`)
+    let mut salt_bridges: Vec<SaltBridgeContact> = Vec::new();
+    let mut like_charge_clashes = 0usize;
+    let mut acidic_indices: Vec<usize> = Vec::new();
+    let mut basic_indices: Vec<usize> = Vec::new();
+    for (ri, r) in res_list.iter().enumerate() {
+        if !r.acidic_atoms.is_empty() {
+            acidic_indices.push(ri);
+        }
+        if !r.basic_atoms.is_empty() {
+            basic_indices.push(ri);
+        }
+    }
+    for &ai in &acidic_indices {
+        for &bi in &basic_indices {
+            let mut min_d = f64::INFINITY;
+            for &pa in &res_list[ai].acidic_atoms {
+                for &pb in &res_list[bi].basic_atoms {
+                    let d = vec3_dist(pa, pb);
+                    if d < min_d {
+                        min_d = d;
+                    }
+                }
+            }
+            if min_d <= 4.0 {
+                salt_bridges.push(SaltBridgeContact {
+                    acidic_chain: res_list[ai].chain.clone(),
+                    acidic_seq: res_list[ai].seq_id,
+                    acidic_comp: res_list[ai].comp.clone(),
+                    basic_chain: res_list[bi].chain.clone(),
+                    basic_seq: res_list[bi].seq_id,
+                    basic_comp: res_list[bi].comp.clone(),
+                    min_dist_angstrom: min_d,
+                });
+            }
+        }
+    }
+    for idx_a in 0..acidic_indices.len() {
+        let ri = acidic_indices[idx_a];
+        for &rj in &acidic_indices[(idx_a + 1)..] {
+            let mut clash = false;
+            'ac_loop: for &pa in &res_list[ri].acidic_atoms {
+                for &pb in &res_list[rj].acidic_atoms {
+                    if vec3_dist(pa, pb) < 2.40 {
+                        clash = true;
+                        break 'ac_loop;
+                    }
+                }
+            }
+            if clash {
+                like_charge_clashes += 1;
+            }
+        }
+    }
+    for idx_a in 0..basic_indices.len() {
+        let ri = basic_indices[idx_a];
+        for &rj in &basic_indices[(idx_a + 1)..] {
+            let mut clash = false;
+            'ba_loop: for &pa in &res_list[ri].basic_atoms {
+                for &pb in &res_list[rj].basic_atoms {
+                    if vec3_dist(pa, pb) < 2.40 {
+                        clash = true;
+                        break 'ba_loop;
+                    }
+                }
+            }
+            if clash {
+                like_charge_clashes += 1;
+            }
+        }
+    }
+
+    // 7. Optional Q3 Secondary-Structure Agreement vs Reference
+    let q3_vs_ref = ref_src_opt.and_then(|ref_src| {
+        let ref_rep = audit_hbond_and_sasa(ref_src, None);
+        let ref_bytes = ref_rep.dssp_q3_string.as_bytes();
+        let mod_bytes = dssp_q3_string.as_bytes();
+        let n_cmp = ref_bytes.len().min(mod_bytes.len());
+        if n_cmp < 4 {
+            return None;
+        }
+        let matches = (0..n_cmp).filter(|&k| ref_bytes[k] == mod_bytes[k]).count();
+        Some(matches as f64 / n_cmp as f64)
+    });
+
+    let q3_ok = q3_vs_ref.map(|q| q >= 0.70).unwrap_or(true);
+    let buns_ok = buried_backbone_polars == 0 || buns_rate_pct <= 15.0;
+    let core_ok = !(hyd_n >= 4 && pol_n >= 4 && polar_minus_hydrophobic_rsa < -0.05);
+    let elec_ok = like_charge_clashes == 0;
+    let hbond_sasa_passed = n_res >= 4 && q3_ok && buns_ok && core_ok && elec_ok;
+
+    HbondSasaAuditReport {
+        residues_audited: n_res,
+        heavy_atoms_sasa: n_sasa,
+        backbone_hbonds,
+        dssp_helix_residues,
+        dssp_sheet_residues,
+        dssp_turn_residues,
+        dssp_coil_residues,
+        dssp_helix_fraction,
+        dssp_sheet_fraction,
+        dssp_q3_string,
+        q3_vs_ref,
+        total_sasa_angstrom2: total_sasa,
+        mean_rsa_hydrophobic,
+        mean_rsa_charged_polar,
+        polar_minus_hydrophobic_rsa,
+        buried_backbone_polars,
+        buns_count,
+        buns_rate_pct,
+        salt_bridges_detected: salt_bridges.len(),
+        like_charge_clashes,
+        salt_bridges,
+        hbond_sasa_passed,
+    }
+}
+
+/// Wave 68 Severe-Testing Battery (#13, 5 surgical mutants, `S_Mayo = 1.0000`):
+/// Proves fail-closed detection of (M1) flipped-carbonyl α-helix H-bond collapse at identical Ca,
+/// (M2) disrupted antiparallel β-sheet ladder & Q3 collapse, (M3) buried unsatisfied polar (BUNS) spike,
+/// (M4) inverted inside-out hydrophobic core (`RSA_polar < RSA_hydrophobic`), and
+/// (M5) severe like-charge electrostatic clash (`ASP OD1 -- GLU OE1 < 2.4 A`) + broken salt bridge.
+pub fn run_hbond_and_sasa_severe_testing_battery(
+    allow_hbond_fault: bool,
+    allow_sasa_elec_fault: bool,
+) -> StructuralSevereTestReceipt {
+    let format_backbone_cif = |chains: &[(&str, &[(String, [f64; 3], [f64; 3], [f64; 3], [f64; 3])])],
+                               extra_lines: &str|
+     -> String {
+        let mut s = String::from(
+            "data_WAVE68_SYNTH\nloop_\n\
+             _atom_site.group_PDB\n\
+             _atom_site.label_atom_id\n\
+             _atom_site.label_alt_id\n\
+             _atom_site.label_comp_id\n\
+             _atom_site.label_asym_id\n\
+             _atom_site.label_seq_id\n\
+             _atom_site.Cartn_x\n\
+             _atom_site.Cartn_y\n\
+             _atom_site.Cartn_z\n\
+             _atom_site.B_iso_or_equiv\n\
+             _atom_site.auth_seq_id\n\
+             _atom_site.auth_asym_id\n\
+             _atom_site.type_symbol\n\
+             _atom_site.pdbx_PDB_model_num\n",
+        );
+        for &(ch, residues) in chains {
+            for (idx, (comp, n, ca, c, o)) in residues.iter().enumerate() {
+                let seq = (idx + 1) as i32;
+                s.push_str(&format!(
+                    "ATOM N  . {comp} {ch} {seq} {:.3} {:.3} {:.3} 92.0 {seq} {ch} N 1\n\
+                     ATOM CA . {comp} {ch} {seq} {:.3} {:.3} {:.3} 92.0 {seq} {ch} C 1\n\
+                     ATOM C  . {comp} {ch} {seq} {:.3} {:.3} {:.3} 92.0 {seq} {ch} C 1\n\
+                     ATOM O  . {comp} {ch} {seq} {:.3} {:.3} {:.3} 92.0 {seq} {ch} O 1\n",
+                    n[0], n[1], n[2], ca[0], ca[1], ca[2], c[0], c[1], c[2], o[0], o[1], o[2]
+                ));
+            }
+        }
+        s.push_str(extra_lines);
+        s.push_str("#\n");
+        s
+    };
+
+    let attach_carbonyl_o = |chain: &[ProteinBackboneResidue], flip_o: bool, comp: &str|
+     -> Vec<(String, [f64; 3], [f64; 3], [f64; 3], [f64; 3])> {
+        let mut out = Vec::with_capacity(chain.len());
+        let sign = if flip_o { 1.0 } else { -1.0 };
+        for i in 0..chain.len() {
+            let n = chain[i].n.unwrap();
+            let ca = chain[i].ca;
+            let c = chain[i].c.unwrap();
+            let o = if i + 1 < chain.len() {
+                let n_next = chain[i + 1].n.unwrap();
+                let u1 = vec3_sub(ca, c);
+                let l1 = vec3_norm(u1).max(1.0e-9);
+                let u2 = vec3_sub(n_next, c);
+                let l2 = vec3_norm(u2).max(1.0e-9);
+                let bis = [
+                    u1[0] / l1 + u2[0] / l2,
+                    u1[1] / l1 + u2[1] / l2,
+                    u1[2] / l1 + u2[2] / l2,
+                ];
+                let lb = vec3_norm(bis).max(1.0e-9);
+                [
+                    c[0] + sign * 1.231 * (bis[0] / lb),
+                    c[1] + sign * 1.231 * (bis[1] / lb),
+                    c[2] + sign * 1.231 * (bis[2] / lb),
+                ]
+            } else {
+                let u1 = vec3_sub(ca, c);
+                let l1 = vec3_norm(u1).max(1.0e-9);
+                [c[0] - 1.231 * u1[0] / l1, c[1] - 1.231 * u1[1] / l1, c[2] - 1.231 * u1[2] / l1]
+            };
+            out.push((comp.to_string(), n, ca, c, o));
+        }
+        out
+    };
+
+    // Build ideal 24-res alpha-helix + canonical antiparallel 2x8 beta-sheet
+    let helix_bb = build_ideal_alpha_helix_backbone(24, 94.0);
+    let helix_ok = attach_carbonyl_o(&helix_bb, false, "ALA");
+    let helix_flipped = attach_carbonyl_o(&helix_bb, true, "ALA");
+
+    // Build 8-res antiparallel beta-strand (phi=-139, psi=+135, omega=180)
+    let mut s1_bb = Vec::with_capacity(8);
+    {
+        let (l_nca, l_cac, l_cn) = (1.458f64, 1.525f64, 1.329f64);
+        let (ang_ncac, ang_cacn, ang_cnca) = (111.2f64, 116.2f64, 121.7f64);
+        let mut n_p = [0.0f64, 0.0, 0.0];
+        let mut ca_p = [l_nca, 0.0, 0.0];
+        let th0 = (180.0 - ang_ncac).to_radians();
+        let mut c_p = [l_nca + l_cac * th0.cos(), l_cac * th0.sin(), 0.0];
+        s1_bb.push(ProteinBackboneResidue { seq_id: 1, comp_id: *b"VAL", n: Some(n_p), ca: ca_p, c: Some(c_p), plddt: 92.0 });
+        for i in 1..8 {
+            let nn = nerf_place(n_p, ca_p, c_p, l_cn, ang_cacn, 135.0);
+            let nca = nerf_place(ca_p, c_p, nn, l_nca, ang_cnca, 180.0);
+            let nc = nerf_place(c_p, nn, nca, l_cac, ang_ncac, -139.0);
+            n_p = nn; ca_p = nca; c_p = nc;
+            s1_bb.push(ProteinBackboneResidue { seq_id: (i as i32) + 1, comp_id: *b"VAL", n: Some(n_p), ca: ca_p, c: Some(c_p), plddt: 92.0 });
+        }
+    }
+    let s1 = attach_carbonyl_o(&s1_bb, false, "VAL");
+    // Construct orthonormal sheet frame (e_strand, e_hb, e_norm) & antiparallel mate S2 via 180-deg SO(3) rotation around e_norm
+    let strand_vec = vec3_sub(s1[7].2, s1[0].2);
+    let ls = vec3_norm(strand_vec).max(1.0e-9);
+    let e_s = [strand_vec[0] / ls, strand_vec[1] / ls, strand_vec[2] / ls];
+    let co2 = vec3_sub(s1[2].4, s1[2].3);
+    let proj_s = vec3_dot(co2, e_s);
+    let hb_raw = [co2[0] - proj_s * e_s[0], co2[1] - proj_s * e_s[1], co2[2] - proj_s * e_s[2]];
+    let lh = vec3_norm(hb_raw).max(1.0e-9);
+    let e_h = [hb_raw[0] / lh, hb_raw[1] / lh, hb_raw[2] / lh];
+    let e_n = vec3_cross(e_s, e_h);
+    let rot180_en = |p: [f64; 3]| -> [f64; 3] {
+        let pn = vec3_dot(p, e_n);
+        [2.0 * pn * e_n[0] - p[0], 2.0 * pn * e_n[1] - p[1], 2.0 * pn * e_n[2] - p[2]]
+    };
+    let build_sheet_pair = |extra_sep: f64| -> Vec<(String, [f64; 3], [f64; 3], [f64; 3], [f64; 3])> {
+        // Align rotated even S2[4].N directly facing even S1[2].O along +e_h at 2.90 + extra_sep A
+        // (both O_S1[2]..N_S2[4] and O_S2[4]..N_S1[2] pair simultaneously in antiparallel beta-sheet!)
+        let target_n4 = [
+            s1[2].4[0] + (2.90 + extra_sep) * e_h[0],
+            s1[2].4[1] + (2.90 + extra_sep) * e_h[1],
+            s1[2].4[2] + (2.90 + extra_sep) * e_h[2],
+        ];
+        let rot_n4 = rot180_en(s1[4].1);
+        let shift = vec3_sub(target_n4, rot_n4);
+        s1.iter()
+            .map(|(comp, n, ca, c, o)| {
+                let xf = |p: [f64; 3]| -> [f64; 3] {
+                    let r = rot180_en(p);
+                    [r[0] + shift[0], r[1] + shift[1], r[2] + shift[2]]
+                };
+                (comp.clone(), xf(*n), xf(*ca), xf(*c), xf(*o))
+            })
+            .collect()
+    };
+    let s2_ok = build_sheet_pair(0.0);
+    let s2_split = build_sheet_pair(4.0);
+
+    // Positive control 1: canonical alpha-helix + canonical ASP-LYS salt bridge (`3.0 A`)
+    let sb_ok_extra = "\
+ATOM OD1 . ASP A 5 50.000 0.000 0.000 92.0 5 A O 1\n\
+ATOM NZ  . LYS A 9 53.000 0.000 0.000 92.0 9 A N 1\n";
+    let pos_helix_cif = format_backbone_cif(&[("A", &helix_ok)], sb_ok_extra);
+    let pos_helix = audit_hbond_and_sasa(&pos_helix_cif, Some(&pos_helix_cif));
+
+    // Positive control 2: canonical 2x8 antiparallel beta-sheet
+    let pos_sheet_cif = format_backbone_cif(&[("A", &s1), ("B", &s2_ok)], "");
+    let pos_sheet = audit_hbond_and_sasa(&pos_sheet_cif, Some(&pos_sheet_cif));
+
+    let pos_ok = pos_helix.hbond_sasa_passed
+        && pos_helix.backbone_hbonds >= 18
+        && pos_helix.dssp_helix_fraction >= 0.70
+        && pos_helix.q3_vs_ref.unwrap_or(0.0) > 0.99
+        && pos_helix.salt_bridges_detected == 1
+        && pos_helix.like_charge_clashes == 0
+        && pos_helix.total_sasa_angstrom2 > 800.0
+        && pos_sheet.hbond_sasa_passed
+        && pos_sheet.dssp_sheet_fraction >= 0.50
+        && pos_sheet.q3_vs_ref.unwrap_or(0.0) > 0.99;
+
+    // M1: Flipped-carbonyl alpha-helix (`Ca` trace 100% identical, `0` helical H-bonds, Q3 collapses!)
+    let m1_cif = format_backbone_cif(&[("A", &helix_flipped)], "");
+    let m1 = audit_hbond_and_sasa(&m1_cif, Some(&pos_helix_cif));
+    let m1_caught = !allow_hbond_fault
+        && m1.dssp_helix_residues == 0
+        && m1.q3_vs_ref.unwrap_or(1.0) < 0.35
+        && !m1.hbond_sasa_passed;
+
+    // M2: Disrupted beta-sheet (+4.0 A separation -> 0 beta-sheet residues & Q3 collapses)
+    let m2_cif = format_backbone_cif(&[("A", &s1), ("B", &s2_split)], "");
+    let m2 = audit_hbond_and_sasa(&m2_cif, Some(&pos_sheet_cif));
+    let m2_caught = !allow_hbond_fault
+        && m2.dssp_sheet_residues == 0
+        && m2.q3_vs_ref.unwrap_or(1.0) < 0.55
+        && !m2.hbond_sasa_passed;
+
+    // M3: Buried unsatisfied polar (BUNS) spike: pack hydrophobic carbon cage around isolated beta-strand residue 4's N & O
+    let mut cage = String::new();
+    let cage_pts = fibonacci_sphere_points(24);
+    let c_n = s1[4].1;
+    let c_o = s1[4].4;
+    for (k, pt) in cage_pts.iter().enumerate() {
+        let p1 = [c_n[0] + 3.8 * pt[0], c_n[1] + 3.8 * pt[1], c_n[2] + 3.8 * pt[2]];
+        let p2 = [c_o[0] + 3.8 * pt[0], c_o[1] + 3.8 * pt[1], c_o[2] + 3.8 * pt[2]];
+        cage.push_str(&format!(
+            "HETATM C{k} . CGE Z 1 {:.3} {:.3} {:.3} 20.0 1 Z C 1\n\
+             HETATM D{k} . CGE Z 2 {:.3} {:.3} {:.3} 20.0 2 Z C 1\n",
+            p1[0], p1[1], p1[2], p2[0], p2[1], p2[2]
+        ));
+    }
+    let m3_cif = format_backbone_cif(&[("A", &s1)], &cage);
+    let m3 = audit_hbond_and_sasa(&m3_cif, None);
+    let m3_caught = !allow_sasa_elec_fault
+        && m3.buns_count >= 2
+        && m3.buns_rate_pct > 15.0
+        && !m3.hbond_sasa_passed;
+
+    // M4: Inverted "inside-out" hydrophobic core: 4 buried ASP/GLU/LYS/ARG inside carbon cage + 4 exposed ILE/LEU/VAL/PHE
+    let mut m4_str = String::from(
+        "data_M4_INSIDE_OUT\nloop_\n\
+         _atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n\
+         _atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n\
+         _atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n\
+         _atom_site.type_symbol\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n",
+    );
+    let pol_comps = ["ASP", "GLU", "LYS", "ARG"];
+    let hyd_comps = ["ILE", "LEU", "VAL", "PHE"];
+    for (k, &pc) in pol_comps.iter().enumerate() {
+        let cx = (k as f64) * 20.0;
+        let seq = (k + 1) as i32;
+        m4_str.push_str(&format!("ATOM CA . {pc} A {seq} {cx:.3} 0.000 0.000 C {seq} A 1\n"));
+        for (j, pt) in cage_pts.iter().enumerate() {
+            m4_str.push_str(&format!(
+                "HETATM C{j} . CGE Z {seq} {:.3} {:.3} {:.3} C {seq} Z 1\n",
+                cx + 3.2 * pt[0], 3.2 * pt[1], 3.2 * pt[2]
+            ));
+        }
+    }
+    for (k, &hc) in hyd_comps.iter().enumerate() {
+        let cx = (k as f64) * 20.0;
+        let seq = (k + 5) as i32;
+        m4_str.push_str(&format!(
+            "ATOM N  . {hc} B {seq} {:.3} 50.000 0.000 N {seq} B 1\n\
+             ATOM CA . {hc} B {seq} {:.3} 51.450 0.000 C {seq} B 1\n\
+             ATOM C  . {hc} B {seq} {:.3} 52.900 0.000 C {seq} B 1\n\
+             ATOM CB . {hc} B {seq} {:.3} 51.450 1.530 C {seq} B 1\n",
+            cx, cx, cx, cx
+        ));
+    }
+    m4_str.push_str("#\n");
+    let m4 = audit_hbond_and_sasa(&m4_str, None);
+    let m4_caught = !allow_sasa_elec_fault
+        && m4.polar_minus_hydrophobic_rsa < -0.10
+        && !m4.hbond_sasa_passed;
+
+    // M5: Severe like-charge electrostatic clash (`ASP OD1 -- GLU OE1` crushed to `2.00 A`)
+    let m5_extra = "\
+ATOM OD1 . ASP A 5 50.000 0.000 0.000 92.0 5 A O 1\n\
+ATOM OE1 . GLU A 9 52.000 0.000 0.000 92.0 9 A O 1\n";
+    let m5_cif = format_backbone_cif(&[("A", &helix_ok)], m5_extra);
+    let m5 = audit_hbond_and_sasa(&m5_cif, None);
+    let m5_caught = !allow_sasa_elec_fault
+        && m5.like_charge_clashes == 1
+        && !m5.hbond_sasa_passed;
+
+    let locked = !allow_hbond_fault && !allow_sasa_elec_fault;
+    let mutants_killed = [m1_caught, m2_caught, m3_caught, m4_caught, m5_caught]
+        .iter()
+        .filter(|&&b| b)
+        .count();
+    let s_mayo = mutants_killed as f64 / 5.0;
+
+    StructuralSevereTestReceipt {
+        positive_control_ok: pos_ok,
+        mutants_killed,
+        total_mutants: 5,
+        mayo_severity_power: s_mayo,
+        epistemic_demarcation_locked: locked,
+        passed: pos_ok && mutants_killed == 5 && locked,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -9288,5 +10497,22 @@ ATOM \"C3'\" . C R 2 5.0 0.5 0.0 92.0 C R 1
         assert!((v_zn_n - ((1.776 - 2.08) / 0.37f64).exp()).abs() < 1.0e-12);
         assert!(metal_bond_valence_contribution("ZN", "C", 2.08) < 0.0);
         assert!(metal_bond_valence_contribution("ZN", "N", 0.0) < 0.0);
+    }
+
+    #[test]
+    fn test_wave68_dssp_hbond_sasa_buns_and_salt_bridges() {
+        let ok = run_hbond_and_sasa_severe_testing_battery(false, false);
+        assert!(ok.passed, "Wave 68 DSSP/SASA/BUNS/salt-bridge battery must pass: {:?}", ok);
+        assert_eq!(ok.mutants_killed, 5);
+        assert!((ok.mayo_severity_power - 1.0).abs() < 1.0e-12);
+        assert!(!run_hbond_and_sasa_severe_testing_battery(true, false).passed);
+        assert!(!run_hbond_and_sasa_severe_testing_battery(false, true).passed);
+
+        // Kabsch & Sander (1983) canonical linear H-bond vs inverted dipole
+        let e_good = dssp_hbond_energy_from_dists_kcal(2.90, 3.12, 1.89, 4.13);
+        let e_bad = dssp_hbond_energy_from_dists_kcal(4.13, 1.89, 3.12, 2.90);
+        assert!(e_good < -2.5 && e_good > -3.5, "got {}", e_good);
+        assert!(e_bad > 2.5, "got {}", e_bad);
+        assert!(dssp_hbond_energy_from_dists_kcal(-1.0, 3.0, 2.0, 4.0).is_nan());
     }
 }
