@@ -419,6 +419,157 @@ pub struct LeanSourceStaticScan {
     pub mutual_reflexive_inductive_hint: bool,
 }
 
+/// Comment-stripped statement-surface audit for trusted Lean 4 `Statement.lean` / `Challenge.lean`
+/// files. Lean's kernel verifies proofs, but no machine verifies that custom definitions in
+/// `Statement.lean` faithfully formalize the intended mathematical conjecture (as highlighted by
+/// AI-authored proofs such as `anthropics/formal-math/vp-vnp`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeanStatementSurfaceAudit {
+    pub statement_sha256: String,
+    pub imports: Vec<String>,
+    pub non_mathlib_imports: Vec<String>,
+    pub definitions: Vec<String>,
+    pub noncomputable_defs: Vec<String>,
+    pub theorems: Vec<String>,
+    pub declared_axioms: Vec<String>,
+    pub uses_classical: bool,
+    pub contains_sorry_or_admit: bool,
+    pub human_alignment_review_required: bool,
+}
+
+fn is_trusted_std_or_mathlib_import(module: &str) -> bool {
+    for prefix in ["Mathlib", "Init", "Std"] {
+        if module == prefix
+            || module
+                .strip_prefix(prefix)
+                .is_some_and(|rest| rest.starts_with('.'))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn strip_leading_lean_attributes(mut line: &str) -> &str {
+    loop {
+        let trimmed = line.trim_start();
+        if !trimmed.starts_with("@[") {
+            return trimmed;
+        }
+        match trimmed.find(']') {
+            Some(end) => line = &trimmed[end + 1..],
+            None => return trimmed,
+        }
+    }
+}
+
+fn clean_lean_decl_ident(raw: &str) -> Option<String> {
+    let ident: String = raw
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '\'' || *c == '.')
+        .collect();
+    if ident.is_empty() {
+        None
+    } else {
+        Some(ident)
+    }
+}
+
+/// Audits a Lean 4 statement specification file (`Statement.lean` / `Challenge.lean`),
+/// extracting imports, custom definitions, theorems, axioms, and `Classical` usage so human
+/// reviewers can sign off on an immutable SHA-256 specification boundary.
+pub fn audit_lean4_statement_surface(src: &str) -> LeanStatementSurfaceAudit {
+    let statement_sha256 = sha256_hex(src.as_bytes());
+    let stripped = strip_lean4_comments_and_strings(src);
+
+    let mut imports = Vec::new();
+    let mut non_mathlib_imports = Vec::new();
+    let mut definitions = Vec::new();
+    let mut noncomputable_defs = Vec::new();
+    let mut theorems = Vec::new();
+    let mut declared_axioms = Vec::new();
+
+    for raw_line in stripped.lines() {
+        let line = strip_leading_lean_attributes(raw_line).trim();
+        if line.is_empty() {
+            continue;
+        }
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        if tokens.is_empty() {
+            continue;
+        }
+        if tokens[0] == "import" && tokens.len() >= 2 {
+            for &m in &tokens[1..] {
+                if let Some(mod_name) = clean_lean_decl_ident(m) {
+                    if !is_trusted_std_or_mathlib_import(&mod_name) {
+                        non_mathlib_imports.push(mod_name.clone());
+                    }
+                    imports.push(mod_name);
+                }
+            }
+            continue;
+        }
+
+        let mut idx = 0usize;
+        let mut is_noncomputable = false;
+        while idx < tokens.len() {
+            match tokens[idx] {
+                "private" | "protected" | "local" | "scoped" | "partial" | "unsafe" => idx += 1,
+                "noncomputable" => {
+                    is_noncomputable = true;
+                    idx += 1;
+                }
+                _ => break,
+            }
+        }
+        if idx + 1 >= tokens.len() {
+            continue;
+        }
+        let kw = tokens[idx];
+        let Some(name) = clean_lean_decl_ident(tokens[idx + 1]) else {
+            continue;
+        };
+        match kw {
+            "def" | "abbrev" | "structure" | "inductive" | "class" => {
+                if is_noncomputable && (kw == "def" || kw == "abbrev") {
+                    noncomputable_defs.push(name.clone());
+                }
+                definitions.push(name);
+            }
+            "theorem" | "lemma" => theorems.push(name),
+            "axiom" => declared_axioms.push(name),
+            _ => {}
+        }
+    }
+
+    let uses_classical = contains_ident_word(&stripped, "Classical");
+    let contains_sorry_or_admit = contains_ident_word(&stripped, "sorry")
+        || contains_ident_word(&stripped, "sorryAx")
+        || contains_ident_word(&stripped, "admit");
+    let human_alignment_review_required = !definitions.is_empty() || !theorems.is_empty();
+
+    LeanStatementSurfaceAudit {
+        statement_sha256,
+        imports,
+        non_mathlib_imports,
+        definitions,
+        noncomputable_defs,
+        theorems,
+        declared_axioms,
+        uses_classical,
+        contains_sorry_or_admit,
+        human_alignment_review_required,
+    }
+}
+
+/// Returns `true` only when a `Statement.lean` file imports strictly from `Mathlib`/`Init`/`Std`,
+/// declares zero custom `axiom`s, and contains no `sorry`/`admit` placeholders.
+pub fn statement_surface_passes_static_gate(audit: &LeanStatementSurfaceAudit) -> bool {
+    audit.non_mathlib_imports.is_empty()
+        && audit.declared_axioms.is_empty()
+        && !audit.contains_sorry_or_admit
+}
+
 /// Strips Lean 4 `-- ...` line comments, nested `/- ... -/` block comments, and string literals
 /// before scanning for soundness-compromising keywords (`sorry`, `axiom`, `native_decide`, `extern`,
 /// `implemented_by`, `unsafe`, `opaque`, `skipKernelTC`) and elaborator-bypassing metaprogramming
@@ -955,6 +1106,72 @@ elab "kexactB" t:term : tactic => do
             "2026-12-01",
         )
         .is_err());
+    }
+
+    #[test]
+    fn test_lean4_statement_surface_auditor_captures_vp_vnp_definitions_and_flags_loopholes() {
+        let vp_vnp_statement = r#"
+/- Block comment mentioning import EvilBackdoor and axiom fakeAx : False -/
+-- Line comment mentioning sorry and admit
+import Mathlib
+
+namespace Statement
+
+def Computes (f : Nat) (s : Nat) : Prop := s > f
+
+noncomputable def perm (m : Nat) : Nat := m
+
+open Classical in
+noncomputable def hc (m : Nat) : Nat := m
+
+theorem vp_ne_vnp : Computes 0 1 := by exact Nat.one_pos
+
+end Statement
+"#;
+        let clean = audit_lean4_statement_surface(vp_vnp_statement);
+        assert_eq!(clean.statement_sha256.len(), 64);
+        assert_eq!(clean.imports, vec!["Mathlib"]);
+        assert!(clean.non_mathlib_imports.is_empty());
+        assert_eq!(clean.definitions, vec!["Computes", "perm", "hc"]);
+        assert_eq!(clean.noncomputable_defs, vec!["perm", "hc"]);
+        assert_eq!(clean.theorems, vec!["vp_ne_vnp"]);
+        assert!(clean.declared_axioms.is_empty());
+        assert!(clean.uses_classical);
+        assert!(!clean.contains_sorry_or_admit);
+        assert!(clean.human_alignment_review_required);
+        assert!(statement_surface_passes_static_gate(&clean));
+
+        // Planted defect 1: untrusted non-Mathlib import in Statement.lean must fail closed
+        let bad_import = format!("import UntrustedHelper.Backdoor\n{}", vp_vnp_statement);
+        let a_import = audit_lean4_statement_surface(&bad_import);
+        assert_eq!(a_import.non_mathlib_imports, vec!["UntrustedHelper.Backdoor"]);
+        assert!(!statement_surface_passes_static_gate(&a_import));
+        let v_import = adjudicate_lean4_submission_trust_boundary(
+            "leanprover/lean4:v4.34.1",
+            &LeanSourceStaticScan {
+                unsound_or_placeholder_tokens: vec![],
+                elaborator_bypass_sites: vec![],
+                mutual_reflexive_inductive_hint: false,
+            },
+            statement_surface_passes_static_gate(&a_import),
+            true,
+            true,
+            true,
+        );
+        assert_eq!(v_import.status, "REJECTED_UNSOUND_OR_INCOMPLETE");
+        assert!(!v_import.accepted_as_machine_verified);
+
+        // Planted defect 2: hidden axiom inside Statement.lean must fail closed
+        let bad_axiom = format!("{}\naxiom hidden_shortcut : False\n", vp_vnp_statement);
+        let a_axiom = audit_lean4_statement_surface(&bad_axiom);
+        assert_eq!(a_axiom.declared_axioms, vec!["hidden_shortcut"]);
+        assert!(!statement_surface_passes_static_gate(&a_axiom));
+
+        // Planted defect 3: placeholder sorry in Statement.lean must fail closed
+        let bad_sorry = vp_vnp_statement.replace("exact Nat.one_pos", "sorry");
+        let a_sorry = audit_lean4_statement_surface(&bad_sorry);
+        assert!(a_sorry.contains_sorry_or_admit);
+        assert!(!statement_surface_passes_static_gate(&a_sorry));
     }
 }
 

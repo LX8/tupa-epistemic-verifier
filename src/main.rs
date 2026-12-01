@@ -6,16 +6,17 @@ use std::fs;
 use std::time::Instant;
 use tupa_epistemic_verifier::{
     adjudicate_lean4_submission_trust_boundary, align_named_ligand_atoms,
-    audit_macromolecular_assembly, audit_mmcif_assembly_shard_parallel,
-    audit_mmcif_heavy_atom_clashscore, audit_mmcif_shard_stream_parallel, audit_nucleic_backbone,
-    audit_peptide_omega_and_bonds, audit_posebusters_validity, audit_protein_backbone,
-    audit_protein_batch_parallel, audit_protein_ligand_clashes_spatial,
-    audit_protein_nucleic_interface, audit_protein_protein_interface,
-    build_multi_domain_helix_bundle, build_ro_crate_metadata_json, calibrated_cross_entropy_bits,
-    compare_model_vs_pdb_lddt_ca, compare_model_vs_pdb_lddt_ca_spatial,
-    compare_nucleic_model_vs_ref, compute_lddt_ca_and_pairs_bruteforce,
-    compute_symmetry_corrected_lddt_pli, compute_tm_score_and_rmsd_ca,
-    count_steric_clashes_ca_bruteforce, count_steric_clashes_ca_spatial, detect_planar_rings_5_6,
+    audit_lean4_statement_surface, audit_macromolecular_assembly,
+    audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
+    audit_mmcif_shard_stream_parallel, audit_nucleic_backbone, audit_peptide_omega_and_bonds,
+    audit_posebusters_validity, audit_protein_backbone, audit_protein_batch_parallel,
+    audit_protein_ligand_clashes_spatial, audit_protein_nucleic_interface,
+    audit_protein_protein_interface, build_multi_domain_helix_bundle, build_ro_crate_metadata_json,
+    calibrated_cross_entropy_bits, compare_model_vs_pdb_lddt_ca,
+    compare_model_vs_pdb_lddt_ca_spatial, compare_nucleic_model_vs_ref,
+    compute_lddt_ca_and_pairs_bruteforce, compute_symmetry_corrected_lddt_pli,
+    compute_tm_score_and_rmsd_ca, count_steric_clashes_ca_bruteforce,
+    count_steric_clashes_ca_spatial, detect_planar_rings_5_6,
     detect_synthetic_citation_hallucination, electrostatic_esp_similarity,
     evaluate_zeta23_montgomery_taylor_bounds, fisher_rao_geodesic_rad, gaussian_shape_tanimoto,
     infer_covalent_bonds_cordero, inspect_mmcif_entities, jtms_grounded_closure,
@@ -26,9 +27,9 @@ use tupa_epistemic_verifier::{
     run_nucleic_acid_severe_testing_battery, run_parallel_stream_severe_testing_battery,
     run_peptide_omega_and_assembly_shard_battery, run_protein_severe_testing_battery,
     run_spatial_hpc_severe_testing_battery, run_symmetry_topology_severe_testing_battery,
-    scan_lean4_solution_source, sha256_hex, sqrt_jensen_shannon_metric, tsallis_proper_score_bits,
-    validate_orcid_iso7064, vovk_ctw_compress_rate_bpb, BatchPairJob, JtmsJustification,
-    LeanSourceStaticScan,
+    scan_lean4_solution_source, sha256_hex, sqrt_jensen_shannon_metric,
+    statement_surface_passes_static_gate, tsallis_proper_score_bits, validate_orcid_iso7064,
+    vovk_ctw_compress_rate_bpb, BatchPairJob, JtmsJustification, LeanSourceStaticScan,
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -65,7 +66,8 @@ fn print_help() {
     println!("Usage:");
     println!("  tupa-epistemic-verifier                              Run core epistemic self-check");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
-    println!("  tupa-epistemic-verifier audit-lean <file.lean> [--toolchain <tc>] [--comparator-verified] [--nanoda-verified]");
+    println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified]");
+    println!("  tupa-epistemic-verifier audit-lean-statement <Statement.lean>  Audit Statement.lean definition surface & human-alignment obligations");
     println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..65 severe-testing battery (50/50 mutants)");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
     println!("  tupa-epistemic-verifier bench-parallel [--entries E] [--residues N] [--threads T]  Multi-core lock-free work-stealing batch benchmark");
@@ -1426,8 +1428,51 @@ fn main() {
         return;
     }
 
+    if args.len() >= 3 && args[1] == "audit-lean-statement" {
+        let path = &args[2];
+        let src = match fs::read_to_string(path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", path, e);
+                std::process::exit(1);
+            }
+        };
+        let audit = audit_lean4_statement_surface(&src);
+        let static_ok = statement_surface_passes_static_gate(&audit);
+        println!("Tupã Epistemic Verifier v0.4.0 — Lean 4 Statement-Surface & Alignment Audit");
+        println!("  File                 : {}", path);
+        println!("  SHA-256 (FIPS 180-4) : {}", audit.statement_sha256);
+        println!("  Imports ({})          : {:?}", audit.imports.len(), audit.imports);
+        println!("  Non-Mathlib Imports  : {:?}", audit.non_mathlib_imports);
+        println!("  Custom Defs ({})      : {:?}", audit.definitions.len(), audit.definitions);
+        println!("  Noncomputable Defs   : {:?}", audit.noncomputable_defs);
+        println!("  Theorems ({})         : {:?}", audit.theorems.len(), audit.theorems);
+        println!("  Declared Axioms      : {:?}", audit.declared_axioms);
+        println!(
+            "  Uses Classical / Sorry: classical={} · sorry_or_admit={}",
+            audit.uses_classical, audit.contains_sorry_or_admit
+        );
+        println!(
+            "  Gate Status          : {}",
+            if !static_ok {
+                "REJECTED_UNSOUND_STATEMENT"
+            } else if audit.human_alignment_review_required {
+                "STATIC_CLEAN_PENDING_HUMAN_STATEMENT_ALIGNMENT"
+            } else {
+                "STATIC_CLEAN"
+            }
+        );
+        println!("  Epistemic Scope      : Kernel replay proves logical entailment only; a human mathematician must verify every custom definition against the intended conjecture.");
+        println!("  Elapsed              : {:.2} µs", t0.elapsed().as_secs_f64() * 1e6);
+        if !static_ok {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "audit-lean" {
         let path = &args[2];
+        let statement_path = flag_value(&args, "--statement");
         let toolchain = flag_value(&args, "--toolchain").unwrap_or("leanprover/lean4:v4.33.1");
         let nanoda_ok = args.iter().any(|a| a == "--nanoda-verified");
         let comp_ok = args.iter().any(|a| a == "--comparator-verified");
@@ -1438,12 +1483,40 @@ fn main() {
                 std::process::exit(1);
             }
         };
+        let stmt_audit = statement_path.map(|sp| {
+            let ssrc = match fs::read_to_string(sp) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("error: failed to read statement '{}': {}", sp, e);
+                    std::process::exit(1);
+                }
+            };
+            (sp, audit_lean4_statement_surface(&ssrc))
+        });
+        let stmt_mathlib_only = stmt_audit
+            .as_ref()
+            .is_none_or(|(_, a)| statement_surface_passes_static_gate(a));
         let scan = scan_lean4_solution_source(&src);
         let verdict = adjudicate_lean4_submission_trust_boundary(
-            toolchain, &scan, true, true, comp_ok, nanoda_ok,
+            toolchain,
+            &scan,
+            stmt_mathlib_only,
+            true,
+            comp_ok,
+            nanoda_ok,
         );
         println!("Tupã Epistemic Verifier v{} — Lean 4 Trust-Boundary Audit", VERSION);
         println!("  File         : {}", path);
+        if let Some((sp, a)) = &stmt_audit {
+            println!(
+                "  Statement    : {} (sha256={} · defs={} · theorems={} · human_review_required={})",
+                sp,
+                &a.statement_sha256[..12],
+                a.definitions.len(),
+                a.theorems.len(),
+                a.human_alignment_review_required
+            );
+        }
         println!("  Toolchain    : {}", toolchain);
         println!("  Unsound Toks : {:?}", scan.unsound_or_placeholder_tokens);
         println!("  Elab Bypass  : {:?}", scan.elaborator_bypass_sites);
