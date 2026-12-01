@@ -1,4 +1,4 @@
-# Usage & API Guide (`tupa-epistemic-verifier v0.5.1`)
+# Usage & API Guide (`tupa-epistemic-verifier v0.6.0`)
 
 `tupa-epistemic-verifier` builds cleanly with zero external crates (`[dependencies]` is empty) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (with stable `extern "C"` WebAssembly exports).
 
@@ -17,7 +17,7 @@ cargo run --release -- riemann-audit
 # Audit an untrusted Lean 4 file against soundness holes & toolchain advisories
 cargo run --release -- audit-lean path/to/Solution.lean --toolchain leanprover/lean4:v4.33.1
 
-# Offline biomolecular, spatial/parallel HPC, CASP16, CAPRI, RNA/DNA, assembly, Engh-Huber/omega & PDB/ensemble battery (55/55 mutants, S_Mayo = 1.0000)
+# Offline biomolecular, spatial/parallel HPC, CASP16, CAPRI, RNA/DNA, assembly, Engh-Huber/omega, PDB/ensemble & all-atom chemistry battery (60/60 mutants, S_Mayo = 1.0000)
 cargo run --release -- structural-selftest
 
 # Reproducible O(N^2) vs 3D spatial voxel SoA & multi-core lock-free work-stealing benchmarks
@@ -43,6 +43,9 @@ cargo run --release -- audit-assembly 4TZK.pdb --ref 4TZK.pdb --ro-crate ro-crat
 
 # Audit a multi-model NMR / MD / Boltz-2 / AlphaFold3 conformational ensemble (.cif or .pdb: IRLS core-weighted RMSF, mode-collapse & dual-state metamorphic recall)
 cargo run --release -- audit-ensemble 2JP1.cif --chain A --ref-a stateA.cif --ref-b stateB.cif --json
+
+# Audit all-atom MolProbity Cbeta/L-chirality, side-chain chi1 rotamers, CYS disulfides & CheckMyMetal Brown-Altermatt BVS metal coordination (.cif or .pdb)
+cargo run --release -- audit-chemistry 1CA2.cif --ro-crate chem-ro-crate.json --json
 
 # Emit a fail-closed W3C RO-Crate 1.1 JSON-LD provenance manifest (FIPS 180-4 SHA-256 + ISO 7064 ORCID guard)
 cargo run --release -- ro-crate pdb_00001urn.cif --out ro-crate-metadata.json

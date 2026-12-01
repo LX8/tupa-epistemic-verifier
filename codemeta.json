@@ -2,9 +2,9 @@
   "@context": "https://doi.org/10.5063/schema/codemeta-2.0",
   "@type": "SoftwareSourceCode",
   "name": "Tupã Epistemic Verifier",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "datePublished": "2026-12-01",
-  "description": "Zero-dependency local-first Rust/WebAssembly severe-testing verifier and CLI for Lean 4 formal-proof trust boundaries, proper scoring rules, Vovk/CTW coding, Doyle JTMS, FIPS 180-4 SHA-256 W3C RO-Crate 1.1 provenance, mmCIF and legacy PDB v3.3 multi-entity assembly & conformational ensemble RMSF/mode-collapse auditing, Engh-Huber peptide omega geometry, heavy-atom clashscore, Horn SO(3) TM-score, CASP16 lDDT-PLI/BiSyRMSD, PoseBusters PB-Valid, CAPRI/DockQ v2, QS-score, and RNA/DNA auditing (55/55 mutants killed).",
+  "description": "Zero-dependency local-first Rust/WebAssembly severe-testing verifier and CLI for Lean 4 formal-proof trust boundaries, proper scoring rules, Vovk/CTW coding, Doyle JTMS, FIPS 180-4 SHA-256 W3C RO-Crate 1.1 provenance, mmCIF and legacy PDB v3.3 multi-entity assembly & conformational ensemble RMSF/mode-collapse auditing, MolProbity Cbeta/L-chirality, chi1 rotamers, CYS disulfides, CheckMyMetal Brown-Altermatt BVS metal coordination, Engh-Huber peptide omega geometry, heavy-atom clashscore, Horn SO(3) TM-score, CASP16 lDDT-PLI/BiSyRMSD, PoseBusters PB-Valid, CAPRI/DockQ v2, QS-score, and RNA/DNA auditing (60/60 mutants killed).",
   "codeRepository": "https://github.com/LX8/tupa-epistemic-verifier",
   "issueTracker": "https://github.com/LX8/tupa-epistemic-verifier/issues",
   "identifier": "https://doi.org/10.5281/zenodo.24476043",
@@ -34,7 +34,7 @@
       "email": "ferreira.alexei@gmail.com",
       "affiliation": {
         "@type": "Organization",
-        "name": "LX8 Labs (Berlin, Germany)"
+        "name": "Lx8 Labs (Berlin, Germany)"
       }
     }
   ],

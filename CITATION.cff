@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use Tupã Epistemic Verifier in research, security audits, or biomolecular/formal verification, please cite this software release."
 type: software
 title: "Tupã Epistemic Verifier: Zero-Dependency Rust/WebAssembly Severe Testing for Scientific Provenance, Formal Proofs, and Biomolecular Audits"
-version: "0.5.1"
+version: "0.6.0"
 date-released: "2026-12-01"
 license: GPL-3.0-or-later
 repository-code: "https://github.com/LX8/tupa-epistemic-verifier"
@@ -12,7 +12,7 @@ authors:
   - family-names: "Lemos Cavalcante Ferreira"
     given-names: "Alexei"
     orcid: "https://orcid.org/0009-0009-0139-3700"
-    affiliation: "LX8 Labs (Berlin, Germany)"
+    affiliation: "Lx8 Labs (Berlin, Germany)"
 keywords:
   - "formal verification"
   - "Lean 4"

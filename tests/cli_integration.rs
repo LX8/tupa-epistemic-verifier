@@ -79,6 +79,7 @@ fn test_cli_help_selftest_and_benchmarks() {
     assert!(help_out.contains("inspect-mmcif"));
     assert!(help_out.contains("audit-assembly"));
     assert!(help_out.contains("audit-ensemble"));
+    assert!(help_out.contains("audit-chemistry"));
     assert!(help_out.contains("ro-crate"));
     assert!(help_out.contains("audit-shard"));
     assert!(help_out.contains("bench-spatial"));
@@ -87,12 +88,12 @@ fn test_cli_help_selftest_and_benchmarks() {
     let st = Command::new(bin_path()).arg("structural-selftest").output().expect("selftest");
     assert!(st.status.success(), "stderr: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("55/55 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
+    assert!(st_out.contains("60/60 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
 
     let st_json = Command::new(bin_path()).args(["structural-selftest", "--json"]).output().expect("selftest json");
     assert!(st_json.status.success());
     let sj = String::from_utf8_lossy(&st_json.stdout);
-    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":55"), "got: {}", sj);
+    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":60"), "got: {}", sj);
 
     let bs = Command::new(bin_path())
         .args(["bench-spatial", "--residues", "128"])
@@ -612,6 +613,50 @@ fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
     let e_col_out = String::from_utf8_lossy(&e_col.stdout);
     assert_eq!(e_col.status.code(), Some(2), "mode-collapsed clone ensemble must fail closed exit 2: out={}", e_col_out);
     assert!(e_col_out.contains("\"mode_collapse_detected\":true") && e_col_out.contains("\"passed\":false"), "got: {}", e_col_out);
+
+    // Wave 67 audit-chemistry CLI positive (tetrahedral ZN + canonical disulfide) + fail-closed floating ZN
+    let chem_ok_p = dir.join("chem_ok.cif");
+    let chem_bad_p = dir.join("chem_bad.cif");
+    let chem_rc_p = dir.join("chem-ro-crate.json");
+    let build_chem_cif = |float_zn: bool| -> String {
+        let zn_x = if float_zn { 30.0 } else { 10.0 };
+        let s3 = 2.08 / 3.0f64.sqrt();
+        format!(
+            "data_CHEM\nloop_\n\
+             _atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n\
+             _atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n\
+             _atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n\
+             _atom_site.type_symbol\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n\
+             HETATM ZN  . ZN  Z 1 {zn_x:.3} 0.000 0.000 ZN 1 Z 1\n\
+             ATOM   NE2 . HIS A 1 {:.3} {:.3} {:.3} N 1 A 1\n\
+             ATOM   NE2 . HIS A 2 {:.3} {:.3} {:.3} N 2 A 1\n\
+             ATOM   NE2 . HIS A 3 {:.3} {:.3} {:.3} N 3 A 1\n\
+             HETATM O   . HOH W 4 {:.3} {:.3} {:.3} O 4 W 1\n#\n",
+            10.0 + s3, s3, s3,
+            10.0 + s3, -s3, -s3,
+            10.0 - s3, s3, -s3,
+            10.0 - s3, -s3, s3,
+        )
+    };
+    fs::write(&chem_ok_p, build_chem_cif(false)).expect("write chem ok");
+    fs::write(&chem_bad_p, build_chem_cif(true)).expect("write chem bad");
+
+    let c_ok = Command::new(bin_path())
+        .args(["audit-chemistry", chem_ok_p.to_str().unwrap(), "--ro-crate", chem_rc_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-chemistry ok");
+    let c_ok_out = String::from_utf8_lossy(&c_ok.stdout);
+    assert!(c_ok.status.success(), "chemistry ok failed: out={} err={}", c_ok_out, String::from_utf8_lossy(&c_ok.stderr));
+    assert!(c_ok_out.contains("\"schema\":\"tupa.chemistry-receipt.v1\"") && c_ok_out.contains("\"metals_audited\":1,\"metals_valid\":1") && c_ok_out.contains("\"passed\":true"), "got: {}", c_ok_out);
+    assert!(fs::read_to_string(&chem_rc_p).expect("read chem ro-crate").contains("https://w3id.org/ro/crate/1.1/context"));
+
+    let c_bad = Command::new(bin_path())
+        .args(["audit-chemistry", chem_bad_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-chemistry bad");
+    let c_bad_out = String::from_utf8_lossy(&c_bad.stdout);
+    assert_eq!(c_bad.status.code(), Some(2), "floating ZN must fail closed exit 2: out={}", c_bad_out);
+    assert!(c_bad_out.contains("\"metal_under_coordinated\":1") && c_bad_out.contains("\"passed\":false"), "got: {}", c_bad_out);
 
     let _ = fs::remove_dir_all(&dir);
 }

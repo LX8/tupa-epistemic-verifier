@@ -7949,6 +7949,938 @@ pub fn run_pdb_and_ensemble_severe_testing_battery(
     }
 }
 
+// =============================================================================
+// Wave 67: All-Atom MolProbity Cbeta / Chirality, chi1 Rotamers,
+//          Disulfide Bridges & CheckMyMetal Bond-Valence Sum (BVS)
+// =============================================================================
+
+/// MolProbity Cbeta deviation outlier record (Lovell et al. 2003, Proteins 50:437-450).
+#[derive(Debug, Clone)]
+pub struct CbDeviationOutlier {
+    pub chain_id: String,
+    pub seq_id: i32,
+    pub comp_id: String,
+    pub cb_deviation_angstrom: f64,
+    pub is_d_enantiomer: bool,
+}
+
+/// Disulfide bridge (`CYS SG-SG`) geometry audit record (Thornton 1981; Schmidt et al. 2006).
+#[derive(Debug, Clone)]
+pub struct DisulfideBondAudit {
+    pub chain_a: String,
+    pub seq_a: i32,
+    pub chain_b: String,
+    pub seq_b: i32,
+    pub sg_sg_dist_angstrom: f64,
+    pub cb_sg_sg_angle_a_deg: f64,
+    pub cb_sg_sg_angle_b_deg: f64,
+    pub chi3_deg: f64,
+    pub valid: bool,
+    pub fault_kind: &'static str,
+}
+
+/// Biological metal coordination & Brown-Altermatt (1985) / Harding (2004) Bond-Valence Sum audit.
+#[derive(Debug, Clone)]
+pub struct MetalSiteAudit {
+    pub metal_comp: String,
+    pub chain_id: String,
+    pub seq_id: i32,
+    pub coordination_number: usize,
+    pub min_donor_dist_angstrom: f64,
+    pub mean_donor_dist_angstrom: f64,
+    pub bond_valence_sum: f64,
+    pub expected_valence: f64,
+    pub geom_angle_rmsd_deg: Option<f64>,
+    pub valid: bool,
+    pub fault_kind: &'static str,
+}
+
+/// Combined Wave 67 all-atom chemical stereochemistry, rotamer, disulfide & metalloprotein report.
+#[derive(Debug, Clone)]
+pub struct AllAtomChemistryAuditReport {
+    pub cb_residues_audited: usize,
+    pub cb_outliers: usize,
+    pub d_chirality_inversions: usize,
+    pub max_cb_deviation_angstrom: f64,
+    pub cb_outlier_samples: Vec<CbDeviationOutlier>,
+    pub chi1_residues_audited: usize,
+    pub chi1_eclipsed_outliers: usize,
+    pub chi1_outlier_pct: f64,
+    pub disulfides_audited: usize,
+    pub disulfides_valid: usize,
+    pub disulfide_crushed: usize,
+    pub disulfide_broken: usize,
+    pub disulfide_strained: usize,
+    pub disulfides: Vec<DisulfideBondAudit>,
+    pub metal_sites_audited: usize,
+    pub metal_sites_valid: usize,
+    pub metal_clashes: usize,
+    pub metal_under_coordinated: usize,
+    pub metal_bvs_outliers: usize,
+    pub metal_sites: Vec<MetalSiteAudit>,
+    pub chemistry_passed: bool,
+}
+
+/// Returns `true` if `comp_id` is a biological monatomic metal ion audited by Wave 67 BVS rules.
+pub fn is_biological_metal_comp(comp_id: &str) -> bool {
+    matches!(
+        comp_id.trim().to_ascii_uppercase().as_str(),
+        "ZN" | "MG" | "CA" | "FE" | "FE2" | "MN" | "CU" | "CU1" | "NA" | "K" | "CO" | "NI" | "CD"
+    )
+}
+
+/// Brown & Altermatt (1985, Acta Cryst. B 41:244-247) / Brese & O'Keeffe (1991) bond-valence
+/// parameter `R_0` (Angstroms, with universal `b = 0.37 A`) for `(metal, donor_element)`.
+pub fn metal_bond_valence_r0(metal: &str, donor_elem: &str) -> Option<f64> {
+    let m = metal.trim().to_ascii_uppercase();
+    let d = donor_elem.trim().to_ascii_uppercase();
+    let r0 = match (m.as_str(), d.as_str()) {
+        ("ZN", "N") => 1.776,
+        ("ZN", "O") => 1.704,
+        ("ZN", "S") | ("ZN", "SE") => 2.090,
+        ("MG", "O") => 1.693,
+        ("MG", "N") => 1.850,
+        ("MG", "S") => 2.180,
+        ("CA", "O") => 1.967,
+        ("CA", "N") => 2.140,
+        ("CA", "S") => 2.450,
+        ("FE" | "FE2", "N") => 1.815,
+        ("FE" | "FE2", "O") => 1.759,
+        ("FE" | "FE2", "S") | ("FE" | "FE2", "SE") => 2.160,
+        ("MN", "O") => 1.790,
+        ("MN", "N") => 1.880,
+        ("MN", "S") => 2.200,
+        ("CU" | "CU1", "N") => 1.713,
+        ("CU" | "CU1", "O") => 1.679,
+        ("CU" | "CU1", "S") | ("CU" | "CU1", "SE") => 2.054,
+        ("CO", "N") => 1.780,
+        ("CO", "O") => 1.692,
+        ("CO", "S") => 2.060,
+        ("NI", "N") => 1.750,
+        ("NI", "O") => 1.654,
+        ("NI", "S") => 2.040,
+        ("CD", "O") => 1.904,
+        ("CD", "N") => 1.960,
+        ("CD", "S") => 2.290,
+        ("NA", "O") => 1.803,
+        ("NA", "N") => 1.930,
+        ("NA", "S") => 2.280,
+        ("K", "O") => 2.132,
+        ("K", "N") => 2.260,
+        ("K", "S") => 2.550,
+        _ => return None,
+    };
+    Some(r0)
+}
+
+/// Evaluates a single Brown-Altermatt bond-valence contribution `exp((R_0 - d) / 0.37)`.
+/// Returns `-1.0` for invalid/unrecognized metal-donor pairs or non-positive distances.
+pub fn metal_bond_valence_contribution(metal: &str, donor_elem: &str, dist_angstrom: f64) -> f64 {
+    if !dist_angstrom.is_finite() || dist_angstrom <= 0.1 {
+        return -1.0;
+    }
+    let Some(r0) = metal_bond_valence_r0(metal, donor_elem) else {
+        return -1.0;
+    };
+    ((r0 - dist_angstrom) / 0.37).exp()
+}
+
+/// Reconstructs the ideal tetrahedral L-amino-acid `CB` coordinate from backbone `(N, CA, C)`
+/// using Engh & Huber (1991) / Lovell et al. (2003) geometry.
+/// Returns `(cb_ideal, unit_l_normal)` where `dot(cb_obs - ca, unit_l_normal) < 0` proves
+/// D-amino-acid chirality inversion.
+pub fn ideal_l_cbeta_position(
+    n: [f64; 3],
+    ca: [f64; 3],
+    c: [f64; 3],
+    comp_id: &str,
+) -> Option<([f64; 3], [f64; 3])> {
+    let vn = vec3_sub(n, ca);
+    let vc = vec3_sub(c, ca);
+    let ln = vec3_norm(vn);
+    let lc = vec3_norm(vc);
+    if ln < 0.8 || lc < 0.8 {
+        return None;
+    }
+    let un = [vn[0] / ln, vn[1] / ln, vn[2] / ln];
+    let uc = [vc[0] / lc, vc[1] / lc, vc[2] / lc];
+    let w_raw = vec3_cross(un, uc);
+    let lw = vec3_norm(w_raw);
+    if lw < 1.0e-6 {
+        return None;
+    }
+    let w = [w_raw[0] / lw, w_raw[1] / lw, w_raw[2] / lw];
+    let cos_t = vec3_dot(un, uc).clamp(-0.9999, 0.9999);
+    let sin2_t = (1.0 - cos_t * cos_t).max(1.0e-8);
+
+    let comp = comp_id.trim().to_ascii_uppercase();
+    let (d_cb, alpha_n_deg, alpha_c_deg): (f64, f64, f64) = match comp.as_str() {
+        "ALA" => (1.521, 110.4, 110.5),
+        "PRO" => (1.530, 103.3, 111.2),
+        "VAL" | "ILE" | "THR" => (1.540, 111.5, 110.4),
+        _ => (1.530, 110.5, 110.1),
+    };
+    let cos_an = alpha_n_deg.to_radians().cos();
+    let cos_ac = alpha_c_deg.to_radians().cos();
+    let p = (cos_an - cos_ac * cos_t) / sin2_t;
+    let q = (cos_ac - cos_an * cos_t) / sin2_t;
+    let in_plane_sq = (p * cos_an + q * cos_ac).clamp(0.0, 1.0);
+    let r = (1.0 - in_plane_sq).sqrt();
+
+    let u_cb = [
+        p * un[0] + q * uc[0] + r * w[0],
+        p * un[1] + q * uc[1] + r * w[1],
+        p * un[2] + q * uc[2] + r * w[2],
+    ];
+    let cb_ideal = [
+        ca[0] + d_cb * u_cb[0],
+        ca[1] + d_cb * u_cb[1],
+        ca[2] + d_cb * u_cb[2],
+    ];
+    Some((cb_ideal, w))
+}
+
+/// Classifies side-chain `chi1` torsion angle (`N-CA-CB-Xgamma`) under Lovell et al. (2000):
+/// `0` = favored staggered basin (`g+/g-/t`, or proline ring pucker `|chi1| <= 55`),
+/// `1` = eclipsed rotamer outlier (`|chi1| < 20` or `100 < |chi1| < 140`, or proline `|chi1| > 55`),
+/// `-1` = invalid (`NaN`/non-finite).
+pub fn classify_chi1_rotamer_deg(chi1_deg: f64, is_proline: bool) -> i32 {
+    if !chi1_deg.is_finite() {
+        return -1;
+    }
+    let mut a = chi1_deg % 360.0;
+    if a > 180.0 {
+        a -= 360.0;
+    } else if a < -180.0 {
+        a += 360.0;
+    }
+    let abs_a = a.abs();
+    if is_proline {
+        if abs_a <= 55.0 { 0 } else { 1 }
+    } else if (20.0..=100.0).contains(&abs_a) || abs_a >= 140.0 {
+        0
+    } else {
+        1
+    }
+}
+
+fn canonical_chi1_gamma_atom(comp_id: &str) -> Option<&'static str> {
+    match comp_id.trim().to_ascii_uppercase().as_str() {
+        "SER" => Some("OG"),
+        "THR" => Some("OG1"),
+        "CYS" => Some("SG"),
+        "VAL" | "ILE" => Some("CG1"),
+        "ARG" | "ASN" | "ASP" | "GLN" | "GLU" | "HIS" | "LEU" | "LYS" | "MET" | "MSE"
+        | "PHE" | "PRO" | "TRP" | "TYR" => Some("CG"),
+        _ => None,
+    }
+}
+
+fn is_standard_chiral_l_amino_acid(comp_id: &str) -> bool {
+    matches!(
+        comp_id.trim().to_ascii_uppercase().as_str(),
+        "ALA" | "ARG" | "ASN" | "ASP" | "CYS" | "GLN" | "GLU" | "HIS" | "ILE" | "LEU"
+            | "LYS" | "MET" | "MSE" | "PHE" | "PRO" | "SER" | "THR" | "TRP" | "TYR" | "VAL"
+    )
+}
+
+fn bond_angle_deg(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
+    let v1 = vec3_sub(a, b);
+    let v2 = vec3_sub(c, b);
+    let n1 = vec3_norm(v1);
+    let n2 = vec3_norm(v2);
+    if n1 < 1.0e-9 || n2 < 1.0e-9 {
+        return 0.0;
+    }
+    (vec3_dot(v1, v2) / (n1 * n2)).clamp(-1.0, 1.0).acos().to_degrees()
+}
+
+/// Runs a complete, pure-`std` all-atom stereochemistry, rotamer, disulfide & metalloprotein audit
+/// on any mmCIF or legacy PDB v3.3 structure (model 1).
+pub fn audit_all_atom_chemistry(src: &str) -> AllAtomChemistryAuditReport {
+    let _norm = ensure_mmcif(src);
+    let mmcif_text = _norm.as_ref();
+
+    #[derive(Default)]
+    struct ResAtoms {
+        comp: String,
+        n: Option<[f64; 3]>,
+        ca: Option<[f64; 3]>,
+        c: Option<[f64; 3]>,
+        cb: Option<[f64; 3]>,
+        gamma: Option<[f64; 3]>,
+        sg: Option<[f64; 3]>,
+    }
+    struct MetalAtom {
+        comp: String,
+        chain: String,
+        seq: i32,
+        pos: [f64; 3],
+    }
+    struct DonorAtom {
+        elem: String,
+        pos: [f64; 3],
+    }
+
+    let mut res_order: Vec<(String, i32)> = Vec::new();
+    let mut res_map: HashMap<(String, i32), ResAtoms> = HashMap::new();
+    let mut metals: Vec<MetalAtom> = Vec::new();
+    let mut donors: Vec<DonorAtom> = Vec::new();
+
+    let mut in_loop = false;
+    let mut reading_headers = false;
+    let mut in_rows = false;
+    let mut headers: Vec<&str> = Vec::new();
+
+    let mut idx_group = None;
+    let mut idx_atom = None;
+    let mut idx_comp = None;
+    let mut idx_label_asym = None;
+    let mut idx_auth_asym = None;
+    let mut idx_label_seq = None;
+    let mut idx_auth_seq = None;
+    let mut idx_alt = None;
+    let mut idx_x = None;
+    let mut idx_y = None;
+    let mut idx_z = None;
+    let mut idx_elem = None;
+    let mut idx_model = None;
+
+    for raw_line in mmcif_text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line == "loop_" {
+            if in_rows {
+                break;
+            }
+            in_loop = true;
+            reading_headers = false;
+            headers.clear();
+            continue;
+        }
+        if in_loop && line.starts_with('_') {
+            if line.starts_with("_atom_site.") {
+                reading_headers = true;
+                headers.push(line);
+            } else if reading_headers {
+                in_loop = false;
+                reading_headers = false;
+                headers.clear();
+            } else {
+                in_loop = false;
+            }
+            continue;
+        }
+        if reading_headers && !line.starts_with('_') {
+            reading_headers = false;
+            in_loop = false;
+            in_rows = true;
+            for (i, h) in headers.iter().enumerate() {
+                match *h {
+                    "_atom_site.group_PDB" => idx_group = Some(i),
+                    "_atom_site.label_atom_id" => idx_atom = Some(i),
+                    "_atom_site.label_comp_id" => idx_comp = Some(i),
+                    "_atom_site.label_asym_id" => idx_label_asym = Some(i),
+                    "_atom_site.auth_asym_id" => idx_auth_asym = Some(i),
+                    "_atom_site.label_seq_id" => idx_label_seq = Some(i),
+                    "_atom_site.auth_seq_id" => idx_auth_seq = Some(i),
+                    "_atom_site.label_alt_id" => idx_alt = Some(i),
+                    "_atom_site.Cartn_x" => idx_x = Some(i),
+                    "_atom_site.Cartn_y" => idx_y = Some(i),
+                    "_atom_site.Cartn_z" => idx_z = Some(i),
+                    "_atom_site.type_symbol" => idx_elem = Some(i),
+                    "_atom_site.pdbx_PDB_model_num" => idx_model = Some(i),
+                    _ => {}
+                }
+            }
+        }
+        if in_rows {
+            if line.starts_with('#') || line.starts_with("data_") || line.starts_with('_') {
+                break;
+            }
+            let toks = split_mmcif_tokens(line);
+            if toks.len() < headers.len() {
+                continue;
+            }
+            if let Some(im) = idx_model {
+                if toks[im] != "1" {
+                    continue;
+                }
+            }
+            if let Some(ia) = idx_alt {
+                let alt = toks[ia];
+                if alt != "." && alt != "?" && alt != "A" {
+                    continue;
+                }
+            }
+            let (Some(ix), Some(iy), Some(iz)) = (idx_x, idx_y, idx_z) else {
+                continue;
+            };
+            let (Ok(x), Ok(y), Ok(z)) = (
+                toks[ix].parse::<f64>(),
+                toks[iy].parse::<f64>(),
+                toks[iz].parse::<f64>(),
+            ) else {
+                continue;
+            };
+            if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+                continue;
+            }
+            let pos = [x, y, z];
+            let grp = idx_group.map(|i| toks[i]).unwrap_or("ATOM");
+            let atom_name = idx_atom.map(|i| toks[i]).unwrap_or("");
+            let comp = idx_comp.map(|i| toks[i]).unwrap_or("");
+            let elem_raw = idx_elem.map(|i| toks[i]).unwrap_or("");
+            let elem = if !elem_raw.is_empty() && elem_raw != "." && elem_raw != "?" {
+                elem_raw.to_ascii_uppercase()
+            } else {
+                atom_name.chars().take(1).collect::<String>().to_ascii_uppercase()
+            };
+            if elem == "H" || elem == "D" {
+                continue;
+            }
+            let ch = idx_auth_asym
+                .map(|i| toks[i])
+                .filter(|&s| s != "." && s != "?")
+                .or_else(|| idx_label_asym.map(|i| toks[i]))
+                .unwrap_or("A")
+                .to_string();
+            let seq_str = idx_auth_seq
+                .map(|i| toks[i])
+                .filter(|&s| s != "." && s != "?")
+                .or_else(|| idx_label_seq.map(|i| toks[i]))
+                .unwrap_or("0");
+            let seq_id = seq_str.parse::<i32>().unwrap_or(0);
+
+            if matches!(elem.as_str(), "N" | "O" | "S" | "SE") {
+                donors.push(DonorAtom { elem: elem.clone(), pos });
+            }
+
+            if grp == "HETATM" && is_biological_metal_comp(comp) {
+                let comp_up = comp.to_ascii_uppercase();
+                let elem_match = elem == comp_up
+                    || (comp_up == "FE2" && elem == "FE")
+                    || (comp_up == "CU1" && elem == "CU");
+                if elem_match {
+                    metals.push(MetalAtom { comp: comp_up, chain: ch, seq: seq_id, pos });
+                }
+                continue;
+            }
+
+            if grp == "ATOM" && is_standard_chiral_l_amino_acid(comp) {
+                let key = (ch, seq_id);
+                if !res_map.contains_key(&key) {
+                    res_order.push(key.clone());
+                }
+                let entry = res_map.entry(key).or_insert_with(|| ResAtoms {
+                    comp: comp.to_ascii_uppercase(),
+                    ..Default::default()
+                });
+                match atom_name {
+                    "N" => entry.n = Some(pos),
+                    "CA" => entry.ca = Some(pos),
+                    "C" => entry.c = Some(pos),
+                    "CB" => entry.cb = Some(pos),
+                    _ => {}
+                }
+                if entry.comp == "CYS" && atom_name == "SG" {
+                    entry.sg = Some(pos);
+                }
+                if let Some(g_name) = canonical_chi1_gamma_atom(&entry.comp) {
+                    if atom_name == g_name {
+                        entry.gamma = Some(pos);
+                    }
+                }
+            }
+        }
+    }
+
+    // 1. MolProbity Cbeta deviation & L-chirality + 2. chi1 rotamer audit
+    let mut cb_residues_audited = 0usize;
+    let mut cb_outliers = 0usize;
+    let mut d_chirality_inversions = 0usize;
+    let mut max_cb_dev = 0.0f64;
+    let mut cb_outlier_samples: Vec<CbDeviationOutlier> = Vec::new();
+    let mut chi1_residues_audited = 0usize;
+    let mut chi1_eclipsed_outliers = 0usize;
+    let mut cys_list: Vec<(String, i32, [f64; 3], [f64; 3])> = Vec::new();
+
+    for key in &res_order {
+        let Some(r) = res_map.get(key) else {
+            continue;
+        };
+        if let (Some(n), Some(ca), Some(c), Some(cb)) = (r.n, r.ca, r.c, r.cb) {
+            if let Some((cb_ideal, l_normal)) = ideal_l_cbeta_position(n, ca, c, &r.comp) {
+                let dev = vec3_dist(cb, cb_ideal);
+                let is_d = vec3_dot(vec3_sub(cb, ca), l_normal) < 0.0;
+                cb_residues_audited += 1;
+                if dev > max_cb_dev {
+                    max_cb_dev = dev;
+                }
+                if is_d {
+                    d_chirality_inversions += 1;
+                }
+                if dev > 0.25 || is_d {
+                    cb_outliers += 1;
+                    if cb_outlier_samples.len() < 16 {
+                        cb_outlier_samples.push(CbDeviationOutlier {
+                            chain_id: key.0.clone(),
+                            seq_id: key.1,
+                            comp_id: r.comp.clone(),
+                            cb_deviation_angstrom: dev,
+                            is_d_enantiomer: is_d,
+                        });
+                    }
+                }
+            }
+            if let Some(gamma) = r.gamma {
+                let chi1 = protein_dihedral_deg(n, ca, cb, gamma);
+                let cls = classify_chi1_rotamer_deg(chi1, r.comp == "PRO");
+                if cls >= 0 {
+                    chi1_residues_audited += 1;
+                    if cls == 1 {
+                        chi1_eclipsed_outliers += 1;
+                    }
+                }
+            }
+        }
+        if r.comp == "CYS" {
+            if let (Some(cb), Some(sg)) = (r.cb, r.sg) {
+                cys_list.push((key.0.clone(), key.1, cb, sg));
+            }
+        }
+    }
+
+    let chi1_outlier_pct = if chi1_residues_audited > 0 {
+        100.0 * (chi1_eclipsed_outliers as f64) / (chi1_residues_audited as f64)
+    } else {
+        0.0
+    };
+
+    // 3. Disulfide bridge (`CYS SG-SG < 2.90 A`) geometry audit
+    let mut disulfides: Vec<DisulfideBondAudit> = Vec::new();
+    let mut disulfides_valid = 0usize;
+    let mut disulfide_crushed = 0usize;
+    let mut disulfide_broken = 0usize;
+    let mut disulfide_strained = 0usize;
+
+    for i in 0..cys_list.len() {
+        for j in (i + 1)..cys_list.len() {
+            let d = vec3_dist(cys_list[i].3, cys_list[j].3);
+            if d >= 2.90 {
+                continue;
+            }
+            let ang_a = bond_angle_deg(cys_list[i].2, cys_list[i].3, cys_list[j].3);
+            let ang_b = bond_angle_deg(cys_list[j].2, cys_list[j].3, cys_list[i].3);
+            let chi3 = protein_dihedral_deg(cys_list[i].2, cys_list[i].3, cys_list[j].3, cys_list[j].2);
+            let (valid, fault_kind) = if d < 1.85 {
+                disulfide_crushed += 1;
+                (false, "CRUSHED_SG_SG")
+            } else if d > 2.25 {
+                disulfide_broken += 1;
+                (false, "BROKEN_STRETCHED_SG_SG")
+            } else if !(85.0..=125.0).contains(&ang_a)
+                || !(85.0..=125.0).contains(&ang_b)
+                || !(55.0..=130.0).contains(&chi3.abs())
+            {
+                disulfide_strained += 1;
+                (false, "STRAINED_DISULFIDE_ANGLE_OR_CHI3")
+            } else {
+                disulfides_valid += 1;
+                (true, "OK")
+            };
+            disulfides.push(DisulfideBondAudit {
+                chain_a: cys_list[i].0.clone(),
+                seq_a: cys_list[i].1,
+                chain_b: cys_list[j].0.clone(),
+                seq_b: cys_list[j].1,
+                sg_sg_dist_angstrom: d,
+                cb_sg_sg_angle_a_deg: ang_a,
+                cb_sg_sg_angle_b_deg: ang_b,
+                chi3_deg: chi3,
+                valid,
+                fault_kind,
+            });
+        }
+    }
+
+    // 4. Metal coordination & Brown-Altermatt Bond-Valence Sum audit
+    let mut metal_sites: Vec<MetalSiteAudit> = Vec::new();
+    let mut metal_sites_valid = 0usize;
+    let mut metal_clashes = 0usize;
+    let mut metal_under_coordinated = 0usize;
+    let mut metal_bvs_outliers = 0usize;
+
+    for m in &metals {
+        let (expected_v, d_max, d_clash, min_cn, bvs_lo, bvs_hi) = match m.comp.as_str() {
+            "ZN" => (2.0, 2.65, 1.65, 3usize, 1.20, 3.00),
+            "MG" => (2.0, 2.65, 1.65, 2usize, 0.80, 3.20),
+            "CA" => (2.0, 2.90, 1.80, 3usize, 0.90, 3.30),
+            "FE" | "FE2" => (2.5, 2.65, 1.60, 3usize, 1.10, 4.20),
+            "MN" => (2.0, 2.65, 1.65, 3usize, 1.00, 3.50),
+            "CU" | "CU1" => (1.5, 2.65, 1.60, 2usize, 0.75, 3.20),
+            "CO" | "NI" | "CD" => (2.0, 2.65, 1.65, 3usize, 1.00, 3.40),
+            "NA" => (1.0, 2.90, 1.85, 2usize, 0.40, 2.20),
+            "K" => (1.0, 3.30, 2.15, 2usize, 0.40, 2.20),
+            _ => (2.0, 2.65, 1.65, 2usize, 0.80, 3.50),
+        };
+        let mut coord_vecs: Vec<[f64; 3]> = Vec::new();
+        let mut bvs = 0.0f64;
+        let mut min_d = f64::INFINITY;
+        let mut sum_d = 0.0f64;
+        for dn in &donors {
+            let dx = dn.pos[0] - m.pos[0];
+            if dx.abs() > d_max {
+                continue;
+            }
+            let dy = dn.pos[1] - m.pos[1];
+            if dy.abs() > d_max {
+                continue;
+            }
+            let dz = dn.pos[2] - m.pos[2];
+            if dz.abs() > d_max {
+                continue;
+            }
+            let d = (dx * dx + dy * dy + dz * dz).sqrt();
+            if d < 0.1 || d > d_max {
+                continue;
+            }
+            let contrib = metal_bond_valence_contribution(&m.comp, &dn.elem, d);
+            if contrib > 0.0 {
+                bvs += contrib;
+                coord_vecs.push([dx / d, dy / d, dz / d]);
+                if d < min_d {
+                    min_d = d;
+                }
+                sum_d += d;
+            }
+        }
+        let cn = coord_vecs.len();
+        let mean_d = if cn > 0 { sum_d / (cn as f64) } else { 0.0 };
+        if !min_d.is_finite() {
+            min_d = 0.0;
+        }
+        let geom_angle_rmsd_deg = if cn == 4 {
+            let mut sq = 0.0f64;
+            let mut n_ang = 0usize;
+            for a in 0..cn {
+                for b in (a + 1)..cn {
+                    let ang = vec3_dot(coord_vecs[a], coord_vecs[b]).clamp(-1.0, 1.0).acos().to_degrees();
+                    let err = ang - 109.47122063449069;
+                    sq += err * err;
+                    n_ang += 1;
+                }
+            }
+            Some((sq / (n_ang as f64)).sqrt())
+        } else if cn == 6 {
+            let mut sq = 0.0f64;
+            let mut n_ang = 0usize;
+            for a in 0..cn {
+                for b in (a + 1)..cn {
+                    let ang = vec3_dot(coord_vecs[a], coord_vecs[b]).clamp(-1.0, 1.0).acos().to_degrees();
+                    let err = (ang - 90.0).abs().min((ang - 180.0).abs());
+                    sq += err * err;
+                    n_ang += 1;
+                }
+            }
+            Some((sq / (n_ang as f64)).sqrt())
+        } else {
+            None
+        };
+
+        let (valid, fault_kind) = if cn > 0 && min_d < d_clash {
+            metal_clashes += 1;
+            (false, "METAL_DONOR_CLASH")
+        } else if cn < min_cn {
+            metal_under_coordinated += 1;
+            (false, "FLOATING_OR_UNDERCOORDINATED_METAL")
+        } else if bvs < bvs_lo || bvs > bvs_hi {
+            metal_bvs_outliers += 1;
+            (false, "BOND_VALENCE_SUM_OUTLIER")
+        } else {
+            metal_sites_valid += 1;
+            (true, "OK")
+        };
+
+        metal_sites.push(MetalSiteAudit {
+            metal_comp: m.comp.clone(),
+            chain_id: m.chain.clone(),
+            seq_id: m.seq,
+            coordination_number: cn,
+            min_donor_dist_angstrom: min_d,
+            mean_donor_dist_angstrom: mean_d,
+            bond_valence_sum: bvs,
+            expected_valence: expected_v,
+            geom_angle_rmsd_deg,
+            valid,
+            fault_kind,
+        });
+    }
+
+    let cb_ok = d_chirality_inversions == 0
+        && (cb_residues_audited == 0 || (cb_outliers * 100 <= cb_residues_audited * 2));
+    let chi1_ok = chi1_residues_audited == 0 || chi1_outlier_pct <= 10.0;
+    let disulf_ok = disulfides_valid == disulfides.len();
+    let metal_ok = metal_sites_valid == metal_sites.len();
+    let chemistry_passed = (cb_residues_audited > 0 || !metal_sites.is_empty() || !disulfides.is_empty())
+        && cb_ok
+        && chi1_ok
+        && disulf_ok
+        && metal_ok;
+
+    AllAtomChemistryAuditReport {
+        cb_residues_audited,
+        cb_outliers,
+        d_chirality_inversions,
+        max_cb_deviation_angstrom: max_cb_dev,
+        cb_outlier_samples,
+        chi1_residues_audited,
+        chi1_eclipsed_outliers,
+        chi1_outlier_pct,
+        disulfides_audited: disulfides.len(),
+        disulfides_valid,
+        disulfide_crushed,
+        disulfide_broken,
+        disulfide_strained,
+        disulfides,
+        metal_sites_audited: metal_sites.len(),
+        metal_sites_valid,
+        metal_clashes,
+        metal_under_coordinated,
+        metal_bvs_outliers,
+        metal_sites,
+        chemistry_passed,
+    }
+}
+
+/// Wave 67 Severe-Testing Battery (#12, 5 surgical mutants, `S_Mayo = 1.0000`):
+/// Proves fail-closed detection of (M1) D-amino-acid Cbeta chirality inversion,
+/// (M2) eclipsed side-chain `chi1` rotamer collapse, (M3) broken/strained `CYS SG-SG` disulfide,
+/// (M4) floating/uncoordinated catalytic `ZN` ion, and (M5) over-compressed clashing `ZN` site.
+pub fn run_all_atom_chemistry_severe_testing_battery(
+    allow_chirality_rotamer_fault: bool,
+    allow_metal_disulfide_fault: bool,
+) -> StructuralSevereTestReceipt {
+    // Helper: place Xgamma via exact NeRF at d=1.53 A, angle(CA-CB-X)=114 deg, torsion(N-CA-CB-X)=chi1_deg
+    let place_gamma = |n: [f64; 3], ca: [f64; 3], cb: [f64; 3], bond_len: f64, chi1_deg: f64| -> [f64; 3] {
+        let bc = vec3_sub(cb, ca);
+        let lbc = vec3_norm(bc);
+        let ez = [bc[0] / lbc, bc[1] / lbc, bc[2] / lbc];
+        let ab = vec3_sub(ca, n);
+        let n_plane = vec3_cross(ab, ez);
+        let ln = vec3_norm(n_plane);
+        let ey = [n_plane[0] / ln, n_plane[1] / ln, n_plane[2] / ln];
+        let ex = vec3_cross(ey, ez);
+        let theta = (180.0 - 114.0f64).to_radians();
+        let phi = chi1_deg.to_radians();
+        // Verify IUPAC dihedral sign: along +ez (CA->CB), +ex = (ab x ez) x ez points toward N projection -> phi=0 cis with N => +ex!
+        let c_t = theta.cos();
+        let s_t = theta.sin();
+        let c_p = phi.cos();
+        let s_p = phi.sin();
+        let dir = [
+            c_t * ez[0] + s_t * c_p * ex[0] + s_t * s_p * ey[0],
+            c_t * ez[1] + s_t * c_p * ex[1] + s_t * s_p * ey[1],
+            c_t * ez[2] + s_t * c_p * ex[2] + s_t * s_p * ey[2],
+        ];
+        [
+            cb[0] + bond_len * dir[0],
+            cb[1] + bond_len * dir[1],
+            cb[2] + bond_len * dir[2],
+        ]
+    };
+
+    let build_synthetic_metalloprotein_cif = |invert_d_res: Option<usize>,
+                                               force_eclipsed_chi1: bool,
+                                               disulf_stretch_a: f64,
+                                               zn_shift_x: f64,
+                                               zn_donor_dist: f64|
+     -> String {
+        let mut s = String::from(
+            "data_WAVE67_SYNTH\nloop_\n\
+             _atom_site.group_PDB\n\
+             _atom_site.label_atom_id\n\
+             _atom_site.label_alt_id\n\
+             _atom_site.label_comp_id\n\
+             _atom_site.label_asym_id\n\
+             _atom_site.label_seq_id\n\
+             _atom_site.Cartn_x\n\
+             _atom_site.Cartn_y\n\
+             _atom_site.Cartn_z\n\
+             _atom_site.B_iso_or_equiv\n\
+             _atom_site.auth_seq_id\n\
+             _atom_site.auth_asym_id\n\
+             _atom_site.type_symbol\n\
+             _atom_site.pdbx_PDB_model_num\n",
+        );
+        let helix = build_ideal_alpha_helix_backbone(20, 93.0);
+        for (idx, r) in helix.iter().enumerate() {
+            let seq = (idx + 1) as i32;
+            let comp = if idx % 3 == 0 { "LEU" } else if idx % 3 == 1 { "VAL" } else { "SER" };
+            let gamma_name = canonical_chi1_gamma_atom(comp).unwrap_or("CG");
+            let gamma_elem = if gamma_name == "OG" { "O" } else { "C" };
+            let n = r.n.unwrap();
+            let ca = r.ca;
+            let c = r.c.unwrap();
+            let (mut cb, l_normal) = ideal_l_cbeta_position(n, ca, c, comp).unwrap();
+            if invert_d_res == Some(idx) {
+                // Exact mirror reflection across the (N, CA, C) plane -> D-amino acid!
+                let d_vec = vec3_sub(cb, ca);
+                let proj = vec3_dot(d_vec, l_normal);
+                cb = [
+                    cb[0] - 2.0 * proj * l_normal[0],
+                    cb[1] - 2.0 * proj * l_normal[1],
+                    cb[2] - 2.0 * proj * l_normal[2],
+                ];
+            }
+            let target_chi1 = if force_eclipsed_chi1 && idx < 10 { 2.0 } else { -65.0 };
+            let gamma = place_gamma(n, ca, cb, 1.53, target_chi1);
+            s.push_str(&format!(
+                "ATOM N . {comp} A {seq} {:.3} {:.3} {:.3} 93.0 {seq} A N 1\n\
+                 ATOM CA . {comp} A {seq} {:.3} {:.3} {:.3} 93.0 {seq} A C 1\n\
+                 ATOM C . {comp} A {seq} {:.3} {:.3} {:.3} 93.0 {seq} A C 1\n\
+                 ATOM CB . {comp} A {seq} {:.3} {:.3} {:.3} 93.0 {seq} A C 1\n\
+                 ATOM {gamma_name} . {comp} A {seq} {:.3} {:.3} {:.3} 93.0 {seq} A {gamma_elem} 1\n",
+                n[0], n[1], n[2], ca[0], ca[1], ca[2], c[0], c[1], c[2], cb[0], cb[1], cb[2],
+                gamma[0], gamma[1], gamma[2]
+            ));
+        }
+
+        // Canonical C2-symmetric disulfide bridge (`CYS B:100 -- CYS C:100`) at x = 25.0
+        // Half-bond `1.015 + 0.5*disulf_stretch_a`, exact angle 104 deg, chi3 = 90 deg
+        let half_ss = 1.015 + 0.5 * disulf_stretch_a;
+        let ang_rad = 104.0f64.to_radians();
+        let inv_s2 = std::f64::consts::FRAC_1_SQRT_2;
+        let sg1 = [25.0 - half_ss, 0.0, 0.0];
+        let sg2 = [25.0 + half_ss, 0.0, 0.0];
+        let cb1 = [
+            sg1[0] + 1.81 * ang_rad.cos(),
+            sg1[1] + 1.81 * ang_rad.sin() * inv_s2,
+            sg1[2] + 1.81 * ang_rad.sin() * inv_s2,
+        ];
+        let cb2 = [
+            sg2[0] - 1.81 * ang_rad.cos(),
+            sg2[1] + 1.81 * ang_rad.sin() * inv_s2,
+            sg2[2] - 1.81 * ang_rad.sin() * inv_s2,
+        ];
+        s.push_str(&format!(
+            "ATOM CB . CYS B 100 {:.3} {:.3} {:.3} 94.0 100 B C 1\n\
+             ATOM SG . CYS B 100 {:.3} {:.3} {:.3} 94.0 100 B S 1\n\
+             ATOM CB . CYS C 100 {:.3} {:.3} {:.3} 94.0 100 C C 1\n\
+             ATOM SG . CYS C 100 {:.3} {:.3} {:.3} 94.0 100 C S 1\n",
+            cb1[0], cb1[1], cb1[2], sg1[0], sg1[1], sg1[2],
+            cb2[0], cb2[1], cb2[2], sg2[0], sg2[1], sg2[2]
+        ));
+
+        // Canonical tetrahedral catalytic ZN site (`3 HIS NE2 + 1 HOH O`) centered at [45, 0, 0]
+        let zn = [45.0 + zn_shift_x, 0.0, 0.0];
+        let inv_s3 = 1.0 / 3.0f64.sqrt();
+        let dirs = [
+            [inv_s3, inv_s3, inv_s3],
+            [inv_s3, -inv_s3, -inv_s3],
+            [-inv_s3, inv_s3, -inv_s3],
+            [-inv_s3, -inv_s3, inv_s3],
+        ];
+        s.push_str(&format!(
+            "HETATM ZN . ZN Z 201 {:.3} {:.3} {:.3} 15.0 201 Z ZN 1\n",
+            zn[0], zn[1], zn[2]
+        ));
+        for (k, dv) in dirs.iter().enumerate() {
+            let p = [
+                45.0 + zn_donor_dist * dv[0],
+                zn_donor_dist * dv[1],
+                zn_donor_dist * dv[2],
+            ];
+            if k < 3 {
+                let hseq = 210 + k;
+                s.push_str(&format!(
+                    "ATOM NE2 . HIS D {hseq} {:.3} {:.3} {:.3} 92.0 {hseq} D N 1\n",
+                    p[0], p[1], p[2]
+                ));
+            } else {
+                s.push_str(&format!(
+                    "HETATM O . HOH W 301 {:.3} {:.3} {:.3} 20.0 301 W O 1\n",
+                    p[0], p[1], p[2]
+                ));
+            }
+        }
+        s.push_str("#\n");
+        s
+    };
+
+    // Positive control: clean L-protein + staggered chi1 + canonical disulfide + tetrahedral ZN (d=2.08 A)
+    let pos_cif = build_synthetic_metalloprotein_cif(None, false, 0.0, 0.0, 2.08);
+    let pos = audit_all_atom_chemistry(&pos_cif);
+    let pos_ok = pos.chemistry_passed
+        && pos.cb_residues_audited == 20
+        && pos.cb_outliers == 0
+        && pos.d_chirality_inversions == 0
+        && pos.max_cb_deviation_angstrom < 0.01
+        && pos.chi1_residues_audited == 20
+        && pos.chi1_eclipsed_outliers == 0
+        && pos.disulfides_audited == 1
+        && pos.disulfides_valid == 1
+        && pos.metal_sites_audited == 1
+        && pos.metal_sites_valid == 1
+        && pos.metal_sites[0].coordination_number == 4
+        && (pos.metal_sites[0].bond_valence_sum - 1.681).abs() < 0.05
+        && pos.metal_sites[0].geom_angle_rmsd_deg.unwrap_or(99.0) < 0.5;
+
+    // M1: D-amino-acid Cbeta chirality inversion at residue 5
+    let m1 = audit_all_atom_chemistry(&build_synthetic_metalloprotein_cif(Some(4), false, 0.0, 0.0, 2.08));
+    let m1_caught = !allow_chirality_rotamer_fault
+        && !m1.chemistry_passed
+        && m1.d_chirality_inversions == 1
+        && m1.max_cb_deviation_angstrom > 1.5;
+
+    // M2: Eclipsed side-chain chi1 rotamer collapse (50% of residues forced to chi1 = +2 deg)
+    let m2 = audit_all_atom_chemistry(&build_synthetic_metalloprotein_cif(None, true, 0.0, 0.0, 2.08));
+    let m2_caught = !allow_chirality_rotamer_fault
+        && !m2.chemistry_passed
+        && m2.chi1_eclipsed_outliers >= 10
+        && m2.chi1_outlier_pct >= 45.0;
+
+    // M3: Broken / stretched CYS SG-SG disulfide bridge (2.63 A > 2.25 A)
+    let m3 = audit_all_atom_chemistry(&build_synthetic_metalloprotein_cif(None, false, 0.60, 0.0, 2.08));
+    let m3_caught = !allow_metal_disulfide_fault
+        && !m3.chemistry_passed
+        && m3.disulfide_broken == 1
+        && m3.disulfides_valid == 0;
+
+    // M4: Floating / uncoordinated ZN displaced +10 A into solvent void (CN=0, BVS=0)
+    let m4 = audit_all_atom_chemistry(&build_synthetic_metalloprotein_cif(None, false, 0.0, 10.0, 2.08));
+    let m4_caught = !allow_metal_disulfide_fault
+        && !m4.chemistry_passed
+        && m4.metal_under_coordinated == 1
+        && m4.metal_sites[0].coordination_number == 0
+        && m4.metal_sites[0].bond_valence_sum < 0.01;
+
+    // M5: Over-compressed / clashing ZN site (all 4 donors crushed to 1.45 A -> clash & BVS > 8.0)
+    let m5 = audit_all_atom_chemistry(&build_synthetic_metalloprotein_cif(None, false, 0.0, 0.0, 1.45));
+    let m5_caught = !allow_metal_disulfide_fault
+        && !m5.chemistry_passed
+        && m5.metal_clashes == 1
+        && m5.metal_sites[0].bond_valence_sum > 7.0;
+
+    let locked = !allow_chirality_rotamer_fault && !allow_metal_disulfide_fault;
+    let mutants_killed = [m1_caught, m2_caught, m3_caught, m4_caught, m5_caught]
+        .iter()
+        .filter(|&&b| b)
+        .count();
+    let s_mayo = mutants_killed as f64 / 5.0;
+
+    StructuralSevereTestReceipt {
+        positive_control_ok: pos_ok,
+        mutants_killed,
+        total_mutants: 5,
+        mayo_severity_power: s_mayo,
+        epistemic_demarcation_locked: locked,
+        passed: pos_ok && mutants_killed == 5 && locked,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -8331,5 +9263,30 @@ ATOM \"C3'\" . C R 2 5.0 0.5 0.0 92.0 C R 1
         assert_eq!(classify_rmsf_angstrom(4.5), 2);
         assert_eq!(classify_rmsf_angstrom(-0.1), -1);
         assert_eq!(classify_rmsf_angstrom(f64::NAN), -1);
+    }
+
+    #[test]
+    fn test_wave67_molprobity_cb_rotamer_disulfide_and_metal_bvs() {
+        let ok = run_all_atom_chemistry_severe_testing_battery(false, false);
+        assert!(ok.passed, "Wave 67 all-atom chemistry battery must pass: {:?}", ok);
+        assert_eq!(ok.mutants_killed, 5);
+        assert!((ok.mayo_severity_power - 1.0).abs() < 1.0e-12);
+        assert!(!run_all_atom_chemistry_severe_testing_battery(true, false).passed);
+        assert!(!run_all_atom_chemistry_severe_testing_battery(false, true).passed);
+
+        assert_eq!(classify_chi1_rotamer_deg(-60.0, false), 0);
+        assert_eq!(classify_chi1_rotamer_deg(60.0, false), 0);
+        assert_eq!(classify_chi1_rotamer_deg(178.0, false), 0);
+        assert_eq!(classify_chi1_rotamer_deg(0.0, false), 1);
+        assert_eq!(classify_chi1_rotamer_deg(120.0, false), 1);
+        assert_eq!(classify_chi1_rotamer_deg(28.0, true), 0);
+        assert_eq!(classify_chi1_rotamer_deg(120.0, true), 1);
+        assert_eq!(classify_chi1_rotamer_deg(f64::NAN, false), -1);
+
+        // Brown-Altermatt ZN-N at 2.08 A = exp((1.776 - 2.08)/0.37) ~ 0.4397
+        let v_zn_n = metal_bond_valence_contribution("ZN", "N", 2.08);
+        assert!((v_zn_n - ((1.776 - 2.08) / 0.37f64).exp()).abs() < 1.0e-12);
+        assert!(metal_bond_valence_contribution("ZN", "C", 2.08) < 0.0);
+        assert!(metal_bond_valence_contribution("ZN", "N", 0.0) < 0.0);
     }
 }
