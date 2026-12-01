@@ -11,13 +11,13 @@ use tupa_epistemic_verifier::{
     audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
     audit_mmcif_shard_stream_parallel, audit_nucleic_backbone, audit_peptide_omega_and_bonds,
     audit_posebusters_validity, audit_protein_backbone, audit_protein_batch_parallel,
-    audit_protein_ligand_clashes_spatial, audit_protein_nucleic_interface,
-    audit_protein_protein_interface, build_multi_domain_helix_bundle, build_ro_crate_metadata_json,
-    calibrated_cross_entropy_bits, compare_model_vs_pdb_lddt_ca,
-    compare_model_vs_pdb_lddt_ca_spatial, compare_nucleic_model_vs_ref,
-    compute_lddt_ca_and_pairs_bruteforce, compute_symmetry_corrected_lddt_pli,
-    compute_tm_score_and_rmsd_ca, count_steric_clashes_ca_bruteforce,
-    count_steric_clashes_ca_spatial, detect_planar_rings_5_6,
+    audit_protein_ligand_clashes_spatial, audit_protein_ligand_interactions,
+    audit_protein_nucleic_interface, audit_protein_protein_interface,
+    build_multi_domain_helix_bundle, build_ro_crate_metadata_json, calibrated_cross_entropy_bits,
+    compare_model_vs_pdb_lddt_ca, compare_model_vs_pdb_lddt_ca_spatial,
+    compare_nucleic_model_vs_ref, compute_lddt_ca_and_pairs_bruteforce,
+    compute_symmetry_corrected_lddt_pli, compute_tm_score_and_rmsd_ca,
+    count_steric_clashes_ca_bruteforce, count_steric_clashes_ca_spatial, detect_planar_rings_5_6,
     detect_synthetic_citation_hallucination, electrostatic_esp_similarity,
     evaluate_zeta23_montgomery_taylor_bounds, fisher_rao_geodesic_rad, gaussian_shape_tanimoto,
     infer_covalent_bonds_cordero, inspect_mmcif_entities, jtms_grounded_closure,
@@ -28,7 +28,7 @@ use tupa_epistemic_verifier::{
     run_ligand_severe_testing_battery, run_multimer_interface_severe_testing_battery,
     run_nucleic_acid_severe_testing_battery, run_parallel_stream_severe_testing_battery,
     run_pdb_and_ensemble_severe_testing_battery, run_peptide_omega_and_assembly_shard_battery,
-    run_protein_severe_testing_battery, run_spatial_hpc_severe_testing_battery,
+    run_plif_and_covalent_severe_testing_battery, run_protein_severe_testing_battery, run_spatial_hpc_severe_testing_battery,
     run_symmetry_topology_severe_testing_battery, scan_lean4_solution_source, sha256_hex,
     sqrt_jensen_shannon_metric, statement_surface_passes_static_gate, tsallis_proper_score_bits,
     validate_orcid_iso7064, vovk_ctw_compress_rate_bpb, BatchPairJob, JtmsJustification,
@@ -71,7 +71,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified]");
     println!("  tupa-epistemic-verifier audit-lean-statement <Statement.lean>  Audit Statement.lean definition surface & human-alignment obligations");
-    println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..68 severe-testing battery (65/65 mutants)");
+    println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..69 severe-testing battery (70/70 mutants)");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
     println!("  tupa-epistemic-verifier bench-parallel [--entries E] [--residues N] [--threads T]  Multi-core lock-free work-stealing batch benchmark");
     println!("  tupa-epistemic-verifier inspect-mmcif <file.cif|pdb> [--json]  Single-pass discovery of protein, RNA/DNA & ligand entities");
@@ -79,6 +79,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier audit-ensemble <ens.cif|pdb> [--chain A] [--ref-a <A.cif|pdb>] [--ref-b <B.cif|pdb>] [--ro-crate <PATH>] [--json]");
     println!("  tupa-epistemic-verifier audit-chemistry <model.cif|pdb> [--ro-crate <PATH>] [--json]  MolProbity Cbeta/L-chirality, chi1 rotamers, disulfides & metal BVS");
     println!("  tupa-epistemic-verifier audit-hbond <model.cif|pdb> [--ref <ref.cif|pdb>] [--ro-crate <PATH>] [--json]  DSSP H-bonds/Q3, O(N) SASA/RSA, BUNS & salt bridges");
+    println!("  tupa-epistemic-verifier audit-interactions <complex.cif|pdb> --ligand <COMP_ID> [--chain A] [--ref <ref.cif|pdb>] [--ro-crate <PATH>] [--json]");
     println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A] [--spatial] [--json]");
     println!("  tupa-epistemic-verifier audit-ligand <complex.cif> --ligand <COMP_ID> [--chain A] [--clash-threshold 2.0] [--json]");
     println!("  tupa-epistemic-verifier audit-complex <model.cif> --ref <ref.cif> --ligand <COMP_ID> [--chain A] [--ref-chain A] [--json]");
@@ -113,6 +114,7 @@ fn main() {
         let ens = run_pdb_and_ensemble_severe_testing_battery(false, false);
         let chem = run_all_atom_chemistry_severe_testing_battery(false, false);
         let hb = run_hbond_and_sasa_severe_testing_battery(false, false);
+        let plif = run_plif_and_covalent_severe_testing_battery(false, false);
         let total_killed = prot.mutants_killed
             + lig.mutants_killed
             + hpc.mutants_killed
@@ -125,7 +127,8 @@ fn main() {
             + omg.mutants_killed
             + ens.mutants_killed
             + chem.mutants_killed
-            + hb.mutants_killed;
+            + hb.mutants_killed
+            + plif.mutants_killed;
         let total_mutants = prot.total_mutants
             + lig.total_mutants
             + hpc.total_mutants
@@ -138,7 +141,8 @@ fn main() {
             + omg.total_mutants
             + ens.total_mutants
             + chem.total_mutants
-            + hb.total_mutants;
+            + hb.total_mutants
+            + plif.total_mutants;
         let all_passed = prot.passed
             && lig.passed
             && hpc.passed
@@ -151,7 +155,8 @@ fn main() {
             && omg.passed
             && ens.passed
             && chem.passed
-            && hb.passed;
+            && hb.passed
+            && plif.passed;
         let s_mayo = total_killed as f64 / total_mutants as f64;
         if json_out {
             println!(
@@ -211,6 +216,10 @@ fn main() {
             println!(
                 " [13] Kabsch-Sander DSSP H-Bonds/Q3, Shrake-Rupley SASA, BUNS & Salt Bridges (Wave 68): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
                 hb.passed, hb.mutants_killed, hb.total_mutants, hb.mayo_severity_power, hb.epistemic_demarcation_locked
+            );
+            println!(
+                " [14] PLIF Protein-Ligand Interactions, Pocket BSA, pi-Stack, Halogen & Covalent Warhead (Wave 69): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+                plif.passed, plif.mutants_killed, plif.total_mutants, plif.mayo_severity_power, plif.epistemic_demarcation_locked
             );
             println!(
                 "  Combined Severe-Testing Power: {}/{} mutants killed (S_Mayo = {:.4}) · Elapsed: {:.2} ms",
@@ -1584,6 +1593,135 @@ fn main() {
         return;
     }
 
+    if args.len() >= 3 && args[1] == "audit-interactions" {
+        let model_path = &args[2];
+        let comp_id = match flag_value(&args, "--ligand") {
+            Some(c) => c,
+            None => {
+                eprintln!("error: --ligand <COMP_ID> is required for audit-interactions");
+                std::process::exit(1);
+            }
+        };
+        let chain = flag_value(&args, "--chain");
+        let ref_path = flag_value(&args, "--ref");
+        let ro_crate_out = flag_value(&args, "--ro-crate");
+        let json_out = has_flag(&args, "--json");
+        let mod_src = match fs::read_to_string(model_path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", model_path, e);
+                std::process::exit(1);
+            }
+        };
+        let ref_src = match ref_path {
+            Some(p) => match fs::read_to_string(p) {
+                Ok(s) => Some(s),
+                Err(e) => {
+                    eprintln!("error: failed to read --ref '{}': {}", p, e);
+                    std::process::exit(1);
+                }
+            },
+            None => None,
+        };
+        let digest = sha256_hex(mod_src.as_bytes());
+        let Some(rep) = audit_protein_ligand_interactions(&mod_src, comp_id, chain, ref_src.as_deref()) else {
+            eprintln!("error: could not parse protein + ligand '{}' from '{}'", comp_id, model_path);
+            std::process::exit(1);
+        };
+        if rep.interactions_passed {
+            if let Some(rc_path) = ro_crate_out {
+                let fname = std::path::Path::new(model_path)
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or(model_path);
+                let summary = format!(
+                    "Verified PLIF interactions for {} (HB={}, HYD={}, PI={}, CAT={}, HAL={}, COV={}, BSA={:.1} A^2, burial={:.1}%)",
+                    rep.ligand_comp_id,
+                    rep.hbond_count,
+                    rep.hydrophobic_count,
+                    rep.pi_stacking_count,
+                    rep.cation_pi_count,
+                    rep.halogen_bond_count,
+                    rep.covalent_warhead_count,
+                    rep.bsa_interface_a2,
+                    rep.ligand_burial_fraction * 100.0
+                );
+                let orcid = flag_value(&args, "--orcid").unwrap_or("0009-0009-0139-3700");
+                let author = flag_value(&args, "--author").unwrap_or("Alexei Lemos Cavalcante Ferreira");
+                match build_ro_crate_metadata_json(fname, mod_src.as_bytes(), author, orcid, &summary, "2026-12-01") {
+                    Ok(rc_json) => {
+                        if let Err(e) = fs::write(rc_path, rc_json) {
+                            eprintln!("error: failed to write RO-Crate '{}': {}", rc_path, e);
+                            std::process::exit(1);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("error: RO-Crate gate rejected: {}", e);
+                        std::process::exit(2);
+                    }
+                }
+            }
+        }
+        let fmt_opt = |v: Option<f64>| v.map(|x| format!("{:.4}", x)).unwrap_or_else(|| "null".into());
+        if json_out {
+            println!(
+                "{{\"schema\":\"tupa.plif-receipt.v1\",\"command\":\"audit-interactions\",\"version\":\"{}\",\"model\":\"{}\",\"sha256\":\"{}\",\"ligand\":\"{}\",\"ligand_chain\":\"{}\",\"ligand_seq\":{},\"ligand_heavy_atoms\":{},\"ligand_planar_rings\":{},\"hbonds\":{},\"hydrophobic\":{},\"pi_stacking\":{},\"cation_pi\":{},\"halogen_bonds\":{},\"covalent_warheads\":{},\"severe_pl_clashes\":{},\"sasa_lig_free_a2\":{:.2},\"sasa_lig_bound_a2\":{:.2},\"bsa_interface_a2\":{:.2},\"ligand_burial_fraction\":{:.4},\"plif_bits\":{},\"plif_tanimoto_vs_ref\":{},\"passed\":{},\"elapsed_ms\":{:.3}}}",
+                VERSION,
+                json_escape(model_path),
+                digest,
+                json_escape(&rep.ligand_comp_id),
+                json_escape(&rep.ligand_chain_id),
+                rep.ligand_seq_id,
+                rep.ligand_heavy_atoms,
+                rep.ligand_planar_rings,
+                rep.hbond_count,
+                rep.hydrophobic_count,
+                rep.pi_stacking_count,
+                rep.cation_pi_count,
+                rep.halogen_bond_count,
+                rep.covalent_warhead_count,
+                rep.severe_pl_clashes,
+                rep.sasa_ligand_free_a2,
+                rep.sasa_ligand_bound_a2,
+                rep.bsa_interface_a2,
+                rep.ligand_burial_fraction,
+                rep.plif_fingerprint_bits,
+                fmt_opt(rep.plif_tanimoto_vs_ref),
+                rep.interactions_passed,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — PLIF Protein-Ligand Interaction, Pocket BSA & Covalent Warhead Audit", VERSION);
+            println!(
+                "  Complex File    : {} (ligand {} {}:{}, {} heavy atoms, {} planar rings)",
+                model_path, rep.ligand_comp_id, rep.ligand_chain_id, rep.ligand_seq_id, rep.ligand_heavy_atoms, rep.ligand_planar_rings
+            );
+            println!("  Model SHA-256   : {}", digest);
+            println!(
+                "  Interactions    : H-bonds={} · Hydrophobic={} · pi-Stack={} · Cation-pi={} · Halogen={} · Covalent={} · Clashes(<1.5A)={}",
+                rep.hbond_count, rep.hydrophobic_count, rep.pi_stacking_count, rep.cation_pi_count,
+                rep.halogen_bond_count, rep.covalent_warhead_count, rep.severe_pl_clashes
+            );
+            println!(
+                "  Pocket BSA/SASA : BSA={:.1} A^2 · lig_free={:.1} A^2 -> lig_bound={:.1} A^2 (burial={:.1}%) · PLIF_bits={} · T_PLIF={}",
+                rep.bsa_interface_a2, rep.sasa_ligand_free_a2, rep.sasa_ligand_bound_a2,
+                rep.ligand_burial_fraction * 100.0, rep.plif_fingerprint_bits, fmt_opt(rep.plif_tanimoto_vs_ref)
+            );
+            for ix in rep.interactions.iter().take(12) {
+                let ang = ix.angle_deg.map(|v| format!(" · angle={:.1}°", v)).unwrap_or_default();
+                println!(
+                    "    • {:<11} {} {}:{} ({}) -- lig {}  d={:.2} A{}",
+                    ix.kind, ix.prot_comp, ix.prot_chain, ix.prot_seq, ix.prot_detail, ix.lig_detail, ix.dist_angstrom, ang
+                );
+            }
+            println!("  PLIF Gate       : passed={} · Elapsed: {:.2} ms", rep.interactions_passed, t0.elapsed().as_secs_f64() * 1e3);
+        }
+        if !rep.interactions_passed {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "ro-crate" {
         let path = &args[2];
         let orcid = flag_value(&args, "--orcid").unwrap_or("0009-0009-0139-3700");
@@ -1958,9 +2096,10 @@ fn main() {
     let ens = run_pdb_and_ensemble_severe_testing_battery(false, false);
     let chem = run_all_atom_chemistry_severe_testing_battery(false, false);
     let hb = run_hbond_and_sasa_severe_testing_battery(false, false);
-    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed && ens.passed && chem.passed && hb.passed;
-    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed + chem.mutants_killed + hb.mutants_killed;
-    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants + chem.total_mutants + hb.total_mutants;
+    let plif = run_plif_and_covalent_severe_testing_battery(false, false);
+    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed && ens.passed && chem.passed && hb.passed && plif.passed;
+    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed + chem.mutants_killed + hb.mutants_killed + plif.mutants_killed;
+    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants + chem.total_mutants + hb.total_mutants + plif.total_mutants;
 
     println!("Tupã Epistemic Verifier v{} (100% std-Rust · Zero Cloud · GPL-3.0-or-later)", VERSION);
     println!("  • LogSumExp Cross-Entropy : {:.4} bits (τ*=0.43) vs {:.4} bits (raw τ=1.00)", ce_cal, ce_raw);

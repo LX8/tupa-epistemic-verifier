@@ -10090,6 +10090,893 @@ ATOM OE1 . GLU A 9 52.000 0.000 0.000 92.0 9 A O 1\n";
     }
 }
 
+// =============================================================================
+// Wave 69: Protein-Ligand Interaction Fingerprint (PLIF), Exact Pocket Buried
+//          Surface Area (BSA / f_buried), Aromatic pi-Stacking, Halogen Bonds,
+//          Cation-pi & Covalent Warhead Auditor (Salentin 2015; McGaughey 1998;
+//          Auffinger 2004; Gallivan 1999)
+// =============================================================================
+
+/// Single detected protein-ligand non-covalent or covalent interaction contact.
+#[derive(Debug, Clone)]
+pub struct ProteinLigandInteraction {
+    pub kind: &'static str,
+    pub prot_chain: String,
+    pub prot_seq: i32,
+    pub prot_comp: String,
+    pub prot_detail: String,
+    pub lig_detail: String,
+    pub dist_angstrom: f64,
+    pub angle_deg: Option<f64>,
+}
+
+/// Complete Wave 69 protein-ligand interaction fingerprint (PLIF) & buried surface area report.
+#[derive(Debug, Clone)]
+pub struct PlifAuditReport {
+    pub ligand_comp_id: String,
+    pub ligand_chain_id: String,
+    pub ligand_seq_id: i32,
+    pub ligand_heavy_atoms: usize,
+    pub ligand_planar_rings: usize,
+    pub hbond_count: usize,
+    pub hydrophobic_count: usize,
+    pub pi_stacking_count: usize,
+    pub cation_pi_count: usize,
+    pub halogen_bond_count: usize,
+    pub covalent_warhead_count: usize,
+    pub severe_pl_clashes: usize,
+    pub sasa_ligand_free_a2: f64,
+    pub sasa_ligand_bound_a2: f64,
+    pub bsa_interface_a2: f64,
+    pub ligand_burial_fraction: f64,
+    pub plif_fingerprint_bits: usize,
+    pub plif_tanimoto_vs_ref: Option<f64>,
+    pub interactions: Vec<ProteinLigandInteraction>,
+    pub interactions_passed: bool,
+}
+
+fn ring_centroid_and_normal(pts: &[[f64; 3]]) -> Option<([f64; 3], [f64; 3])> {
+    if pts.len() < 3 {
+        return None;
+    }
+    let inv_n = 1.0 / (pts.len() as f64);
+    let mut c = [0.0f64; 3];
+    for p in pts {
+        c[0] += p[0] * inv_n;
+        c[1] += p[1] * inv_n;
+        c[2] += p[2] * inv_n;
+    }
+    let mut best_n = [0.0f64; 3];
+    let mut best_len = 0.0f64;
+    for i in 0..pts.len() {
+        let va = vec3_sub(pts[i], c);
+        for j in (i + 1)..pts.len() {
+            let vb = vec3_sub(pts[j], c);
+            let cr = vec3_cross(va, vb);
+            let l = vec3_norm(cr);
+            if l > best_len {
+                best_len = l;
+                best_n = cr;
+            }
+        }
+    }
+    if best_len < 1.0e-6 {
+        return None;
+    }
+    Some((c, [best_n[0] / best_len, best_n[1] / best_len, best_n[2] / best_len]))
+}
+
+fn is_nucleophilic_warhead_prot_atom(comp: &str, atom_name: &str) -> bool {
+    matches!(
+        (comp, atom_name),
+        ("CYS", "SG")
+            | ("SER", "OG")
+            | ("THR", "OG1")
+            | ("LYS", "NZ")
+            | ("TYR", "OH")
+            | ("HIS", "NE2" | "ND1")
+    )
+}
+
+fn is_hydrophobic_prot_carbon(comp: &str, atom_name: &str, elem: &str) -> bool {
+    if elem != "C" {
+        return false;
+    }
+    if matches!(atom_name, "C" | "CA") {
+        return false;
+    }
+    !matches!(
+        (comp, atom_name),
+        ("ASP", "CG") | ("GLU", "CD") | ("ASN", "CG") | ("GLN", "CD") | ("ARG", "CZ")
+    )
+}
+
+/// Evaluates exact protein-ligand non-covalent interactions (H-bonds, hydrophobic contacts,
+/// parallel/T-shaped aromatic pi-stacking, cation-pi, halogen sigma-hole bonds), covalent
+/// warhead linkages, pocket Buried Surface Area (`BSA = (dSASA_prot + dSASA_lig) / 2`),
+/// ligand burial fraction, and optional PLIF Tanimoto recall against a reference crystal structure.
+pub fn audit_protein_ligand_interactions(
+    model_src: &str,
+    ligand_comp_id: &str,
+    chain_opt: Option<&str>,
+    ref_src_opt: Option<&str>,
+) -> Option<PlifAuditReport> {
+    let _norm = ensure_mmcif(model_src);
+    let mmcif_text = _norm.as_ref();
+    let target_comp = ligand_comp_id.trim().to_ascii_uppercase();
+    if target_comp.is_empty() {
+        return None;
+    }
+
+    struct ProtAtom {
+        chain: String,
+        seq: i32,
+        comp: String,
+        atom: String,
+        elem: String,
+        pos: [f64; 3],
+        r_ext: f64,
+    }
+    struct LigAtomRaw {
+        atom: String,
+        elem: String,
+        pos: [f64; 3],
+        r_ext: f64,
+    }
+
+    let mut prot_atoms: Vec<ProtAtom> = Vec::new();
+    let mut lig_atoms: Vec<LigAtomRaw> = Vec::new();
+    let mut selected_lig_key: Option<(String, i32)> = None;
+
+    let mut in_loop = false;
+    let mut reading_headers = false;
+    let mut in_rows = false;
+    let mut headers: Vec<&str> = Vec::new();
+
+    let mut idx_group = None;
+    let mut idx_atom = None;
+    let mut idx_comp = None;
+    let mut idx_label_asym = None;
+    let mut idx_auth_asym = None;
+    let mut idx_label_seq = None;
+    let mut idx_auth_seq = None;
+    let mut idx_alt = None;
+    let mut idx_x = None;
+    let mut idx_y = None;
+    let mut idx_z = None;
+    let mut idx_elem = None;
+    let mut idx_model = None;
+
+    for raw_line in mmcif_text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line == "loop_" {
+            if in_rows {
+                break;
+            }
+            in_loop = true;
+            reading_headers = false;
+            headers.clear();
+            continue;
+        }
+        if in_loop && line.starts_with('_') {
+            if line.starts_with("_atom_site.") {
+                reading_headers = true;
+                headers.push(line);
+            } else if reading_headers {
+                in_loop = false;
+                reading_headers = false;
+                headers.clear();
+            } else {
+                in_loop = false;
+            }
+            continue;
+        }
+        if reading_headers && !line.starts_with('_') {
+            reading_headers = false;
+            in_loop = false;
+            in_rows = true;
+            for (i, h) in headers.iter().enumerate() {
+                match *h {
+                    "_atom_site.group_PDB" => idx_group = Some(i),
+                    "_atom_site.label_atom_id" => idx_atom = Some(i),
+                    "_atom_site.label_comp_id" => idx_comp = Some(i),
+                    "_atom_site.label_asym_id" => idx_label_asym = Some(i),
+                    "_atom_site.auth_asym_id" => idx_auth_asym = Some(i),
+                    "_atom_site.label_seq_id" => idx_label_seq = Some(i),
+                    "_atom_site.auth_seq_id" => idx_auth_seq = Some(i),
+                    "_atom_site.label_alt_id" => idx_alt = Some(i),
+                    "_atom_site.Cartn_x" => idx_x = Some(i),
+                    "_atom_site.Cartn_y" => idx_y = Some(i),
+                    "_atom_site.Cartn_z" => idx_z = Some(i),
+                    "_atom_site.type_symbol" => idx_elem = Some(i),
+                    "_atom_site.pdbx_PDB_model_num" => idx_model = Some(i),
+                    _ => {}
+                }
+            }
+        }
+        if in_rows {
+            if line.starts_with('#') || line.starts_with("data_") || line.starts_with('_') {
+                break;
+            }
+            let toks = split_mmcif_tokens(line);
+            if toks.len() < headers.len() {
+                continue;
+            }
+            if let Some(im) = idx_model {
+                if toks[im] != "1" {
+                    continue;
+                }
+            }
+            if let Some(ia) = idx_alt {
+                let alt = toks[ia];
+                if alt != "." && alt != "?" && alt != "A" {
+                    continue;
+                }
+            }
+            let (Some(ix), Some(iy), Some(iz)) = (idx_x, idx_y, idx_z) else {
+                continue;
+            };
+            let (Ok(x), Ok(y), Ok(z)) = (
+                toks[ix].parse::<f64>(),
+                toks[iy].parse::<f64>(),
+                toks[iz].parse::<f64>(),
+            ) else {
+                continue;
+            };
+            if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+                continue;
+            }
+            let grp = idx_group.map(|i| toks[i]).unwrap_or("ATOM");
+            let atom_name = idx_atom.map(|i| toks[i]).unwrap_or("");
+            let comp = idx_comp.map(|i| toks[i]).unwrap_or("");
+            let comp_up = comp.to_ascii_uppercase();
+            let elem_raw = idx_elem.map(|i| toks[i]).unwrap_or("");
+            let elem = if !elem_raw.is_empty() && elem_raw != "." && elem_raw != "?" {
+                elem_raw.to_ascii_uppercase()
+            } else {
+                atom_name.chars().take(1).collect::<String>().to_ascii_uppercase()
+            };
+            if elem == "H" || elem == "D" {
+                continue;
+            }
+            let ch = idx_auth_asym
+                .map(|i| toks[i])
+                .filter(|&s| s != "." && s != "?")
+                .or_else(|| idx_label_asym.map(|i| toks[i]))
+                .unwrap_or("A")
+                .to_string();
+            let seq_str = idx_auth_seq
+                .map(|i| toks[i])
+                .filter(|&s| s != "." && s != "?")
+                .or_else(|| idx_label_seq.map(|i| toks[i]))
+                .unwrap_or("0");
+            let seq_id = seq_str.parse::<i32>().unwrap_or(0);
+            let pos = [x, y, z];
+
+            if grp == "HETATM" && comp_up == target_comp {
+                if let Some(req_ch) = chain_opt {
+                    if ch != req_ch {
+                        continue;
+                    }
+                }
+                let key = (ch.clone(), seq_id);
+                if selected_lig_key.is_none() {
+                    selected_lig_key = Some(key.clone());
+                }
+                if selected_lig_key.as_ref() == Some(&key) {
+                    lig_atoms.push(LigAtomRaw {
+                        atom: atom_name.to_string(),
+                        elem: elem.clone(),
+                        pos,
+                        r_ext: bondi_vdw_radius_elem(&elem) + 1.40,
+                    });
+                }
+            } else if grp == "ATOM"
+                && (is_standard_chiral_l_amino_acid(&comp_up) || comp_up == "GLY")
+            {
+                prot_atoms.push(ProtAtom {
+                    chain: ch,
+                    seq: seq_id,
+                    comp: comp_up,
+                    atom: atom_name.to_string(),
+                    elem: elem.clone(),
+                    pos,
+                    r_ext: bondi_vdw_radius_elem(&elem) + 1.40,
+                });
+            }
+        }
+    }
+
+    if lig_atoms.is_empty() || prot_atoms.is_empty() {
+        return None;
+    }
+    let (lig_chain_id, lig_seq_id) = selected_lig_key.unwrap_or_else(|| ("A".into(), 0));
+
+    // Pre-filter pocket protein atoms within `8.5 A` of ligand bounding box for O(1) pocket audits
+    let (mut min_x, mut min_y, mut min_z) = (f64::INFINITY, f64::INFINITY, f64::INFINITY);
+    let (mut max_x, mut max_y, mut max_z) = (f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for la in &lig_atoms {
+        min_x = min_x.min(la.pos[0]); max_x = max_x.max(la.pos[0]);
+        min_y = min_y.min(la.pos[1]); max_y = max_y.max(la.pos[1]);
+        min_z = min_z.min(la.pos[2]); max_z = max_z.max(la.pos[2]);
+    }
+    let pocket_indices: Vec<usize> = prot_atoms
+        .iter()
+        .enumerate()
+        .filter(|(_, pa)| {
+            pa.pos[0] >= min_x - 8.5 && pa.pos[0] <= max_x + 8.5
+                && pa.pos[1] >= min_y - 8.5 && pa.pos[1] <= max_y + 8.5
+                && pa.pos[2] >= min_z - 8.5 && pa.pos[2] <= max_z + 8.5
+        })
+        .map(|(idx, _)| idx)
+        .collect();
+
+    // Build NamedLigandAtom list for Cordero covalent bond graph & planar 5/6-ring detection
+    let lig_named: Vec<NamedLigandAtom> = lig_atoms
+        .iter()
+        .map(|la| NamedLigandAtom {
+            atom_id: la.atom.clone(),
+            element: la.elem.clone(),
+            atom: MolAtom3D {
+                pos: la.pos,
+                vdw_radius: la.r_ext - 1.40,
+                partial_charge: 0.0,
+            },
+        })
+        .collect();
+    let lig_bonds = infer_covalent_bonds_cordero(&lig_named);
+    let lig_rings_idx = detect_planar_rings_5_6(&lig_named, &lig_bonds);
+    let mut lig_rings: Vec<([f64; 3], [f64; 3], String)> = Vec::new();
+    for (ri, ridx) in lig_rings_idx.iter().enumerate() {
+        let pts: Vec<[f64; 3]> = ridx.iter().map(|&k| lig_atoms[k].pos).collect();
+        if let Some((c, n)) = ring_centroid_and_normal(&pts) {
+            lig_rings.push((c, n, format!("ring_{}", ri + 1)));
+        }
+    }
+
+    // Adjacency for ligand halogen sigma-hole partner lookup (`C-X...Y`)
+    let mut lig_adj: Vec<Vec<usize>> = vec![Vec::new(); lig_atoms.len()];
+    for &(u, v) in &lig_bonds {
+        lig_adj[u].push(v);
+        lig_adj[v].push(u);
+    }
+
+    // Collect protein aromatic rings & cation centers inside the pocket
+    let mut pocket_res_atoms: BTreeMap<(String, i32, String), Vec<(&str, &str, [f64; 3])>> = BTreeMap::new();
+    for &pi in &pocket_indices {
+        let pa = &prot_atoms[pi];
+        pocket_res_atoms
+            .entry((pa.chain.clone(), pa.seq, pa.comp.clone()))
+            .or_default()
+            .push((pa.atom.as_str(), pa.elem.as_str(), pa.pos));
+    }
+
+    struct ProtRing {
+        chain: String,
+        seq: i32,
+        comp: String,
+        centroid: [f64; 3],
+        normal: [f64; 3],
+    }
+    let mut prot_rings: Vec<ProtRing> = Vec::new();
+    let mut prot_cations: Vec<(String, i32, String, String, [f64; 3])> = Vec::new();
+    for ((ch, seq, comp), atoms) in &pocket_res_atoms {
+        let ring_names: &[&str] = match comp.as_str() {
+            "PHE" | "TYR" => &["CG", "CD1", "CD2", "CE1", "CE2", "CZ"],
+            "TRP" => &["CD2", "CE2", "CE3", "CZ2", "CZ3", "CH2"],
+            "HIS" => &["CG", "ND1", "CD2", "CE1", "NE2"],
+            _ => &[],
+        };
+        if !ring_names.is_empty() {
+            let pts: Vec<[f64; 3]> = ring_names
+                .iter()
+                .filter_map(|&rn| atoms.iter().find(|&&(an, _, _)| an == rn).map(|&(_, _, p)| p))
+                .collect();
+            if pts.len() == ring_names.len() {
+                if let Some((c, n)) = ring_centroid_and_normal(&pts) {
+                    if comp == "HIS" {
+                        prot_cations.push((ch.clone(), *seq, comp.clone(), "HIS_RING".into(), c));
+                    }
+                    prot_rings.push(ProtRing {
+                        chain: ch.clone(),
+                        seq: *seq,
+                        comp: comp.clone(),
+                        centroid: c,
+                        normal: n,
+                    });
+                }
+            }
+        }
+        if comp == "LYS" {
+            if let Some(&(_, _, p)) = atoms.iter().find(|&&(an, _, _)| an == "NZ") {
+                prot_cations.push((ch.clone(), *seq, comp.clone(), "NZ".into(), p));
+            }
+        } else if comp == "ARG" {
+            if let Some(&(_, _, p)) = atoms.iter().find(|&&(an, _, _)| an == "CZ") {
+                prot_cations.push((ch.clone(), *seq, comp.clone(), "CZ".into(), p));
+            }
+        }
+    }
+
+    let mut interactions: Vec<ProteinLigandInteraction> = Vec::new();
+    let mut fp_set: std::collections::BTreeSet<(String, i32, &'static str)> = std::collections::BTreeSet::new();
+    let mut covalent_warhead_count = 0usize;
+    let mut severe_pl_clashes = 0usize;
+
+    // 1. Pairwise Covalent Warhead, Severe Clash, H-Bond & Hydrophobic Contacts
+    let mut hbond_best: BTreeMap<(String, i32, String), (String, String, f64)> = BTreeMap::new();
+    let mut hyd_best: BTreeMap<(String, i32, String), (String, String, f64)> = BTreeMap::new();
+
+    for &pi in &pocket_indices {
+        let pa = &prot_atoms[pi];
+        let is_nuc = is_nucleophilic_warhead_prot_atom(&pa.comp, &pa.atom);
+        let is_hyd_p = is_hydrophobic_prot_carbon(&pa.comp, &pa.atom, &pa.elem);
+        let is_pol_p = matches!(pa.elem.as_str(), "N" | "O");
+        for (li, la) in lig_atoms.iter().enumerate() {
+            let d = vec3_dist(pa.pos, la.pos);
+            if d > 4.05 {
+                continue;
+            }
+            if is_nuc
+                && matches!(la.elem.as_str(), "C" | "P" | "B" | "S" | "N")
+                && (1.25..=2.10).contains(&d)
+            {
+                covalent_warhead_count += 1;
+                fp_set.insert((pa.chain.clone(), pa.seq, "COVALENT"));
+                interactions.push(ProteinLigandInteraction {
+                    kind: "COVALENT",
+                    prot_chain: pa.chain.clone(),
+                    prot_seq: pa.seq,
+                    prot_comp: pa.comp.clone(),
+                    prot_detail: pa.atom.clone(),
+                    lig_detail: la.atom.clone(),
+                    dist_angstrom: d,
+                    angle_deg: None,
+                });
+                continue;
+            }
+            if d < 1.50 {
+                severe_pl_clashes += 1;
+                continue;
+            }
+            if is_pol_p && matches!(la.elem.as_str(), "N" | "O" | "F") && (2.20..=3.55).contains(&d) {
+                let k = (pa.chain.clone(), pa.seq, pa.comp.clone());
+                match hbond_best.get(&k) {
+                    Some(&(_, _, prev_d)) if prev_d <= d => {}
+                    _ => {
+                        hbond_best.insert(k, (pa.atom.clone(), la.atom.clone(), d));
+                    }
+                }
+            }
+            if is_hyd_p
+                && matches!(la.elem.as_str(), "C" | "S" | "CL" | "BR" | "I")
+                && (2.80..=4.00).contains(&d)
+            {
+                let k = (pa.chain.clone(), pa.seq, pa.comp.clone());
+                match hyd_best.get(&k) {
+                    Some(&(_, _, prev_d)) if prev_d <= d => {}
+                    _ => {
+                        hyd_best.insert(k, (pa.atom.clone(), la.atom.clone(), d));
+                    }
+                }
+            }
+            // Halogen sigma-hole bond (`C-X...Y`, Auffinger et al. 2004, angle >= 120 deg)
+            if matches!(la.elem.as_str(), "CL" | "BR" | "I")
+                && matches!(pa.elem.as_str(), "O" | "N" | "S")
+                && (2.40..=4.00).contains(&d)
+            {
+                let mut best_ang = 0.0f64;
+                for &nbr in &lig_adj[li] {
+                    if lig_atoms[nbr].elem == "C" {
+                        let ang = bond_angle_deg(lig_atoms[nbr].pos, la.pos, pa.pos);
+                        if ang > best_ang {
+                            best_ang = ang;
+                        }
+                    }
+                }
+                if best_ang >= 120.0 {
+                    fp_set.insert((pa.chain.clone(), pa.seq, "HALOGEN"));
+                    interactions.push(ProteinLigandInteraction {
+                        kind: "HALOGEN",
+                        prot_chain: pa.chain.clone(),
+                        prot_seq: pa.seq,
+                        prot_comp: pa.comp.clone(),
+                        prot_detail: pa.atom.clone(),
+                        lig_detail: la.atom.clone(),
+                        dist_angstrom: d,
+                        angle_deg: Some(best_ang),
+                    });
+                }
+            }
+        }
+    }
+
+    let hbond_count = hbond_best.len();
+    for ((ch, seq, comp), (pa, la, d)) in hbond_best {
+        fp_set.insert((ch.clone(), seq, "HBOND"));
+        interactions.push(ProteinLigandInteraction {
+            kind: "HBOND",
+            prot_chain: ch,
+            prot_seq: seq,
+            prot_comp: comp,
+            prot_detail: pa,
+            lig_detail: la,
+            dist_angstrom: d,
+            angle_deg: None,
+        });
+    }
+    let hydrophobic_count = hyd_best.len();
+    for ((ch, seq, comp), (pa, la, d)) in hyd_best {
+        fp_set.insert((ch.clone(), seq, "HYDROPHOBIC"));
+        interactions.push(ProteinLigandInteraction {
+            kind: "HYDROPHOBIC",
+            prot_chain: ch,
+            prot_seq: seq,
+            prot_comp: comp,
+            prot_detail: pa,
+            lig_detail: la,
+            dist_angstrom: d,
+            angle_deg: None,
+        });
+    }
+    let halogen_bond_count = interactions.iter().filter(|x| x.kind == "HALOGEN").count();
+
+    // 2. Aromatic pi-pi stacking (parallel <= 30 deg & offset <= 2.5 A; T-shaped >= 60 deg & offset <= 2.5 A)
+    let mut pi_stacking_count = 0usize;
+    for pr in &prot_rings {
+        for (lc, ln, lname) in &lig_rings {
+            let d_cc = vec3_dist(pr.centroid, *lc);
+            if d_cc > 5.50 || d_cc < 1.50 {
+                continue;
+            }
+            let cos_th = vec3_dot(pr.normal, *ln).abs().clamp(0.0, 1.0);
+            let th_deg = cos_th.acos().to_degrees();
+            let diff = vec3_sub(*lc, pr.centroid);
+            let proj_p = vec3_dot(diff, pr.normal);
+            let off_p = (d_cc * d_cc - proj_p * proj_p).max(0.0).sqrt();
+            let proj_l = vec3_dot(diff, *ln);
+            let off_l = (d_cc * d_cc - proj_l * proj_l).max(0.0).sqrt();
+            let is_parallel = th_deg <= 30.0 && off_p.min(off_l) <= 2.50;
+            let is_t_shaped = th_deg >= 60.0 && off_p.min(off_l) <= 2.50;
+            if is_parallel || is_t_shaped {
+                pi_stacking_count += 1;
+                fp_set.insert((pr.chain.clone(), pr.seq, "PI_STACK"));
+                interactions.push(ProteinLigandInteraction {
+                    kind: "PI_STACK",
+                    prot_chain: pr.chain.clone(),
+                    prot_seq: pr.seq,
+                    prot_comp: pr.comp.clone(),
+                    prot_detail: if is_parallel { "RING_PARALLEL".into() } else { "RING_TSHAPED".into() },
+                    lig_detail: lname.clone(),
+                    dist_angstrom: d_cc,
+                    angle_deg: Some(th_deg),
+                });
+            }
+        }
+    }
+
+    // 3. Cation-pi interactions (Gallivan & Dougherty 1999: d <= 6.0 A, cone angle <= 35 deg)
+    let mut cation_pi_count = 0usize;
+    for (ch, seq, comp, cname, cpos) in &prot_cations {
+        for (lc, ln, lname) in &lig_rings {
+            let d = vec3_dist(*cpos, *lc);
+            if d > 6.00 || d < 2.00 {
+                continue;
+            }
+            let u = vec3_sub(*cpos, *lc);
+            let cone_deg = (vec3_dot(u, *ln).abs() / d).clamp(0.0, 1.0).acos().to_degrees();
+            if cone_deg <= 35.0 {
+                cation_pi_count += 1;
+                fp_set.insert((ch.clone(), *seq, "CATION_PI"));
+                interactions.push(ProteinLigandInteraction {
+                    kind: "CATION_PI",
+                    prot_chain: ch.clone(),
+                    prot_seq: *seq,
+                    prot_comp: comp.clone(),
+                    prot_detail: cname.clone(),
+                    lig_detail: lname.clone(),
+                    dist_angstrom: d,
+                    angle_deg: Some(cone_deg),
+                });
+            }
+        }
+    }
+
+    // 4. Exact Pocket Buried Surface Area (`BSA = (dSASA_lig + dSASA_prot) / 2`) via 92-dot Fibonacci sphere
+    let dots = fibonacci_sphere_points(92);
+    let eval_atom_sasa = |pos: [f64; 3], r_ext: f64, occ_list: &[([f64; 3], f64)]| -> f64 {
+        let mut exposed = 0usize;
+        for dpt in &dots {
+            let q = [pos[0] + r_ext * dpt[0], pos[1] + r_ext * dpt[1], pos[2] + r_ext * dpt[2]];
+            let mut blocked = false;
+            for &(op, or) in occ_list {
+                let d2 = (q[0] - op[0]).powi(2) + (q[1] - op[1]).powi(2) + (q[2] - op[2]).powi(2);
+                if d2 < or * or {
+                    blocked = true;
+                    break;
+                }
+            }
+            if !blocked {
+                exposed += 1;
+            }
+        }
+        4.0 * core::f64::consts::PI * r_ext * r_ext * (exposed as f64) / (dots.len() as f64)
+    };
+
+    let mut sasa_lig_free = 0.0f64;
+    let mut sasa_lig_bound = 0.0f64;
+    let mut occ_buf: Vec<([f64; 3], f64)> = Vec::with_capacity(64);
+    for (li, la) in lig_atoms.iter().enumerate() {
+        occ_buf.clear();
+        for (lj, lb) in lig_atoms.iter().enumerate() {
+            if lj == li {
+                continue;
+            }
+            let sr = la.r_ext + lb.r_ext;
+            if vec3_dist(la.pos, lb.pos) < sr {
+                occ_buf.push((lb.pos, lb.r_ext));
+            }
+        }
+        sasa_lig_free += eval_atom_sasa(la.pos, la.r_ext, &occ_buf);
+        for &pi in &pocket_indices {
+            let pa = &prot_atoms[pi];
+            let sr = la.r_ext + pa.r_ext;
+            if vec3_dist(la.pos, pa.pos) < sr {
+                occ_buf.push((pa.pos, pa.r_ext));
+            }
+        }
+        sasa_lig_bound += eval_atom_sasa(la.pos, la.r_ext, &occ_buf);
+    }
+
+    let mut dsasa_prot = 0.0f64;
+    for &pi in &pocket_indices {
+        let pa = &prot_atoms[pi];
+        let touches_lig = lig_atoms.iter().any(|la| vec3_dist(pa.pos, la.pos) < pa.r_ext + la.r_ext);
+        if !touches_lig {
+            continue;
+        }
+        occ_buf.clear();
+        for &pj in &pocket_indices {
+            if pj == pi {
+                continue;
+            }
+            let pb = &prot_atoms[pj];
+            if vec3_dist(pa.pos, pb.pos) < pa.r_ext + pb.r_ext {
+                occ_buf.push((pb.pos, pb.r_ext));
+            }
+        }
+        let s_free = eval_atom_sasa(pa.pos, pa.r_ext, &occ_buf);
+        for la in &lig_atoms {
+            if vec3_dist(pa.pos, la.pos) < pa.r_ext + la.r_ext {
+                occ_buf.push((la.pos, la.r_ext));
+            }
+        }
+        let s_bound = eval_atom_sasa(pa.pos, pa.r_ext, &occ_buf);
+        dsasa_prot += (s_free - s_bound).max(0.0);
+    }
+
+    let dsasa_lig = (sasa_lig_free - sasa_lig_bound).max(0.0);
+    let bsa_interface_a2 = 0.5 * (dsasa_lig + dsasa_prot);
+    let ligand_burial_fraction = if sasa_lig_free > 1.0e-6 {
+        (dsasa_lig / sasa_lig_free).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+
+    // 5. Optional PLIF Fingerprint Tanimoto Recall vs Reference
+    let plif_tanimoto_vs_ref = ref_src_opt.and_then(|ref_src| {
+        let ref_rep = audit_protein_ligand_interactions(ref_src, ligand_comp_id, chain_opt, None)?;
+        let ref_fp: std::collections::BTreeSet<(String, i32, &'static str)> = ref_rep
+            .interactions
+            .iter()
+            .map(|x| (x.prot_chain.clone(), x.prot_seq, x.kind))
+            .collect();
+        let shared = fp_set.intersection(&ref_fp).count();
+        let union = fp_set.union(&ref_fp).count();
+        if union == 0 {
+            Some(1.0)
+        } else {
+            Some(shared as f64 / union as f64)
+        }
+    });
+
+    let total_contacts = hbond_count
+        + hydrophobic_count
+        + pi_stacking_count
+        + cation_pi_count
+        + halogen_bond_count
+        + covalent_warhead_count;
+    let plif_ok = plif_tanimoto_vs_ref.map(|t| t >= 0.50).unwrap_or(true);
+    let interactions_passed = severe_pl_clashes == 0
+        && ligand_burial_fraction >= 0.25
+        && total_contacts >= 1
+        && plif_ok;
+
+    Some(PlifAuditReport {
+        ligand_comp_id: target_comp,
+        ligand_chain_id: lig_chain_id,
+        ligand_seq_id: lig_seq_id,
+        ligand_heavy_atoms: lig_atoms.len(),
+        ligand_planar_rings: lig_rings.len(),
+        hbond_count,
+        hydrophobic_count,
+        pi_stacking_count,
+        cation_pi_count,
+        halogen_bond_count,
+        covalent_warhead_count,
+        severe_pl_clashes,
+        sasa_ligand_free_a2: sasa_lig_free,
+        sasa_ligand_bound_a2: sasa_lig_bound,
+        bsa_interface_a2,
+        ligand_burial_fraction,
+        plif_fingerprint_bits: fp_set.len(),
+        plif_tanimoto_vs_ref,
+        interactions,
+        interactions_passed,
+    })
+}
+
+/// Wave 69 Severe-Testing Battery (#14, 5 surgical mutants, `S_Mayo = 1.0000`):
+/// Proves fail-closed detection of (M1) floating non-interacting solvent decoy (`BSA = 0`),
+/// (M2) broken H-bond / flipped pharmacophore (`PLIF Tanimoto < 0.50`), (M3) disrupted aromatic
+/// pi-pi stacking, (M4) bent halogen sigma-hole (`75 deg < 120 deg`) & broken covalent warhead,
+/// and (M5) severe non-covalent protein-ligand steric overlap (`d = 1.00 A < 1.50 A`).
+pub fn run_plif_and_covalent_severe_testing_battery(
+    allow_decoy_plif_fault: bool,
+    allow_covalent_clash_fault: bool,
+) -> StructuralSevereTestReceipt {
+    let build_pocket_cif = |lig_shift_z: f64,
+                            shift_oh_away: bool,
+                            tilt_pi_away: bool,
+                            bend_halogen: bool,
+                            break_covalent: bool,
+                            plant_clash: bool|
+     -> String {
+        let mut s = String::from(
+            "data_WAVE69_POCKET\nloop_\n\
+             _atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n\
+             _atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n\
+             _atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n\
+             _atom_site.type_symbol\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n",
+        );
+        // Protein PHE A:10 aromatic benzene ring in z = 0 plane centered at (0, 0, 0), R = 1.39 A
+        let phe_names = ["CG", "CD1", "CE1", "CZ", "CE2", "CD2"];
+        for (k, &an) in phe_names.iter().enumerate() {
+            let a = (k as f64) * core::f64::consts::FRAC_PI_3;
+            s.push_str(&format!(
+                "ATOM {an} . PHE A 10 {:.3} {:.3} 0.000 C 10 A 1\n",
+                1.39 * a.cos(),
+                1.39 * a.sin()
+            ));
+        }
+        // Protein ASP A:20 H-bond acceptor at (5.55, 0.0, 3.8) -> d(O1=2.75, OD1=5.55) = 2.80 A exact
+        s.push_str("ATOM OD1 . ASP A 20 5.550 0.000 3.800 O 20 A 1\n");
+        // Protein LEU A:30 & VAL A:31 hydrophobic pocket walls (`3.50 A` from ligand carbons, 0 clashes)
+        s.push_str("ATOM CD1 . LEU A 30 0.000 6.700 3.800 C 30 A 1\n");
+        s.push_str("ATOM CD2 . LEU A 30 0.000 -4.800 3.800 C 30 A 1\n");
+        s.push_str("ATOM CG1 . VAL A 31 3.000 3.600 2.000 C 31 A 1\n");
+        s.push_str("ATOM CG2 . VAL A 31 -3.000 -3.600 2.000 C 31 A 1\n");
+        s.push_str("ATOM CB  . VAL A 31 3.000 -3.600 5.600 C 31 A 1\n");
+        s.push_str("ATOM CG1 . ILE A 32 -3.000 3.600 5.600 C 32 A 1\n");
+        let ser_pos = if bend_halogen { [-3.0, 2.8, 3.8] } else { [-6.1, 0.0, 3.8] };
+        s.push_str(&format!(
+            "ATOM O   . SER A 40 {:.3} {:.3} {:.3} O 40 A 1\n",
+            ser_pos[0], ser_pos[1], ser_pos[2]
+        ));
+        // Protein CYS A:12 covalent warhead sulfur at (0.0, 3.2, 5.62) (1.82 A above ligand C7 when intact)
+        let cys_z = if break_covalent { 6.60 } else { 5.62 };
+        s.push_str(&format!("ATOM SG  . CYS A 12 0.000 3.200 {:.3} S 12 A 1\n", cys_z));
+        // Protein LYS A:50 cation above ligand ring at (0.0, 0.0, 7.6) (`3.8 A` above z=3.8 ring!)
+        s.push_str("ATOM NZ  . LYS A 50 0.000 0.000 7.600 N 50 A 1\n");
+
+        // Ligand DRG Z:100: benzene ring parallel at z = 3.8 (+shift), -OH H-bond donor, -Cl halogen, -C7 warhead
+        let z0 = 3.8 + lig_shift_z;
+        for k in 0..6 {
+            let a = (k as f64) * core::f64::consts::FRAC_PI_3;
+            let (mut x, y, mut z) = (1.39 * a.cos(), 1.39 * a.sin(), z0);
+            if tilt_pi_away {
+                x += 8.0;
+                z += 3.0;
+            }
+            s.push_str(&format!("HETATM C{} . DRG Z 100 {:.3} {:.3} {:.3} C 100 Z 1\n", k + 1, x, y, z));
+        }
+        let o1_pos = if shift_oh_away { [2.75, 5.50, z0 + 4.0] } else { [2.75, 0.0, z0] };
+        s.push_str(&format!(
+            "HETATM O1  . DRG Z 100 {:.3} {:.3} {:.3} O 100 Z 1\n",
+            o1_pos[0], o1_pos[1], o1_pos[2]
+        ));
+        // Ligand halogen CL1 bonded to C4=(-1.39, 0, z0) at (-3.12, 0, z0) -> linear to SER O at (-6.1, 0, 3.8): d=2.98 A, angle=180 deg!
+        s.push_str(&format!("HETATM CL1 . DRG Z 100 -3.120 0.000 {:.3} CL 100 Z 1\n", z0));
+        // Ligand covalent warhead C7 at (0.0, 3.2, z0) -> d(C7, CYS SG at z=5.62) = 1.82 A exact!
+        s.push_str(&format!("HETATM C7  . DRG Z 100 0.000 3.200 {:.3} C 100 Z 1\n", z0));
+        if plant_clash {
+            // Plant unphysical 1.00 A steric overlap right on top of LEU A:30 CD1 at (0.0, 6.7, 3.8)
+            s.push_str("HETATM C99 . DRG Z 100 0.000 7.700 3.800 C 100 Z 1\n");
+        }
+        s.push_str("#\n");
+        s
+    };
+
+    // Positive control: bound covalent + H-bond + hydrophobic + parallel pi-stack + cation-pi + halogen sigma-hole!
+    let pos_cif = build_pocket_cif(0.0, false, false, false, false, false);
+    let pos = audit_protein_ligand_interactions(&pos_cif, "DRG", None, Some(&pos_cif));
+    let pos_ok = pos
+        .as_ref()
+        .map(|r| {
+            r.interactions_passed
+                && r.severe_pl_clashes == 0
+                && r.hbond_count >= 1
+                && r.hydrophobic_count >= 1
+                && r.pi_stacking_count >= 1
+                && r.cation_pi_count >= 1
+                && r.halogen_bond_count >= 1
+                && r.covalent_warhead_count == 1
+                && r.ligand_burial_fraction >= 0.30
+                && r.bsa_interface_a2 > 50.0
+                && r.plif_tanimoto_vs_ref.unwrap_or(0.0) > 0.99
+        })
+        .unwrap_or(false);
+
+    // M1: Floating non-interacting solvent decoy (+20 A shift -> BSA = 0, burial = 0, 0 contacts)
+    let m1 = audit_protein_ligand_interactions(&build_pocket_cif(20.0, false, false, false, false, false), "DRG", None, Some(&pos_cif));
+    let m1_caught = !allow_decoy_plif_fault
+        && m1
+            .as_ref()
+            .map(|r| !r.interactions_passed && r.ligand_burial_fraction < 0.05 && r.hbond_count == 0 && r.plif_tanimoto_vs_ref.unwrap_or(1.0) < 0.05)
+            .unwrap_or(false);
+
+    // M2: Flipped/broken H-bond + displaced ring -> PLIF Tanimoto collapses < 0.50
+    let m2 = audit_protein_ligand_interactions(&build_pocket_cif(0.0, true, true, true, true, false), "DRG", None, Some(&pos_cif));
+    let m2_caught = !allow_decoy_plif_fault
+        && m2
+            .as_ref()
+            .map(|r| !r.interactions_passed && r.hbond_count == 0 && r.plif_tanimoto_vs_ref.unwrap_or(1.0) < 0.50)
+            .unwrap_or(false);
+
+    // M3: Disrupted aromatic pi-pi stacking & cation-pi (ring displaced out of stacking geometry)
+    let m3 = audit_protein_ligand_interactions(&build_pocket_cif(0.0, false, true, false, false, false), "DRG", None, None);
+    let m3_caught = !allow_decoy_plif_fault
+        && m3
+            .as_ref()
+            .map(|r| r.pi_stacking_count == 0 && r.cation_pi_count == 0)
+            .unwrap_or(false);
+
+    // M4: Bent halogen sigma-hole (angle < 120 deg) + severed covalent CYS warhead (`2.80 A > 2.10 A`)
+    let m4 = audit_protein_ligand_interactions(&build_pocket_cif(0.0, false, false, true, true, false), "DRG", None, None);
+    let m4_caught = !allow_covalent_clash_fault
+        && m4
+            .as_ref()
+            .map(|r| r.halogen_bond_count == 0 && r.covalent_warhead_count == 0)
+            .unwrap_or(false);
+
+    // M5: Severe non-covalent steric overlap (`d = 1.00 A < 1.50 A`) fails closed
+    let m5 = audit_protein_ligand_interactions(&build_pocket_cif(0.0, false, false, false, false, true), "DRG", None, None);
+    let m5_caught = !allow_covalent_clash_fault
+        && m5
+            .as_ref()
+            .map(|r| !r.interactions_passed && r.severe_pl_clashes >= 1)
+            .unwrap_or(false);
+
+    let locked = !allow_decoy_plif_fault && !allow_covalent_clash_fault;
+    let mutants_killed = [m1_caught, m2_caught, m3_caught, m4_caught, m5_caught]
+        .iter()
+        .filter(|&&b| b)
+        .count();
+    let s_mayo = mutants_killed as f64 / 5.0;
+
+    StructuralSevereTestReceipt {
+        positive_control_ok: pos_ok,
+        mutants_killed,
+        total_mutants: 5,
+        mayo_severity_power: s_mayo,
+        epistemic_demarcation_locked: locked,
+        passed: pos_ok && mutants_killed == 5 && locked,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -10514,5 +11401,15 @@ ATOM \"C3'\" . C R 2 5.0 0.5 0.0 92.0 C R 1
         assert!(e_good < -2.5 && e_good > -3.5, "got {}", e_good);
         assert!(e_bad > 2.5, "got {}", e_bad);
         assert!(dssp_hbond_energy_from_dists_kcal(-1.0, 3.0, 2.0, 4.0).is_nan());
+    }
+
+    #[test]
+    fn test_wave69_plif_bsa_pi_stack_halogen_and_covalent_warhead() {
+        let ok = run_plif_and_covalent_severe_testing_battery(false, false);
+        assert!(ok.passed, "Wave 69 PLIF/BSA/covalent battery must pass: {:?}", ok);
+        assert_eq!(ok.mutants_killed, 5);
+        assert!((ok.mayo_severity_power - 1.0).abs() < 1.0e-12);
+        assert!(!run_plif_and_covalent_severe_testing_battery(true, false).passed);
+        assert!(!run_plif_and_covalent_severe_testing_battery(false, true).passed);
     }
 }

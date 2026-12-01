@@ -1052,8 +1052,8 @@ elab "kexactB" t:term : tactic => do
 
     #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
-        assert_eq!(wasm_verifier_version_hex(), 0x0007_0000);
-        assert_eq!(wasm_structural_severe_testing_selftest(0), 65);
+        assert_eq!(wasm_verifier_version_hex(), 0x0008_0000);
+        assert_eq!(wasm_structural_severe_testing_selftest(0), 70);
         assert!(wasm_structural_severe_testing_selftest(1) < 0);
         assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
         assert!((wasm_tm_score_d0(100) - tm_score_d0(100)).abs() < 1.0e-12);
@@ -1074,6 +1074,8 @@ elab "kexactB" t:term : tactic => do
         assert!(wasm_metal_bond_valence(0, 99, 2.0) < 0.0);
         assert!(wasm_dssp_hbond_energy_kcal(2.90, 3.12, 1.89, 4.13) < -2.5);
         assert!(wasm_dssp_hbond_energy_kcal(4.13, 1.89, 3.12, 2.90) > 2.5);
+        assert!((wasm_plif_tanimoto_score(3, 1, 2) - 0.5).abs() < 1.0e-12);
+        assert!(wasm_plif_tanimoto_score(0, 0, 0) < 0.0);
         assert!((wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0).abs() < 1.0e-12);
         assert!(wasm_tsallis_two_class_bits(0.9, 2.0) < wasm_tsallis_two_class_bits(0.1, 2.0));
     }
@@ -1314,17 +1316,17 @@ pub fn build_ro_crate_metadata_json(
 // WebAssembly / C-ABI Stable Exports (`wasm32-unknown-unknown` & FFI)
 // =============================================================================
 
-/// Packed semantic version (`0x00MM_mmpp` -> `0x0007_0000` for `v0.7.0`).
+/// Packed semantic version (`0x00MM_mmpp` -> `0x0008_0000` for `v0.8.0`).
 #[no_mangle]
 pub extern "C" fn wasm_verifier_version_hex() -> u32 {
-    0x0007_0000
+    0x0008_0000
 }
 
-/// Runs all thirteen biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
+/// Runs all fourteen biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
 /// CAPRI/DockQ v2 multimer, RNA/DNA nucleic-acid, universal assembly, Engh-Huber/omega shard,
-/// PDB v3.3 / conformational ensemble, all-atom MolProbity/BVS, and DSSP H-bond/SASA/BUNS
-/// severe-testing batteries (Waves 56–68).
-/// Returns total mutants killed (`65`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
+/// PDB v3.3 / conformational ensemble, all-atom MolProbity/BVS, DSSP H-bond/SASA/BUNS, and
+/// PLIF protein-ligand interaction / covalent warhead severe-testing batteries (Waves 56–69).
+/// Returns total mutants killed (`70`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
 #[no_mangle]
 pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> i32 {
     let fault = allow_faults != 0;
@@ -1341,6 +1343,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
     let b11 = run_pdb_and_ensemble_severe_testing_battery(fault, false);
     let b12 = run_all_atom_chemistry_severe_testing_battery(fault, false);
     let b13 = run_hbond_and_sasa_severe_testing_battery(fault, false);
+    let b14 = run_plif_and_covalent_severe_testing_battery(fault, false);
     if fault
         || !b1.passed
         || !b2.passed
@@ -1355,6 +1358,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         || !b11.passed
         || !b12.passed
         || !b13.passed
+        || !b14.passed
     {
         return -1;
     }
@@ -1370,7 +1374,23 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         + b10.mutants_killed
         + b11.mutants_killed
         + b12.mutants_killed
-        + b13.mutants_killed) as i32
+        + b13.mutants_killed
+        + b14.mutants_killed) as i32
+}
+
+/// Exact PLIF interaction-fingerprint Tanimoto / Jaccard similarity `|A ∩ B| / |A ∪ B|`
+/// exported for WebAssembly callers given `(shared, only_model, only_ref)` (`-1.0` if empty).
+#[no_mangle]
+pub extern "C" fn wasm_plif_tanimoto_score(
+    shared: u32,
+    only_model: u32,
+    only_ref: u32,
+) -> f64 {
+    let union = shared as u64 + only_model as u64 + only_ref as u64;
+    if union == 0 {
+        return -1.0;
+    }
+    (shared as f64) / (union as f64)
 }
 
 /// Kabsch & Sander (1983) DSSP electrostatic backbone H-bond energy (kcal/mol) exported for

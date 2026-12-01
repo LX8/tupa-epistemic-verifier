@@ -81,6 +81,7 @@ fn test_cli_help_selftest_and_benchmarks() {
     assert!(help_out.contains("audit-ensemble"));
     assert!(help_out.contains("audit-chemistry"));
     assert!(help_out.contains("audit-hbond"));
+    assert!(help_out.contains("audit-interactions"));
     assert!(help_out.contains("ro-crate"));
     assert!(help_out.contains("audit-shard"));
     assert!(help_out.contains("bench-spatial"));
@@ -89,12 +90,12 @@ fn test_cli_help_selftest_and_benchmarks() {
     let st = Command::new(bin_path()).arg("structural-selftest").output().expect("selftest");
     assert!(st.status.success(), "stderr: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("65/65 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
+    assert!(st_out.contains("70/70 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
 
     let st_json = Command::new(bin_path()).args(["structural-selftest", "--json"]).output().expect("selftest json");
     assert!(st_json.status.success());
     let sj = String::from_utf8_lossy(&st_json.stdout);
-    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":65"), "got: {}", sj);
+    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":70"), "got: {}", sj);
 
     let bs = Command::new(bin_path())
         .args(["bench-spatial", "--residues", "128"])
@@ -724,6 +725,58 @@ fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
     let h_bad_out = String::from_utf8_lossy(&h_bad.stdout);
     assert_eq!(h_bad.status.code(), Some(2), "like-charge clash must fail closed exit 2: out={}", h_bad_out);
     assert!(h_bad_out.contains("\"like_charge_clashes\":1") && h_bad_out.contains("\"passed\":false"), "got: {}", h_bad_out);
+
+    // Wave 69 audit-interactions CLI positive (covalent + H-bond + hydrophobic + BSA) + fail-closed floating decoy
+    let pl_ok_p = dir.join("plif_ok.cif");
+    let pl_bad_p = dir.join("plif_decoy.cif");
+    let pl_rc_p = dir.join("plif-ro-crate.json");
+    let build_pl_cif = |shift_z: f64| -> String {
+        let z0 = 3.8 + shift_z;
+        let mut s = String::from(
+            "data_PLIF\nloop_\n\
+             _atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n\
+             _atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n\
+             _atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n\
+             _atom_site.type_symbol\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n\
+             ATOM OD1 . ASP A 20 5.550 0.000 3.800 O 20 A 1\n\
+             ATOM CD1 . LEU A 30 0.000 6.700 3.800 C 30 A 1\n\
+             ATOM CD2 . LEU A 30 0.000 -4.800 3.800 C 30 A 1\n\
+             ATOM CG1 . VAL A 31 3.000 3.600 2.000 C 31 A 1\n\
+             ATOM CG2 . VAL A 31 -3.000 -3.600 2.000 C 31 A 1\n\
+             ATOM CB  . VAL A 31 3.000 -3.600 5.600 C 31 A 1\n\
+             ATOM CG1 . ILE A 32 -3.000 3.600 5.600 C 32 A 1\n\
+             ATOM SG  . CYS A 12 0.000 3.200 5.620 S 12 A 1\n",
+        );
+        for k in 0..6 {
+            let a = (k as f64) * std::f64::consts::FRAC_PI_3;
+            s.push_str(&format!("HETATM C{} . DRG Z 100 {:.3} {:.3} {:.3} C 100 Z 1\n", k + 1, 1.39 * a.cos(), 1.39 * a.sin(), z0));
+        }
+        s.push_str(&format!(
+            "HETATM O1 . DRG Z 100 2.750 0.000 {:.3} O 100 Z 1\n\
+             HETATM C7 . DRG Z 100 0.000 3.200 {:.3} C 100 Z 1\n#\n",
+            z0, z0
+        ));
+        s
+    };
+    fs::write(&pl_ok_p, build_pl_cif(0.0)).expect("write plif ok");
+    fs::write(&pl_bad_p, build_pl_cif(20.0)).expect("write plif decoy");
+
+    let p_ok = Command::new(bin_path())
+        .args(["audit-interactions", pl_ok_p.to_str().unwrap(), "--ligand", "DRG", "--ref", pl_ok_p.to_str().unwrap(), "--ro-crate", pl_rc_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-interactions ok");
+    let p_ok_out = String::from_utf8_lossy(&p_ok.stdout);
+    assert!(p_ok.status.success(), "plif ok failed: out={} err={}", p_ok_out, String::from_utf8_lossy(&p_ok.stderr));
+    assert!(p_ok_out.contains("\"schema\":\"tupa.plif-receipt.v1\"") && p_ok_out.contains("\"covalent_warheads\":1") && p_ok_out.contains("\"passed\":true"), "got: {}", p_ok_out);
+    assert!(fs::read_to_string(&pl_rc_p).expect("read plif ro-crate").contains("https://w3id.org/ro/crate/1.1/context"));
+
+    let p_bad = Command::new(bin_path())
+        .args(["audit-interactions", pl_bad_p.to_str().unwrap(), "--ligand", "DRG", "--ref", pl_ok_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-interactions decoy");
+    let p_bad_out = String::from_utf8_lossy(&p_bad.stdout);
+    assert_eq!(p_bad.status.code(), Some(2), "floating decoy must fail closed exit 2: out={}", p_bad_out);
+    assert!(p_bad_out.contains("\"passed\":false"), "got: {}", p_bad_out);
 
     let _ = fs::remove_dir_all(&dir);
 }
