@@ -17,7 +17,7 @@ cargo run --release -- riemann-audit
 # Audit an untrusted Lean 4 file against soundness holes & toolchain advisories
 cargo run --release -- audit-lean path/to/Solution.lean --toolchain leanprover/lean4:v4.33.1
 
-# Offline biomolecular, spatial/parallel HPC, CASP16 BiSyRMSD & PoseBusters battery (30/30 mutants killed, S_Mayo = 1.0000)
+# Offline biomolecular, spatial/parallel HPC, CASP16, CAPRI, RNA/DNA & universal assembly battery (45/45 mutants killed, S_Mayo = 1.0000)
 cargo run --release -- structural-selftest
 
 # Reproducible O(N^2) vs 3D spatial voxel SoA & multi-core lock-free work-stealing benchmarks
@@ -36,6 +36,10 @@ cargo run --release -- audit-interface pred_dimer.cif --ref pdb_00002hhb.cif --c
 
 # Audit an RNA/DNA chain (lDDT-RNA 30A + C3' TM-score + Leontis-Westhof cWW pairs) & protein-nucleic interface (lDDT-PNI)
 cargo run --release -- audit-nucleic pdb_00001urn.cif --chain P --ref pdb_00001urn.cif --protein-chain A --json
+
+# Zero-flag multi-entity mmCIF inventory & universal macromolecular assembly audit (proteins, PPIs, RNA/DNA, PNIs, ligands)
+cargo run --release -- inspect-mmcif pdb_00002hhb.cif --json
+cargo run --release -- audit-assembly pdb_00002hhb.cif --ref pdb_00002hhb.cif --json
 
 # Emit a fail-closed W3C RO-Crate 1.1 JSON-LD provenance manifest (FIPS 180-4 SHA-256 + ISO 7064 ORCID guard)
 cargo run --release -- ro-crate pdb_00001urn.cif --out ro-crate-metadata.json

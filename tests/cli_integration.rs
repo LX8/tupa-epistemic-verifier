@@ -76,6 +76,8 @@ fn test_cli_help_selftest_and_benchmarks() {
     assert!(help_out.contains("audit-complex"));
     assert!(help_out.contains("audit-interface"));
     assert!(help_out.contains("audit-nucleic"));
+    assert!(help_out.contains("inspect-mmcif"));
+    assert!(help_out.contains("audit-assembly"));
     assert!(help_out.contains("ro-crate"));
     assert!(help_out.contains("audit-shard"));
     assert!(help_out.contains("bench-spatial"));
@@ -84,12 +86,12 @@ fn test_cli_help_selftest_and_benchmarks() {
     let st = Command::new(bin_path()).arg("structural-selftest").output().expect("selftest");
     assert!(st.status.success(), "stderr: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("40/40 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
+    assert!(st_out.contains("45/45 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
 
     let st_json = Command::new(bin_path()).args(["structural-selftest", "--json"]).output().expect("selftest json");
     assert!(st_json.status.success());
     let sj = String::from_utf8_lossy(&st_json.stdout);
-    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":40"), "got: {}", sj);
+    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":45"), "got: {}", sj);
 
     let bs = Command::new(bin_path())
         .args(["bench-spatial", "--residues", "128"])
@@ -491,6 +493,29 @@ fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
         .output()
         .expect("ro-crate bad orcid");
     assert_eq!(rc_bad.status.code(), Some(2), "invalid ORCID must fail closed exit 2");
+
+    // Wave 64 inspect-mmcif + audit-assembly zero-flag CLI checks (pass + fail-closed)
+    let insp = Command::new(bin_path())
+        .args(["inspect-mmcif", ok_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("inspect-mmcif");
+    assert!(insp.status.success());
+    let insp_out = String::from_utf8_lossy(&insp.stdout);
+    assert!(insp_out.contains("\"command\":\"inspect-mmcif\"") && insp_out.contains("\"nucleotides\":12"), "got: {}", insp_out);
+
+    let asm_ok = Command::new(bin_path())
+        .args(["audit-assembly", ok_p.to_str().unwrap(), "--ref", ok_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-assembly ok");
+    let asm_ok_out = String::from_utf8_lossy(&asm_ok.stdout);
+    assert!(asm_ok.status.success(), "assembly ok failed: out={} err={}", asm_ok_out, String::from_utf8_lossy(&asm_ok.stderr));
+    assert!(asm_ok_out.contains("\"schema\":\"tupa.assembly-receipt.v1\"") && asm_ok_out.contains("\"passed\":true"), "got: {}", asm_ok_out);
+
+    let asm_bad = Command::new(bin_path())
+        .args(["audit-assembly", bad_p.to_str().unwrap()])
+        .output()
+        .expect("audit-assembly bad");
+    assert_eq!(asm_bad.status.code(), Some(2), "broken RNA inside audit-assembly must fail closed exit 2");
 
     let _ = fs::remove_dir_all(&dir);
 }

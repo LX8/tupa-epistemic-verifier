@@ -902,7 +902,7 @@ elab "kexactB" t:term : tactic => do
     #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
         assert_eq!(wasm_verifier_version_hex(), 0x0005_0000);
-        assert_eq!(wasm_structural_severe_testing_selftest(0), 40);
+        assert_eq!(wasm_structural_severe_testing_selftest(0), 45);
         assert!(wasm_structural_severe_testing_selftest(1) < 0);
         assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
         assert!((wasm_tm_score_d0(100) - tm_score_d0(100)).abs() < 1.0e-12);
@@ -1090,9 +1090,9 @@ pub extern "C" fn wasm_verifier_version_hex() -> u32 {
     0x0005_0000
 }
 
-/// Runs all eight biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
-/// CAPRI/DockQ v2 multimer & RNA/DNA nucleic-acid severe-testing batteries (Waves 56–63).
-/// Returns total mutants killed (`40`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
+/// Runs all nine biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
+/// CAPRI/DockQ v2 multimer, RNA/DNA nucleic-acid & universal assembly severe-testing batteries
+/// (Waves 56–64). Returns total mutants killed (`45`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
 #[no_mangle]
 pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> i32 {
     let fault = allow_faults != 0;
@@ -1104,6 +1104,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
     let b6 = run_symmetry_topology_severe_testing_battery(fault, false);
     let b7 = run_multimer_interface_severe_testing_battery(fault, false);
     let b8 = run_nucleic_acid_severe_testing_battery(fault, false);
+    let b9 = run_assembly_severe_testing_battery(fault, false);
     if fault
         || !b1.passed
         || !b2.passed
@@ -1113,6 +1114,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         || !b6.passed
         || !b7.passed
         || !b8.passed
+        || !b9.passed
     {
         return -1;
     }
@@ -1123,7 +1125,8 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         + b5.mutants_killed
         + b6.mutants_killed
         + b7.mutants_killed
-        + b8.mutants_killed) as i32
+        + b8.mutants_killed
+        + b9.mutants_killed) as i32
 }
 
 /// Leontis & Westhof (2001) canonical `cWW` Watson-Crick `C1'-C1'` distance gate (`1` if `[8.5, 12.5] A`).

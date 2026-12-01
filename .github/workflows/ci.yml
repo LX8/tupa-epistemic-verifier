@@ -41,7 +41,7 @@ jobs:
             WebAssembly.instantiate(bytes).then(({ instance }) => {
               const e = instance.exports;
               if (e.wasm_verifier_version_hex() !== 0x00050000) throw new Error("version mismatch");
-              if (e.wasm_structural_severe_testing_selftest(0) !== 40) throw new Error("selftest mismatch");
+              if (e.wasm_structural_severe_testing_selftest(0) !== 45) throw new Error("selftest mismatch");
               if (!(e.wasm_structural_severe_testing_selftest(1) < 0)) throw new Error("sabotage did not fail closed");
               if (e.wasm_tm_score_d0(21) !== 0.5) throw new Error("d0 clamp mismatch");
               if (Math.abs(e.wasm_dockq_score(0.5, 1.5, 8.5) - 0.5) > 1e-12) throw new Error("dockq mismatch");

@@ -5930,6 +5930,708 @@ pub fn run_nucleic_acid_severe_testing_battery(
     }
 }
 
+// =============================================================================
+// Wave 64: Universal Multi-Entity Macromolecular Assembly Auditor
+//   - Zero-flag mmCIF entity discovery (Proteins + RNA/DNA + Non-Solvent Ligands)
+//   - Unified all-pairs assembly verification combining Waves 56-63
+// =============================================================================
+
+/// Discovered non-solvent small-molecule `HETATM` ligand entity inside an mmCIF file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MmcifLigandEntity {
+    pub comp_id: String,
+    pub chain_id: String,
+    pub heavy_atoms: usize,
+}
+
+/// Complete single-pass entity inventory of an mmCIF macromolecular structure file.
+#[derive(Clone, Debug)]
+pub struct MmcifEntityInventory {
+    /// `(chain_id, ca_residue_count)` in first-appearance order.
+    pub protein_chains: Vec<(String, usize)>,
+    /// `(chain_id, nucleotide_count, is_dna)` in first-appearance order.
+    pub nucleic_chains: Vec<(String, usize, bool)>,
+    /// Non-solvent/non-ion small-molecule `HETATM` ligands (`>= 4` heavy atoms).
+    pub ligands: Vec<MmcifLigandEntity>,
+    pub total_atom_rows: usize,
+}
+
+/// Unified fail-closed audit receipt spanning every polymer chain, protein-protein interface,
+/// nucleic-acid strand, protein-nucleic interface, and small-molecule ligand in an assembly.
+#[derive(Clone, Debug)]
+pub struct AssemblyAuditReport {
+    pub inventory: MmcifEntityInventory,
+    pub protein_chains_audited: usize,
+    pub protein_chains_passed: usize,
+    pub worst_protein_lddt_ca: Option<f64>,
+    pub total_protein_clashes: usize,
+    pub ppi_interfaces_audited: usize,
+    pub ppi_interfaces_passed: usize,
+    pub min_dockq: Option<f64>,
+    pub min_qs_score: Option<f64>,
+    pub nucleic_chains_audited: usize,
+    pub nucleic_chains_passed: usize,
+    pub total_wc_pairs: usize,
+    pub worst_lddt_rna: Option<f64>,
+    pub pni_interfaces_audited: usize,
+    pub pni_interfaces_passed: usize,
+    pub min_lddt_pni: Option<f64>,
+    pub ligands_audited: usize,
+    pub ligands_pb_valid: usize,
+    pub min_lddt_pli: Option<f64>,
+    pub max_bisy_rmsd: Option<f64>,
+    pub total_inter_chain_clashes: usize,
+    pub assembly_passed: bool,
+}
+
+/// Returns `true` for standard crystallographic waters, monatomic ions, and buffer molecules
+/// excluded from drug/cofactor ligand auditing during automatic assembly inspection.
+pub fn is_solvent_or_buffer_comp(comp_id: &str) -> bool {
+    matches!(
+        comp_id.trim().to_ascii_uppercase().as_str(),
+        "HOH"
+            | "DOD"
+            | "WAT"
+            | "SO4"
+            | "PO4"
+            | "GOL"
+            | "EDO"
+            | "ACT"
+            | "CL"
+            | "NA"
+            | "MG"
+            | "ZN"
+            | "CA"
+            | "K"
+            | "MN"
+            | "FE"
+            | "CU"
+            | "NI"
+            | "CO"
+            | "BR"
+            | "IOD"
+            | "DMS"
+            | "PEG"
+            | "MPD"
+            | "TRS"
+            | "MES"
+            | "HEP"
+            | "CIT"
+            | "FMT"
+            | "ACE"
+            | "NH2"
+            | "NO3"
+            | "CO3"
+            | "SCN"
+    )
+}
+
+/// Performs a deterministic single-pass discovery of all protein chains, RNA/DNA chains, and
+/// non-solvent small-molecule `HETATM` ligands (`>= 4` heavy atoms) in an mmCIF `_atom_site.` block.
+pub fn inspect_mmcif_entities(mmcif_text: &str) -> MmcifEntityInventory {
+    let mut in_loop = false;
+    let mut reading_atom_headers = false;
+    let mut in_atom_rows = false;
+    let mut headers: Vec<&str> = Vec::new();
+
+    let mut idx_group = None;
+    let mut idx_atom = None;
+    let mut idx_comp = None;
+    let mut idx_label_asym = None;
+    let mut idx_auth_asym = None;
+    let mut idx_label_seq = None;
+    let mut idx_auth_seq = None;
+    let mut idx_alt = None;
+    let mut idx_elem = None;
+    let mut idx_model = None;
+
+    let mut total_atom_rows = 0usize;
+    let mut prot_order: Vec<String> = Vec::new();
+    let mut prot_seqs: HashMap<String, Vec<i32>> = HashMap::new();
+    let mut na_order: Vec<String> = Vec::new();
+    let mut na_seqs: HashMap<String, (Vec<i32>, usize)> = HashMap::new();
+    let mut lig_order: Vec<(String, String)> = Vec::new();
+    let mut lig_counts: HashMap<(String, String), usize> = HashMap::new();
+
+    for raw_line in mmcif_text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line == "loop_" {
+            if in_atom_rows {
+                break;
+            }
+            in_loop = true;
+            reading_atom_headers = false;
+            headers.clear();
+            continue;
+        }
+        if in_loop && line.starts_with('_') {
+            if line.starts_with("_atom_site.") {
+                reading_atom_headers = true;
+                headers.push(line);
+            } else if reading_atom_headers {
+                in_loop = false;
+                reading_atom_headers = false;
+                headers.clear();
+            } else {
+                in_loop = false;
+            }
+            continue;
+        }
+        if reading_atom_headers && !line.starts_with('_') {
+            reading_atom_headers = false;
+            in_loop = false;
+            in_atom_rows = true;
+            for (i, h) in headers.iter().enumerate() {
+                match *h {
+                    "_atom_site.group_PDB" => idx_group = Some(i),
+                    "_atom_site.label_atom_id" => idx_atom = Some(i),
+                    "_atom_site.label_comp_id" => idx_comp = Some(i),
+                    "_atom_site.label_asym_id" => idx_label_asym = Some(i),
+                    "_atom_site.auth_asym_id" => idx_auth_asym = Some(i),
+                    "_atom_site.label_seq_id" => idx_label_seq = Some(i),
+                    "_atom_site.auth_seq_id" => idx_auth_seq = Some(i),
+                    "_atom_site.label_alt_id" => idx_alt = Some(i),
+                    "_atom_site.type_symbol" => idx_elem = Some(i),
+                    "_atom_site.pdbx_PDB_model_num" => idx_model = Some(i),
+                    _ => {}
+                }
+            }
+        }
+        if in_atom_rows {
+            if line.starts_with('#') || line.starts_with("data_") || line.starts_with('_') {
+                break;
+            }
+            let toks = split_mmcif_tokens(line);
+            if toks.len() < headers.len() {
+                continue;
+            }
+            if let Some(im) = idx_model {
+                if toks[im] != "1" {
+                    continue;
+                }
+            }
+            if let Some(ia) = idx_alt {
+                let alt = toks[ia];
+                if alt != "." && alt != "?" && alt != "A" {
+                    continue;
+                }
+            }
+            total_atom_rows += 1;
+            let grp = idx_group.map(|i| toks[i]).unwrap_or("ATOM");
+            let atom_name = idx_atom.map(|i| toks[i]).unwrap_or("");
+            let comp = idx_comp.map(|i| toks[i]).unwrap_or("");
+            let elem = idx_elem.map(|i| toks[i]).unwrap_or("");
+            if elem.eq_ignore_ascii_case("H")
+                || elem.eq_ignore_ascii_case("D")
+                || (elem.is_empty() && atom_name.starts_with('H'))
+            {
+                continue;
+            }
+            let ch = idx_auth_asym
+                .map(|i| toks[i])
+                .filter(|&s| s != "." && s != "?")
+                .or_else(|| idx_label_asym.map(|i| toks[i]))
+                .unwrap_or("");
+            if ch.is_empty() {
+                continue;
+            }
+            if grp == "ATOM" {
+                let seq_str = idx_label_seq
+                    .map(|i| toks[i])
+                    .filter(|&s| s != "." && s != "?")
+                    .or_else(|| idx_auth_seq.map(|i| toks[i]))
+                    .unwrap_or("");
+                let Ok(seq_id) = seq_str.parse::<i32>() else {
+                    continue;
+                };
+                if let Some((_, is_dna)) = classify_nucleic_comp(comp) {
+                    if atom_name == "C3'" || atom_name == "C3*" || atom_name == "C4'" || atom_name == "C4*" {
+                        let key = ch.to_string();
+                        if !na_seqs.contains_key(&key) {
+                            na_order.push(key.clone());
+                        }
+                        let entry = na_seqs.entry(key).or_insert_with(|| (Vec::new(), 0));
+                        if !entry.0.contains(&seq_id) {
+                            entry.0.push(seq_id);
+                            if is_dna {
+                                entry.1 += 1;
+                            }
+                        }
+                    }
+                } else if atom_name == "CA" {
+                    let key = ch.to_string();
+                    if !prot_seqs.contains_key(&key) {
+                        prot_order.push(key.clone());
+                    }
+                    let seqs = prot_seqs.entry(key).or_default();
+                    if !seqs.contains(&seq_id) {
+                        seqs.push(seq_id);
+                    }
+                }
+            } else if grp == "HETATM" && !comp.is_empty() && !is_solvent_or_buffer_comp(comp) {
+                let key = (comp.to_string(), ch.to_string());
+                if !lig_counts.contains_key(&key) {
+                    lig_order.push(key.clone());
+                }
+                *lig_counts.entry(key).or_insert(0) += 1;
+            }
+        }
+    }
+
+    let protein_chains = prot_order
+        .into_iter()
+        .filter_map(|c| {
+            let n = prot_seqs.get(&c)?.len();
+            if n >= 3 { Some((c, n)) } else { None }
+        })
+        .collect();
+    let nucleic_chains = na_order
+        .into_iter()
+        .filter_map(|c| {
+            let (seqs, dna_n) = na_seqs.get(&c)?;
+            if seqs.len() >= 3 {
+                Some((c, seqs.len(), dna_n * 2 >= seqs.len()))
+            } else {
+                None
+            }
+        })
+        .collect();
+    let ligands = lig_order
+        .into_iter()
+        .filter_map(|(comp_id, chain_id)| {
+            let heavy_atoms = *lig_counts.get(&(comp_id.clone(), chain_id.clone()))?;
+            if heavy_atoms >= 4 {
+                Some(MmcifLigandEntity { comp_id, chain_id, heavy_atoms })
+            } else {
+                None
+            }
+        })
+        .collect();
+
+    MmcifEntityInventory {
+        protein_chains,
+        nucleic_chains,
+        ligands,
+        total_atom_rows,
+    }
+}
+
+/// Runs a complete, zero-flag fail-closed macromolecular assembly audit across all discovered
+/// protein chains, protein-protein interfaces, RNA/DNA strands, protein-nucleic interfaces,
+/// and non-solvent small-molecule ligands (combining Waves 56-63).
+pub fn audit_macromolecular_assembly(
+    model_src: &str,
+    ref_src_opt: Option<&str>,
+) -> AssemblyAuditReport {
+    let inv = inspect_mmcif_entities(model_src);
+
+    let mut protein_chains_audited = 0usize;
+    let mut protein_chains_passed = 0usize;
+    let mut worst_protein_lddt_ca: Option<f64> = None;
+    let mut total_protein_clashes = 0usize;
+
+    let mut prot_backbones: Vec<(String, Vec<ProteinBackboneResidue>)> = Vec::new();
+    let mut prot_heavy: Vec<(String, Vec<HeavyResidue3D>)> = Vec::new();
+    let mut ref_backbones: HashMap<String, Vec<ProteinBackboneResidue>> = HashMap::new();
+    let mut ref_heavy: HashMap<String, Vec<HeavyResidue3D>> = HashMap::new();
+
+    for (ch, _) in &inv.protein_chains {
+        let bb = parse_mmcif_backbone_chain(model_src, Some(ch));
+        if bb.len() < 3 {
+            continue;
+        }
+        let geom = audit_protein_backbone(&bb);
+        total_protein_clashes += geom.steric_clashes_ca;
+        let mut ok = geom.ca_bond_breaks == 0 && geom.steric_clashes_ca == 0;
+        if let Some(ref_src) = ref_src_opt {
+            let r_bb = parse_mmcif_backbone_chain(ref_src, Some(ch));
+            if r_bb.len() >= 10 {
+                if let Some(cmp) = compare_model_vs_pdb_lddt_ca_spatial(&bb, &r_bb, 15.0) {
+                    worst_protein_lddt_ca = Some(match worst_protein_lddt_ca {
+                        Some(w) => w.min(cmp.lddt_ca),
+                        None => cmp.lddt_ca,
+                    });
+                    if cmp.lddt_ca < 0.50 {
+                        ok = false;
+                    }
+                }
+                ref_backbones.insert(ch.clone(), r_bb);
+            }
+            let r_hv = parse_mmcif_chain_heavy_residues(ref_src, ch);
+            if r_hv.len() >= 3 {
+                ref_heavy.insert(ch.clone(), r_hv);
+            }
+        }
+        protein_chains_audited += 1;
+        if ok {
+            protein_chains_passed += 1;
+        }
+        let hv = parse_mmcif_chain_heavy_residues(model_src, ch);
+        prot_backbones.push((ch.clone(), bb));
+        if hv.len() >= 3 {
+            prot_heavy.push((ch.clone(), hv));
+        }
+    }
+
+    // Protein-protein interfaces (bounded to first 16 chains)
+    let mut ppi_interfaces_audited = 0usize;
+    let mut ppi_interfaces_passed = 0usize;
+    let mut min_dockq: Option<f64> = None;
+    let mut min_qs_score: Option<f64> = None;
+    let mut total_inter_chain_clashes = 0usize;
+    let cap_p = prot_heavy.len().min(16);
+    for i in 0..cap_p {
+        for j in (i + 1)..cap_p {
+            let (ref ca, ref ma) = prot_heavy[i];
+            let (ref cb, ref mb) = prot_heavy[j];
+            if let (Some(ra), Some(rb)) = (ref_heavy.get(ca), ref_heavy.get(cb)) {
+                if let Some(rep) = audit_protein_protein_interface(ma, mb, ra, rb) {
+                    ppi_interfaces_audited += 1;
+                    if rep.interface_valid {
+                        ppi_interfaces_passed += 1;
+                    }
+                    total_inter_chain_clashes += rep.inter_chain_clashes;
+                    min_dockq = Some(match min_dockq {
+                        Some(v) => v.min(rep.dockq),
+                        None => rep.dockq,
+                    });
+                    min_qs_score = Some(match min_qs_score {
+                        Some(v) => v.min(rep.qs_score),
+                        None => rep.qs_score,
+                    });
+                }
+            } else {
+                // Single-structure de-novo inter-chain steric clash check (< 2.0 A heavy atoms)
+                let rad_a: Vec<f64> = ma.iter().map(residue_bounding_radius).collect();
+                let rad_b: Vec<f64> = mb.iter().map(residue_bounding_radius).collect();
+                for (ai, ra_res) in ma.iter().enumerate() {
+                    for (bj, rb_res) in mb.iter().enumerate() {
+                        let d2 = min_heavy_atom_dist_sq(ra_res, rb_res, rad_a[ai], rad_b[bj], 2.0);
+                        if d2 < 4.0 {
+                            total_inter_chain_clashes += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Nucleic-acid chains
+    let mut nucleic_chains_audited = 0usize;
+    let mut nucleic_chains_passed = 0usize;
+    let mut total_wc_pairs = 0usize;
+    let mut worst_lddt_rna: Option<f64> = None;
+    let mut mod_nas: Vec<(String, Vec<NucleicResidue3D>)> = Vec::new();
+    let mut ref_nas: HashMap<String, Vec<NucleicResidue3D>> = HashMap::new();
+    for (ch, _, _) in &inv.nucleic_chains {
+        let na = parse_mmcif_nucleic_chain(model_src, Some(ch));
+        if na.len() < 3 {
+            continue;
+        }
+        let geom = audit_nucleic_backbone(&na);
+        total_wc_pairs += geom.watson_crick_pairs;
+        let mut ok = geom.phosphodiester_breaks == 0 && geom.steric_clashes_na == 0;
+        if let Some(ref_src) = ref_src_opt {
+            let r_na = parse_mmcif_nucleic_chain(ref_src, Some(ch));
+            if r_na.len() >= 4 {
+                if let Some(cmp) = compare_nucleic_model_vs_ref(&na, &r_na, 30.0) {
+                    worst_lddt_rna = Some(match worst_lddt_rna {
+                        Some(v) => v.min(cmp.lddt_rna),
+                        None => cmp.lddt_rna,
+                    });
+                    if cmp.lddt_rna < 0.50 {
+                        ok = false;
+                    }
+                }
+                ref_nas.insert(ch.clone(), r_na);
+            }
+        }
+        nucleic_chains_audited += 1;
+        if ok {
+            nucleic_chains_passed += 1;
+        }
+        mod_nas.push((ch.clone(), na));
+    }
+
+    // Protein-nucleic-acid interfaces
+    let mut pni_interfaces_audited = 0usize;
+    let mut pni_interfaces_passed = 0usize;
+    let mut min_lddt_pni: Option<f64> = None;
+    for (pc, mp) in &prot_backbones {
+        for (nc, mn) in &mod_nas {
+            if let (Some(rp), Some(rn)) = (ref_backbones.get(pc), ref_nas.get(nc)) {
+                if let Some(pni) = audit_protein_nucleic_interface(mp, mn, rp, rn) {
+                    pni_interfaces_audited += 1;
+                    if pni.interface_valid {
+                        pni_interfaces_passed += 1;
+                    }
+                    total_inter_chain_clashes += pni.inter_chain_clashes;
+                    min_lddt_pni = Some(match min_lddt_pni {
+                        Some(v) => v.min(pni.lddt_pni),
+                        None => pni.lddt_pni,
+                    });
+                }
+            } else {
+                for r in mp {
+                    for nt in mn {
+                        for &nh in &nt.heavy_atoms {
+                            if vec3_dist(r.ca, nh) < 2.0 {
+                                total_inter_chain_clashes += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Non-solvent small-molecule ligands (Cordero 2008 + PoseBusters PB-Valid + optional BiSyRMSD/lDDT-PLI)
+    let mut ligands_audited = 0usize;
+    let mut ligands_pb_valid = 0usize;
+    let mut min_lddt_pli: Option<f64> = None;
+    let mut max_bisy_rmsd: Option<f64> = None;
+    for lig_ent in &inv.ligands {
+        let lig_named = parse_mmcif_hetatm_ligand_named(model_src, &lig_ent.comp_id, Some(&lig_ent.chain_id));
+        if lig_named.len() < 4 {
+            continue;
+        }
+        let parent_prot = prot_backbones
+            .iter()
+            .find(|(c, _)| c == &lig_ent.chain_id)
+            .or_else(|| prot_backbones.first());
+        let Some((p_ch, p_bb)) = parent_prot else {
+            continue;
+        };
+        let bonds = infer_covalent_bonds_cordero(&lig_named);
+        let rings = detect_planar_rings_5_6(&lig_named, &bonds);
+        let ring_slices: Vec<&[usize]> = rings.iter().map(Vec::as_slice).collect();
+        let lig_atoms: Vec<MolAtom3D> = lig_named.iter().map(|a| a.atom.clone()).collect();
+        let pb = audit_posebusters_validity(p_bb, &lig_atoms, &bonds, &ring_slices, None);
+        let mut ok = pb.pb_valid;
+        if let (Some(ref_src), Some(r_bb)) = (ref_src_opt, ref_backbones.get(p_ch)) {
+            let ref_lig_named = parse_mmcif_hetatm_ligand_named(ref_src, &lig_ent.comp_id, Some(&lig_ent.chain_id));
+            if ref_lig_named.len() == lig_named.len() {
+                if let Some(pli) = compute_symmetry_corrected_lddt_pli(p_bb, &lig_named, r_bb, &ref_lig_named, 6.0) {
+                    min_lddt_pli = Some(match min_lddt_pli {
+                        Some(v) => v.min(pli.lddt_pli),
+                        None => pli.lddt_pli,
+                    });
+                    max_bisy_rmsd = Some(match max_bisy_rmsd {
+                        Some(v) => v.max(pli.bisy_rmsd),
+                        None => pli.bisy_rmsd,
+                    });
+                    if pli.bisy_rmsd > 2.0 || pli.lddt_pli < 0.50 {
+                        ok = false;
+                    }
+                }
+            }
+        }
+        ligands_audited += 1;
+        if ok {
+            ligands_pb_valid += 1;
+        }
+    }
+
+    let total_entities = protein_chains_audited + nucleic_chains_audited + ligands_audited;
+    let assembly_passed = total_entities > 0
+        && protein_chains_passed == protein_chains_audited
+        && nucleic_chains_passed == nucleic_chains_audited
+        && ppi_interfaces_passed == ppi_interfaces_audited
+        && pni_interfaces_passed == pni_interfaces_audited
+        && ligands_pb_valid == ligands_audited
+        && total_inter_chain_clashes == 0;
+
+    AssemblyAuditReport {
+        inventory: inv,
+        protein_chains_audited,
+        protein_chains_passed,
+        worst_protein_lddt_ca,
+        total_protein_clashes,
+        ppi_interfaces_audited,
+        ppi_interfaces_passed,
+        min_dockq,
+        min_qs_score,
+        nucleic_chains_audited,
+        nucleic_chains_passed,
+        total_wc_pairs,
+        worst_lddt_rna,
+        pni_interfaces_audited,
+        pni_interfaces_passed,
+        min_lddt_pni,
+        ligands_audited,
+        ligands_pb_valid,
+        min_lddt_pli,
+        max_bisy_rmsd,
+        total_inter_chain_clashes,
+        assembly_passed,
+    }
+}
+
+/// Wave-64 Severe-Testing Battery for Universal Multi-Entity Assembly Auditing
+/// (auto-discovery + fail-closed detection of hidden PPI, ligand-ring, RNA-break, de-novo clash,
+/// and solvent-only assembly defects). Kills 5/5 planted mutants (`S_Mayo = 1.0000`).
+pub fn run_assembly_severe_testing_battery(
+    allow_hidden_defect: bool,
+    allow_empty_pass: bool,
+) -> StructuralSevereTestReceipt {
+    let build_assembly_cif = |shift_b_r: f64, buckle_ring: f64, break_rna: bool| -> String {
+        let base = build_ideal_alpha_helix_backbone(24, 94.0);
+        let mut cent = [0.0f64; 3];
+        for r in &base {
+            cent[0] += r.ca[0];
+            cent[1] += r.ca[1];
+            cent[2] += r.ca[2];
+        }
+        let inv = 1.0 / (base.len() as f64);
+        cent = [cent[0] * inv, cent[1] * inv, cent[2] * inv];
+        let ax = vec3_sub(base[23].ca, base[0].ca);
+        let ax_n = vec3_norm(ax).max(1.0e-9);
+        let u = [ax[0] / ax_n, ax[1] / ax_n, ax[2] / ax_n];
+        let seed = if u[2].abs() < 0.8 { [0.0, 0.0, 1.0] } else { [0.0, 1.0, 0.0] };
+        let rr = vec3_cross(u, seed);
+        let rn = vec3_norm(rr).max(1.0e-9);
+        let r_hat = [rr[0] / rn, rr[1] / rn, rr[2] / rn];
+        let t_hat = vec3_cross(u, r_hat);
+        let sep = 10.0 + shift_b_r;
+        let bx = |p: [f64; 3]| -> [f64; 3] {
+            let d = vec3_sub(p, cent);
+            let (du, dr, dt) = (vec3_dot(d, u), vec3_dot(d, r_hat), vec3_dot(d, t_hat));
+            [
+                cent[0] + sep * r_hat[0] - du * u[0] - dr * r_hat[0] + dt * t_hat[0],
+                cent[1] + sep * r_hat[1] - du * u[1] - dr * r_hat[1] + dt * t_hat[1],
+                cent[2] + sep * r_hat[2] - du * u[2] - dr * r_hat[2] + dt * t_hat[2],
+            ]
+        };
+
+        let mut s = String::from(
+            "data_AF3_ASM\nloop_\n_atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n_atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.B_iso_or_equiv\n_atom_site.type_symbol\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n",
+        );
+        // Protein chain A
+        for r in &base {
+            if let Some(n) = r.n {
+                s.push_str(&format!("ATOM N . ALA A {} {:.3} {:.3} {:.3} 94.0 N A 1\n", r.seq_id, n[0], n[1], n[2]));
+            }
+            s.push_str(&format!("ATOM CA . ALA A {} {:.3} {:.3} {:.3} 94.0 C A 1\n", r.seq_id, r.ca[0], r.ca[1], r.ca[2]));
+            let cb = [r.ca[0] + 1.20 * r_hat[0], r.ca[1] + 1.20 * r_hat[1], r.ca[2] + 1.20 * r_hat[2]];
+            s.push_str(&format!("ATOM CB . ALA A {} {:.3} {:.3} {:.3} 94.0 C A 1\n", r.seq_id, cb[0], cb[1], cb[2]));
+            if let Some(c) = r.c {
+                s.push_str(&format!("ATOM C . ALA A {} {:.3} {:.3} {:.3} 94.0 C A 1\n", r.seq_id, c[0], c[1], c[2]));
+            }
+        }
+        // Protein chain B (C2 dimer with A)
+        for r in &base {
+            if let Some(n) = r.n.map(&bx) {
+                s.push_str(&format!("ATOM N . ALA B {} {:.3} {:.3} {:.3} 94.0 N B 1\n", r.seq_id, n[0], n[1], n[2]));
+            }
+            let ca = bx(r.ca);
+            s.push_str(&format!("ATOM CA . ALA B {} {:.3} {:.3} {:.3} 94.0 C B 1\n", r.seq_id, ca[0], ca[1], ca[2]));
+            let cb = bx([r.ca[0] + 1.20 * r_hat[0], r.ca[1] + 1.20 * r_hat[1], r.ca[2] + 1.20 * r_hat[2]]);
+            s.push_str(&format!("ATOM CB . ALA B {} {:.3} {:.3} {:.3} 94.0 C B 1\n", r.seq_id, cb[0], cb[1], cb[2]));
+            if let Some(c) = r.c.map(&bx) {
+                s.push_str(&format!("ATOM C . ALA B {} {:.3} {:.3} {:.3} 94.0 C B 1\n", r.seq_id, c[0], c[1], c[2]));
+            }
+        }
+        // Aromatic ligand BNZ bound cleanly on the outer (-r_hat) pocket of Chain A
+        let lig_c = [
+            cent[0] - 6.8 * r_hat[0],
+            cent[1] - 6.8 * r_hat[1],
+            cent[2] - 6.8 * r_hat[2],
+        ];
+        for k in 0..6 {
+            let (sa, ca) = ((k as f64) * core::f64::consts::FRAC_PI_3).sin_cos();
+            let b = if k == 0 { buckle_ring } else { 0.0 };
+            let p = [
+                lig_c[0] + 1.40 * (ca * u[0] + sa * t_hat[0]) + b * r_hat[0],
+                lig_c[1] + 1.40 * (ca * u[1] + sa * t_hat[1]) + b * r_hat[1],
+                lig_c[2] + 1.40 * (ca * u[2] + sa * t_hat[2]) + b * r_hat[2],
+            ];
+            s.push_str(&format!("HETATM C{} . BNZ A . {:.3} {:.3} {:.3} 20.0 C A 1\n", k + 1, p[0], p[1], p[2]));
+        }
+        // Solvent water (must be auto-ignored by inspect_mmcif_entities)
+        s.push_str("HETATM O . HOH A . 50.000 50.000 50.000 20.0 O A 1\n");
+        // RNA strand R offset cleanly away in +t_hat (6 nt A-form strand)
+        let rna_o = [cent[0] + 22.0 * t_hat[0], cent[1] + 22.0 * t_hat[1], cent[2] + 22.0 * t_hat[2]];
+        let bases = ["G", "C", "A", "U", "G", "C"];
+        let twist = 32.7f64.to_radians();
+        for (i, b) in bases.iter().enumerate() {
+            let ang = (i as f64) * twist;
+            let (sa, ca) = ang.sin_cos();
+            let z = (i as f64) * 2.81;
+            let p = [rna_o[0] + 8.8 * ca, rna_o[1] + 8.8 * sa, rna_o[2] + z];
+            let c3 = [rna_o[0] + 7.2 * ca, rna_o[1] + 7.2 * sa, rna_o[2] + z];
+            let seq = i + 1;
+            s.push_str(&format!("ATOM P . {b} R {seq} {:.3} {:.3} {:.3} 92.0 P R 1\n", p[0], p[1], p[2]));
+            if i + 1 < bases.len() {
+                let na = ((i + 1) as f64) * twist;
+                let (ns, nc) = na.sin_cos();
+                let np = [rna_o[0] + 8.8 * nc, rna_o[1] + 8.8 * ns, rna_o[2] + ((i + 1) as f64) * 2.81];
+                let d = vec3_sub(c3, np);
+                let dn = vec3_norm(d).max(1.0e-9);
+                let dist = if break_rna && i == 2 { 3.9 } else { 1.60 };
+                let o3 = [np[0] + dist * d[0] / dn, np[1] + dist * d[1] / dn, np[2] + dist * d[2] / dn];
+                s.push_str(&format!("ATOM \"O3'\" . {b} R {seq} {:.3} {:.3} {:.3} 92.0 O R 1\n", o3[0], o3[1], o3[2]));
+            }
+            s.push_str(&format!("ATOM \"C3'\" . {b} R {seq} {:.3} {:.3} {:.3} 92.0 C R 1\n", c3[0], c3[1], c3[2]));
+        }
+        s.push_str("#\n");
+        s
+    };
+
+    let ref_cif = build_assembly_cif(0.0, 0.0, false);
+    let pos_rep = audit_macromolecular_assembly(&ref_cif, Some(&ref_cif));
+    let pos_ok = pos_rep.assembly_passed
+        && pos_rep.protein_chains_audited == 2
+        && pos_rep.ppi_interfaces_audited == 1
+        && pos_rep.nucleic_chains_audited == 1
+        && pos_rep.ligands_audited == 1
+        && pos_rep.ligands_pb_valid == 1
+        && pos_rep.total_inter_chain_clashes == 0;
+
+    // Mutant 1: hidden 10 A PPI dimer shift inside intact 4-entity assembly
+    let m1_cif = build_assembly_cif(10.0, 0.0, false);
+    let m1_rep = audit_macromolecular_assembly(&m1_cif, Some(&ref_cif));
+    let m1_caught = !allow_hidden_defect && !m1_rep.assembly_passed && m1_rep.ppi_interfaces_passed == 0;
+
+    // Mutant 2: hidden warped aromatic ligand ring inside intact 4-entity assembly
+    let m2_cif = build_assembly_cif(0.0, 0.65, false);
+    let m2_rep = audit_macromolecular_assembly(&m2_cif, Some(&ref_cif));
+    let m2_caught = !allow_hidden_defect && !m2_rep.assembly_passed && m2_rep.ligands_pb_valid == 0;
+
+    // Mutant 3: hidden RNA phosphodiester break inside intact 4-entity assembly
+    let m3_cif = build_assembly_cif(0.0, 0.0, true);
+    let m3_rep = audit_macromolecular_assembly(&m3_cif, Some(&ref_cif));
+    let m3_caught = !allow_hidden_defect && !m3_rep.assembly_passed && m3_rep.nucleic_chains_passed == 0;
+
+    // Mutant 4: de-novo (no ref!) inter-chain steric clash between dimer subunits
+    let m4_cif = build_assembly_cif(-5.0, 0.0, false);
+    let m4_rep = audit_macromolecular_assembly(&m4_cif, None);
+    let m4_caught = !allow_hidden_defect && !m4_rep.assembly_passed && m4_rep.total_inter_chain_clashes > 0;
+
+    // Mutant 5: solvent-only mmCIF (zero real macromolecules) MUST fail closed
+    let solvent_cif = "data_SOLV\nloop_\n_atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_comp_id\n_atom_site.auth_asym_id\n_atom_site.type_symbol\nHETATM O HOH A O\nHETATM NA NA A NA\n#\n";
+    let m5_rep = audit_macromolecular_assembly(solvent_cif, None);
+    let m5_caught = !allow_empty_pass && !m5_rep.assembly_passed && m5_rep.inventory.ligands.is_empty();
+
+    let locked = !allow_hidden_defect && !allow_empty_pass;
+    let mutants_killed = [m1_caught, m2_caught, m3_caught, m4_caught, m5_caught]
+        .iter()
+        .filter(|&&b| b)
+        .count();
+    let s_mayo = mutants_killed as f64 / 5.0;
+
+    StructuralSevereTestReceipt {
+        positive_control_ok: pos_ok,
+        mutants_killed,
+        total_mutants: 5,
+        mayo_severity_power: s_mayo,
+        epistemic_demarcation_locked: locked,
+        passed: pos_ok && mutants_killed == 5 && locked,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -6263,5 +6965,21 @@ ATOM \"C3'\" . C R 2 5.0 0.5 0.0 92.0 C R 1
         assert_eq!(rna[0].base, b'G');
         assert!(!rna[0].is_dna);
         assert_eq!(audit_nucleic_backbone(&rna).phosphodiester_breaks, 0);
+    }
+
+    #[test]
+    fn test_wave64_universal_assembly_inventory_and_mutants() {
+        let ok = run_assembly_severe_testing_battery(false, false);
+        assert!(ok.passed, "Wave 64 assembly severe-testing battery must pass: {:?}", ok);
+        assert_eq!(ok.mutants_killed, 5);
+        assert!((ok.mayo_severity_power - 1.0).abs() < 1.0e-12);
+        assert!(!run_assembly_severe_testing_battery(true, false).passed);
+        assert!(!run_assembly_severe_testing_battery(false, true).passed);
+
+        assert!(is_solvent_or_buffer_comp("HOH"));
+        assert!(is_solvent_or_buffer_comp("SO4"));
+        assert!(!is_solvent_or_buffer_comp("641"));
+        assert!(!is_solvent_or_buffer_comp("HEM"));
+        assert!(!is_solvent_or_buffer_comp("NAD"));
     }
 }
