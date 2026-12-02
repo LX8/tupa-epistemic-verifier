@@ -12,7 +12,7 @@ use tupa_epistemic_verifier::{
     audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
     audit_mmcif_shard_stream_parallel, audit_nucleic_backbone, audit_peptide_omega_and_bonds,
     audit_posebusters_validity, audit_ppi_biophysics, audit_protein_backbone, audit_protein_batch_parallel,
-    audit_protein_electrostatics,
+    audit_protein_electrostatics, audit_protein_stability,
     audit_protein_ligand_clashes_spatial, audit_protein_ligand_interactions,
     audit_protein_nucleic_interface, audit_protein_protein_interface, audit_structure_quality,
     build_multi_domain_helix_bundle, build_ro_crate_metadata_json, calibrated_cross_entropy_bits,
@@ -24,7 +24,7 @@ use tupa_epistemic_verifier::{
     evaluate_zeta23_montgomery_taylor_bounds, fisher_rao_geodesic_rad, gaussian_shape_tanimoto,
     infer_covalent_bonds_cordero, inspect_mmcif_entities, jtms_grounded_closure,
     list_mmcif_polymer_chains, parse_mmcif_backbone_chain, parse_mmcif_chain_heavy_residues,
-    parse_mmcif_hetatm_ligand_named, parse_mmcif_nucleic_chain,
+    parse_mmcif_hetatm_ligand_named, parse_mmcif_nucleic_chain, parse_mutation_spec,
     run_all_atom_chemistry_severe_testing_battery, run_assembly_severe_testing_battery,
     run_binding_pocket_severe_testing_battery, run_casp16_posebusters_severe_testing_battery,
     run_cmi_fidelity_severe_testing_battery, run_electrostatics_severe_testing_battery,
@@ -34,7 +34,8 @@ use tupa_epistemic_verifier::{
     run_nucleic_acid_severe_testing_battery, run_parallel_stream_severe_testing_battery,
     run_pdb_and_ensemble_severe_testing_battery, run_peptide_omega_and_assembly_shard_battery,
     run_plif_and_covalent_severe_testing_battery, run_ppi_biophysics_severe_testing_battery, run_protein_severe_testing_battery,
-    run_spatial_hpc_severe_testing_battery, run_structure_quality_severe_testing_battery,
+    run_spatial_hpc_severe_testing_battery, run_stability_severe_testing_battery,
+    run_structure_quality_severe_testing_battery,
     run_symmetry_topology_severe_testing_battery, scan_lean4_solution_source, sha256_hex,
     sqrt_jensen_shannon_metric, statement_surface_passes_static_gate, tsallis_proper_score_bits,
     validate_orcid_iso7064, vovk_ctw_compress_rate_bpb, BatchPairJob, JtmsJustification,
@@ -93,6 +94,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier audit-pocket <model.cif|pdb> [--chain A] [--ligand <COMP_ID>] [--require-druggable] [--ro-crate <PATH>] [--json]  Blind 3D pockets, voids & druggability");
     println!("  tupa-epistemic-verifier audit-ppi <model.cif|pdb> [--chains A:B] [--ro-crate <PATH>] [--json]                                               Reference-free PPI Sc, PISA Delta^iG, BSA, Delta-BUNS & gap index");
     println!("  tupa-epistemic-verifier audit-electrostatics <model.cif|pdb> [--chain A] [--ph 7.4] [--ionic-strength 0.15] [--ro-crate <PATH>] [--json]    Debye-Huckel Phi, pI, 3D dipole, SAP aggregation & developability");
+    println!("  tupa-epistemic-verifier audit-stability <model.cif|pdb> [--chain A] [--mutation L99A,I88A] [--gate-destabilizing] [--ro-crate <PATH>] [--json]  Delta-Delta-G folding stability & computational alanine scan");
     println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A] [--spatial] [--json]");
     println!("  tupa-epistemic-verifier audit-ligand <complex.cif> --ligand <COMP_ID> [--chain A] [--clash-threshold 2.0] [--json]");
     println!("  tupa-epistemic-verifier audit-complex <model.cif> --ref <ref.cif> --ligand <COMP_ID> [--chain A] [--ref-chain A] [--json]");
@@ -133,6 +135,7 @@ fn main() {
         let pkt = run_binding_pocket_severe_testing_battery(false, false);
         let ppi = run_ppi_biophysics_severe_testing_battery(false, false);
         let elec = run_electrostatics_severe_testing_battery(false, false);
+        let stab = run_stability_severe_testing_battery(false, false);
         let total_killed = prot.mutants_killed
             + lig.mutants_killed
             + hpc.mutants_killed
@@ -151,7 +154,8 @@ fn main() {
             + gnm.mutants_killed
             + pkt.mutants_killed
             + ppi.mutants_killed
-            + elec.mutants_killed;
+            + elec.mutants_killed
+            + stab.mutants_killed;
         let total_mutants = prot.total_mutants
             + lig.total_mutants
             + hpc.total_mutants
@@ -170,7 +174,8 @@ fn main() {
             + gnm.total_mutants
             + pkt.total_mutants
             + ppi.total_mutants
-            + elec.total_mutants;
+            + elec.total_mutants
+            + stab.total_mutants;
         let all_passed = prot.passed
             && lig.passed
             && hpc.passed
@@ -189,7 +194,8 @@ fn main() {
             && gnm.passed
             && pkt.passed
             && ppi.passed
-            && elec.passed;
+            && elec.passed
+            && stab.passed;
         let s_mayo = total_killed as f64 / total_mutants as f64;
         if json_out {
             println!(
@@ -273,6 +279,10 @@ fn main() {
             println!(
                 " [19] Protein Electrostatics, pI, 3D Macrodipole & Chennamsetty SAP Developability (Wave 74): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
                 elec.passed, elec.mutants_killed, elec.total_mutants, elec.mayo_severity_power, elec.epistemic_demarcation_locked
+            );
+            println!(
+                " [20] Folding Stability (Delta-Delta-G) & Computational Alanine Scanning (Wave 75): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+                stab.passed, stab.mutants_killed, stab.total_mutants, stab.mayo_severity_power, stab.epistemic_demarcation_locked
             );
             println!(
                 "  Combined Severe-Testing Power: {}/{} mutants killed (S_Mayo = {:.4}) · Elapsed: {:.2} ms",
@@ -2419,6 +2429,154 @@ fn main() {
         return;
     }
 
+    if args.len() >= 3 && args[1] == "audit-stability" {
+        let model_path = &args[2];
+        let chain_opt = flag_value(&args, "--chain");
+        let mut_csv = flag_value(&args, "--mutation");
+        let gate_destab = has_flag(&args, "--gate-destabilizing");
+        let ro_crate_out = flag_value(&args, "--ro-crate");
+        let json_out = has_flag(&args, "--json");
+        let mut specs = Vec::new();
+        if let Some(csv) = mut_csv {
+            for raw in csv.split(',') {
+                let t = raw.trim();
+                if t.is_empty() {
+                    continue;
+                }
+                match parse_mutation_spec(t) {
+                    Some(sp) => specs.push(sp),
+                    None => {
+                        eprintln!("error: invalid --mutation spec '{}' (expected e.g. L99A or A:I88A)", t);
+                        std::process::exit(1);
+                    }
+                }
+            }
+        }
+        let model_bytes = match fs::read(model_path) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", model_path, e);
+                std::process::exit(1);
+            }
+        };
+        let model_src = String::from_utf8_lossy(&model_bytes);
+        let digest = sha256_hex(&model_bytes);
+        let Some(rep) = audit_protein_stability(&model_src, chain_opt, &specs, gate_destab) else {
+            eprintln!("error: unable to parse protein structure (>=10 residues) from '{}'", model_path);
+            std::process::exit(2);
+        };
+        if let Some(rc_path) = ro_crate_out {
+            if rep.passed {
+                let summary = format!(
+                    "Verified folding stability & computational alanine-scan receipt for {} (scope={}, res={}, core_ddg={:+.2}, surf_ddg={:+.2}, gap={:+.2} kcal/mol, hotspots={}, variants={})",
+                    model_path, rep.chain_scope, rep.residues_audited,
+                    rep.mean_core_ala_ddg_kcal, rep.mean_surface_ala_ddg_kcal,
+                    rep.core_surface_ddg_gap_kcal, rep.alanine_hotspots_count,
+                    rep.requested_variants.len()
+                );
+                let crate_name = std::path::Path::new(model_path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(model_path);
+                match build_ro_crate_metadata_json(
+                    crate_name,
+                    &model_bytes,
+                    "Alexei Lemos Cavalcante Ferreira",
+                    "0009-0009-0139-3700",
+                    &summary,
+                    "2026-12-02",
+                ) {
+                    Ok(rc_json) => {
+                        if let Err(e) = fs::write(rc_path, rc_json) {
+                            eprintln!("error: failed to write RO-Crate '{}': {}", rc_path, e);
+                            std::process::exit(1);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("error: RO-Crate gate rejected: {}", e);
+                        std::process::exit(2);
+                    }
+                }
+            }
+        }
+        let fmt_var_json = |v: &tupa_epistemic_verifier::VariantDdgResult| -> String {
+            format!(
+                "{{\"label\":\"{}\",\"burial\":{:.3},\"ss\":\"{}\",\"disulfide\":{},\"wt_hbonds\":{},\"ddg_cav_hyd\":{:.2},\"ddg_clash\":{:.2},\"ddg_polar_ss\":{:.2},\"ddg_bb\":{:.2},\"ddg_total_kcal\":{:.2},\"class\":\"{}\"}}",
+                json_escape(&v.label), v.burial, v.ss_code, v.in_disulfide, v.wt_sc_hbonds,
+                v.ddg_cav_hyd_kcal, v.ddg_clash_kcal, v.ddg_polar_ss_kcal, v.ddg_bb_kcal,
+                v.ddg_total_kcal, v.classification
+            )
+        };
+        if json_out {
+            let hs_json: Vec<String> = rep.top_alanine_hotspots.iter().map(fmt_var_json).collect();
+            let req_json: Vec<String> = rep.requested_variants.iter().map(fmt_var_json).collect();
+            let err_json: Vec<String> = rep.variant_errors.iter().map(|e| format!("\"{}\"", json_escape(e))).collect();
+            println!(
+                "{{\"schema\":\"tupa.stability-receipt.v1\",\"command\":\"audit-stability\",\"version\":\"{}\",\"model\":\"{}\",\"sha256\":\"{}\",\"scope\":\"{}\",\"residues\":{},\"disulfides\":{},\"core_residues\":{},\"surface_residues\":{},\"mean_core_ala_ddg_kcal\":{:.2},\"mean_surface_ala_ddg_kcal\":{:.2},\"core_surface_ddg_gap_kcal\":{:.2},\"alanine_hotspots\":{},\"folding_funnel_ok\":{},\"requested_variants\":[{}],\"top_alanine_hotspots\":[{}],\"variant_errors\":[{}],\"passed\":{},\"elapsed_ms\":{:.3}}}",
+                VERSION,
+                json_escape(model_path),
+                digest,
+                json_escape(&rep.chain_scope),
+                rep.residues_audited,
+                rep.disulfides_detected,
+                rep.core_residues,
+                rep.surface_residues,
+                rep.mean_core_ala_ddg_kcal,
+                rep.mean_surface_ala_ddg_kcal,
+                rep.core_surface_ddg_gap_kcal,
+                rep.alanine_hotspots_count,
+                rep.folding_funnel_ok,
+                req_json.join(","),
+                hs_json.join(","),
+                err_json.join(","),
+                rep.passed,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — Folding Stability (Delta-Delta-G) & Computational Alanine Scanning", VERSION);
+            println!(
+                "  Structure File  : {} (scope={}, {} res, {} disulfides, {} core / {} surface)",
+                model_path, rep.chain_scope, rep.residues_audited, rep.disulfides_detected,
+                rep.core_residues, rep.surface_residues
+            );
+            println!("  Model SHA-256   : {}", digest);
+            println!(
+                "  Alanine Funnel  : mean_core_ddG={:+.2} · mean_surf_ddG={:+.2} · gap={:+.2} kcal/mol · hotspots={} · funnel_ok={}",
+                rep.mean_core_ala_ddg_kcal, rep.mean_surface_ala_ddg_kcal,
+                rep.core_surface_ddg_gap_kcal, rep.alanine_hotspots_count, rep.folding_funnel_ok
+            );
+            if !rep.requested_variants.is_empty() {
+                println!("  Requested Mutants:");
+                for v in &rep.requested_variants {
+                    println!(
+                        "    • {:<10} burial={:.2} ss={} ss_bond={} · ddG={:+.2} kcal/mol [cav={:+.2} clash={:+.2} pol={:+.2} bb={:+.2}] ({})",
+                        v.label, v.burial, v.ss_code, v.in_disulfide, v.ddg_total_kcal,
+                        v.ddg_cav_hyd_kcal, v.ddg_clash_kcal, v.ddg_polar_ss_kcal, v.ddg_bb_kcal, v.classification
+                    );
+                }
+            }
+            for e in &rep.variant_errors {
+                println!("  Variant Error   : {}", e);
+            }
+            println!("  Top Ala Hotspots:");
+            for v in rep.top_alanine_hotspots.iter().take(5) {
+                println!(
+                    "    • {:<10} burial={:.2} ss={} ss_bond={} · ddG={:+.2} kcal/mol ({})",
+                    v.label, v.burial, v.ss_code, v.in_disulfide, v.ddg_total_kcal, v.classification
+                );
+            }
+            println!(
+                "  Stability Gate  : passed={} · Elapsed: {:.2} ms",
+                rep.passed,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        }
+        if !rep.passed {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "ro-crate" {
         let path = &args[2];
         let orcid = flag_value(&args, "--orcid").unwrap_or("0009-0009-0139-3700");
@@ -2899,9 +3057,10 @@ fn main() {
     let pkt = run_binding_pocket_severe_testing_battery(false, false);
     let ppi = run_ppi_biophysics_severe_testing_battery(false, false);
     let elec = run_electrostatics_severe_testing_battery(false, false);
-    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed && ens.passed && chem.passed && hb.passed && plif.passed && qual.passed && gnm.passed && pkt.passed && ppi.passed && elec.passed;
-    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed + chem.mutants_killed + hb.mutants_killed + plif.mutants_killed + qual.mutants_killed + gnm.mutants_killed + pkt.mutants_killed + ppi.mutants_killed + elec.mutants_killed;
-    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants + chem.total_mutants + hb.total_mutants + plif.total_mutants + qual.total_mutants + gnm.total_mutants + pkt.total_mutants + ppi.total_mutants + elec.total_mutants;
+    let stab = run_stability_severe_testing_battery(false, false);
+    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed && ens.passed && chem.passed && hb.passed && plif.passed && qual.passed && gnm.passed && pkt.passed && ppi.passed && elec.passed && stab.passed;
+    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed + chem.mutants_killed + hb.mutants_killed + plif.mutants_killed + qual.mutants_killed + gnm.mutants_killed + pkt.mutants_killed + ppi.mutants_killed + elec.mutants_killed + stab.mutants_killed;
+    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants + chem.total_mutants + hb.total_mutants + plif.total_mutants + qual.total_mutants + gnm.total_mutants + pkt.total_mutants + ppi.total_mutants + elec.total_mutants + stab.total_mutants;
 
     let cmi = run_cmi_fidelity_severe_testing_battery();
 

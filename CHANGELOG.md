@@ -8,6 +8,16 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 All notable changes to `tupa-epistemic-verifier` are documented in this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), FSFE [REUSE 3.3](https://reuse.software/), and Mayo severe-testing power $S_{\mathrm{Mayo}} = 1.0000$ across planted negative-control mutants.
 
+## [0.14.0] — 2026-12-02 (**100/100 Severe-Testing Mutants Milestone**)
+
+### Added
+- **Modular Protein Folding Stability ($\Delta\Delta G_{\text{fold}}$) & Computational Alanine Scanning Auditor (`src/stability.rs`, CLI `audit-stability`):**
+  - First-principles 4-term $\Delta\Delta G_{\text{fold}}$ engine (`kcal/mol`, positive = destabilizing): (1) **Eriksson et al. (1992)** buried cavity creation + **Kellis / Fersht et al. (1988)** hydrophobic transfer on exact **Tien et al. (2013)** whole-residue $O(N)$ `SpatialVoxelGrid3D` Shrake–Rupley `RSA` (`10.1126/science.1553543`, `10.1038/333784a0`); (2) **Guerois / FoldX (2002)** buried steric overpacking van der Waals clash (`10.1016/S0022-2836(02)00442-4`); (3) **Kortemme & Baker (2002)** disulfide breakage (`CYS SG--SG`), side-chain H-bond/salt-bridge disruption, and buried uncompensated charge desolvation (`10.1073/pnas.202485799`); and (4) **Pace & Scholtz (1998)** $\alpha$-helix/$\beta$-sheet/left-handed-Gly backbone conformational strain (`10.1016/S0006-3495(98)77529-0`).
+  - Whole-chain $O(N)$ computational alanine scanning (`core` burial $\ge 0.75$ vs. `surface` burial $\le 0.50$), folding-funnel core-vs-surface $\Delta\Delta G$ gap gate, fail-closed WT mismatch checking, `--mutation` CSV evaluation, `--gate-destabilizing` (`exit 2` when any requested variant $\Delta\Delta G \ge +2.0\,\text{kcal/mol}$), and `--ro-crate` W3C RO-Crate 1.1 JSON-LD export.
+  - **Battery #20 (`100/100` severe-testing mutants killed, $S_{\mathrm{Mayo}} = 1.0000$, `248 ms`):** positive control + `M96` core cavity `L→A`, `M97` buried steric clash `G→W`, `M98` buried charge `L→D`, `M99` disulfide knockout `C→A`, `M100` Pace–Scholtz helix `A→P` breaker & unfolded-rod funnel failure.
+  - **19th live WebAssembly C-ABI export** (`wasm_ddg_stability_kcal`, alongside `wasm_cmi_statement_fidelity_selftest` (`12/12` CMI mutants), `wasm_verifier_version_hex() = 0x000E_0000`).
+  - **Live RCSB PDB Validation (`100%` `.cif`/`.pdb` bit-parity):** T4 Lysozyme `2LZM` (`L99A +3.07`, `M102A +2.38`, `F153A +3.26` vs. neutral `K16A -0.37 kcal/mol`, core/surf gap `+2.53 kcal/mol` in `31 ms`, `--gate-destabilizing` `exit 2`); Barnase `1BRS A` (`I88A +3.36`, `L14A +3.09`, `I96A +3.33`, `F7A +2.79` vs. neutral `K62A +0.75` & `D12A +0.67 kcal/mol`, `6/6` classification accuracy in `32 ms`); Lysozyme `1LYZ.cif`/`.pdb` (`C6A +4.79`, `C30A +5.32`, `C64A +5.32`, `C76A +5.04 kcal/mol` in `22 ms`); and Ubiquitin `1UBQ.cif`/`.pdb` (`28` core / `16` surface, gap `+2.02 kcal/mol`, `24` hotspots in `8.6 ms`).
+
 ## [0.13.0] — 2026-12-02
 
 ### Added

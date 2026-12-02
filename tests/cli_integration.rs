@@ -87,6 +87,7 @@ fn test_cli_help_selftest_and_benchmarks() {
     assert!(help_out.contains("audit-pocket"));
     assert!(help_out.contains("audit-ppi"));
     assert!(help_out.contains("audit-electrostatics"));
+    assert!(help_out.contains("audit-stability"));
     assert!(help_out.contains("ro-crate"));
     assert!(help_out.contains("audit-shard"));
     assert!(help_out.contains("bench-spatial"));
@@ -95,12 +96,12 @@ fn test_cli_help_selftest_and_benchmarks() {
     let st = Command::new(bin_path()).arg("structural-selftest").output().expect("selftest");
     assert!(st.status.success(), "stderr: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("95/95 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
+    assert!(st_out.contains("100/100 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
 
     let st_json = Command::new(bin_path()).args(["structural-selftest", "--json"]).output().expect("selftest json");
     assert!(st_json.status.success());
     let sj = String::from_utf8_lossy(&st_json.stdout);
-    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":95"), "got: {}", sj);
+    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":100"), "got: {}", sj);
 
     let bs = Command::new(bin_path())
         .args(["bench-spatial", "--residues", "128"])
@@ -1089,6 +1090,25 @@ fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
     let el_bad_out = String::from_utf8_lossy(&el_bad.stdout);
     assert_eq!(el_bad.status.code(), Some(2), "inside-out hydrophobic inversion must fail closed exit 2: out={}", el_bad_out);
     assert!(el_bad_out.contains("\"passed\":false"), "got: {}", el_bad_out);
+
+    // Wave 75 audit-stability CLI positive (alanine scan + neutral surface mutation + RO-Crate) + fail-closed destabilizing core mutation gate
+    let st_rc_p = dir.join("stab_ro_crate.json");
+    let st_ok = Command::new(bin_path())
+        .args(["audit-stability", el_ok_p.to_str().unwrap(), "--chain", "A", "--mutation", "A:S17A", "--gate-destabilizing", "--ro-crate", st_rc_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-stability ok");
+    let st_ok_out = String::from_utf8_lossy(&st_ok.stdout);
+    assert!(st_ok.status.success(), "stability ok failed: out={} err={}", st_ok_out, String::from_utf8_lossy(&st_ok.stderr));
+    assert!(st_ok_out.contains("\"schema\":\"tupa.stability-receipt.v1\"") && st_ok_out.contains("\"folding_funnel_ok\":true") && st_ok_out.contains("\"passed\":true"), "got: {}", st_ok_out);
+    assert!(fs::read_to_string(&st_rc_p).expect("read stab ro-crate").contains("https://w3id.org/ro/crate/1.1/context"));
+
+    let st_bad = Command::new(bin_path())
+        .args(["audit-stability", el_ok_p.to_str().unwrap(), "--chain", "A", "--mutation", "A:L1A", "--gate-destabilizing", "--json"])
+        .output()
+        .expect("audit-stability destab");
+    let st_bad_out = String::from_utf8_lossy(&st_bad.stdout);
+    assert_eq!(st_bad.status.code(), Some(2), "highly destabilizing core mutation must fail closed exit 2: out={}", st_bad_out);
+    assert!(st_bad_out.contains("HIGHLY_DESTABILIZING") && st_bad_out.contains("\"passed\":false"), "got: {}", st_bad_out);
 
     let _ = fs::remove_dir_all(&dir);
 }

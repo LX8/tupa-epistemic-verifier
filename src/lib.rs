@@ -23,9 +23,11 @@
 
 pub mod electrostatics;
 pub mod ppi;
+pub mod stability;
 pub mod structural;
 pub use electrostatics::*;
 pub use ppi::*;
+pub use stability::*;
 pub use structural::*;
 
 const LN2: f64 = core::f64::consts::LN_2;
@@ -1428,8 +1430,8 @@ elab "kexactB" t:term : tactic => do
 
     #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
-        assert_eq!(wasm_verifier_version_hex(), 0x000D_0000);
-        assert_eq!(wasm_structural_severe_testing_selftest(0), 95);
+        assert_eq!(wasm_verifier_version_hex(), 0x000E_0000);
+        assert_eq!(wasm_structural_severe_testing_selftest(0), 100);
         assert!(wasm_structural_severe_testing_selftest(1) < 0);
         assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
         assert!((wasm_tm_score_d0(100) - tm_score_d0(100)).abs() < 1.0e-12);
@@ -1469,6 +1471,9 @@ elab "kexactB" t:term : tactic => do
         assert!(wasm_protein_developability_score(0.10, 0.85, -0.25, 0.12, 2.5, 0.02) > 0.85);
         assert!(wasm_protein_developability_score(0.75, 2.40, 0.20, 0.80, 15.0, 0.50) < 0.20);
         assert!(wasm_protein_developability_score(-0.1, 0.85, -0.25, 0.12, 2.5, 0.02) < 0.0);
+        assert!(wasm_ddg_stability_kcal(9, 0, 0.95, 1.0, 0, 0) > 2.5);
+        assert_eq!(wasm_ddg_stability_kcal(9, 9, 0.95, 1.0, 0, 0), 0.0);
+        assert!(wasm_ddg_stability_kcal(99, 0, 0.5, 1.0, 0, 0).is_nan());
         assert!((wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0).abs() < 1.0e-12);
         assert!(wasm_tsallis_two_class_bits(0.9, 2.0) < wasm_tsallis_two_class_bits(0.1, 2.0));
     }
@@ -1709,21 +1714,22 @@ pub fn build_ro_crate_metadata_json(
 // WebAssembly / C-ABI Stable Exports (`wasm32-unknown-unknown` & FFI)
 // =============================================================================
 
-/// Packed semantic version (`0x00MM_mmpp` -> `0x000D_0000` for `v0.13.0`).
+/// Packed semantic version (`0x00MM_mmpp` -> `0x000E_0000` for `v0.14.0`).
 #[no_mangle]
 pub extern "C" fn wasm_verifier_version_hex() -> u32 {
-    0x000D_0000
+    0x000E_0000
 }
 
-/// Runs all nineteen biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
+/// Runs all twenty biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
 /// CAPRI/DockQ v2 multimer, RNA/DNA nucleic-acid, universal assembly, Engh-Huber/omega shard,
 /// PDB v3.3 / conformational ensemble, all-atom MolProbity/BVS, DSSP H-bond/SASA/BUNS,
 /// PLIF protein-ligand interaction / covalent warhead, structure quality / RCO / WCN /
 /// B-factor / occupancy, GNM elastic-network / Fiedler / Flory dynamics, ligand-free 3D
 /// binding-pocket / cavity / druggability, reference-free PPI shape complementarity /
-/// PDBePISA solvation / gap-index, and protein electrostatics / pI / 3D macrodipole / SAP
-/// developability severe-testing batteries (Waves 56–74).
-/// Returns total mutants killed (`95`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
+/// PDBePISA solvation / gap-index, protein electrostatics / pI / 3D macrodipole / SAP
+/// developability, and thermodynamic folding-stability (`Delta-Delta-G`) / alanine-scanning
+/// severe-testing batteries (Waves 56–75).
+/// Returns total mutants killed (`100`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
 #[no_mangle]
 pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> i32 {
     let fault = allow_faults != 0;
@@ -1746,6 +1752,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
     let b17 = run_binding_pocket_severe_testing_battery(fault, false);
     let b18 = run_ppi_biophysics_severe_testing_battery(fault, false);
     let b19 = run_electrostatics_severe_testing_battery(fault, false);
+    let b20 = run_stability_severe_testing_battery(fault, false);
     if fault
         || !b1.passed
         || !b2.passed
@@ -1766,6 +1773,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         || !b17.passed
         || !b18.passed
         || !b19.passed
+        || !b20.passed
     {
         return -1;
     }
@@ -1787,7 +1795,30 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         + b16.mutants_killed
         + b17.mutants_killed
         + b18.mutants_killed
-        + b19.mutants_killed) as i32
+        + b19.mutants_killed
+        + b20.mutants_killed) as i32
+}
+
+/// First-principles thermodynamic protein-folding stability change (`Delta-Delta-G_fold` in
+/// `kcal/mol`, positive = destabilizing) for `(wt_aa_idx -> mut_aa_idx)` in `0..20` (`A..Y`),
+/// returning `NaN` fail-closed on invalid indices or out-of-range burial/packing.
+#[no_mangle]
+pub extern "C" fn wasm_ddg_stability_kcal(
+    wt_aa_idx: i32,
+    mut_aa_idx: i32,
+    burial_frac: f64,
+    packing_factor: f64,
+    wt_sc_hbonds: u32,
+    flags: u32,
+) -> f64 {
+    ddg_stability_kcal_scalar(
+        wt_aa_idx,
+        mut_aa_idx,
+        burial_frac,
+        packing_factor,
+        wt_sc_hbonds,
+        flags,
+    )
 }
 
 /// Runs the 12-mutant Clay Millennium statement-fidelity severe-testing battery across all
