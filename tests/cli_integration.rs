@@ -83,6 +83,7 @@ fn test_cli_help_selftest_and_benchmarks() {
     assert!(help_out.contains("audit-hbond"));
     assert!(help_out.contains("audit-interactions"));
     assert!(help_out.contains("audit-quality"));
+    assert!(help_out.contains("audit-dynamics"));
     assert!(help_out.contains("ro-crate"));
     assert!(help_out.contains("audit-shard"));
     assert!(help_out.contains("bench-spatial"));
@@ -91,12 +92,12 @@ fn test_cli_help_selftest_and_benchmarks() {
     let st = Command::new(bin_path()).arg("structural-selftest").output().expect("selftest");
     assert!(st.status.success(), "stderr: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("75/75 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
+    assert!(st_out.contains("80/80 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
 
     let st_json = Command::new(bin_path()).args(["structural-selftest", "--json"]).output().expect("selftest json");
     assert!(st_json.status.success());
     let sj = String::from_utf8_lossy(&st_json.stdout);
-    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":75"), "got: {}", sj);
+    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":80"), "got: {}", sj);
 
     let bs = Command::new(bin_path())
         .args(["bench-spatial", "--residues", "128"])
@@ -844,6 +845,65 @@ fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
     let q_bad_out = String::from_utf8_lossy(&q_bad.stdout);
     assert_eq!(q_bad.status.code(), Some(2), "zero-B decoy must fail closed exit 2: out={}", q_bad_out);
     assert!(q_bad_out.contains("\"b_variance_ok\":false") && q_bad_out.contains("\"passed\":false"), "got: {}", q_bad_out);
+
+    // Wave 71 audit-dynamics CLI positive (3-helix globular bundle + RO-Crate) + fail-closed detached helix
+    let d_ok_p = dir.join("dyn_ok.cif");
+    let d_bad_p = dir.join("dyn_detach.cif");
+    let d_rc_p = dir.join("dyn-ro-crate.json");
+    let build_dyn_cif = |detach: bool| -> String {
+        let mut s = String::from(
+            "data_DYN\nloop_\n\
+             _atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n\
+             _atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n\
+             _atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n\
+             _atom_site.occupancy\n_atom_site.B_iso_or_equiv\n\
+             _atom_site.type_symbol\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n",
+        );
+        let centers = [[0.0f64, 0.0], [5.8, 0.0], [2.9, 5.02]];
+        let mut pts = Vec::new();
+        for h in 0..3usize {
+            let (cx, cy) = (centers[h][0], centers[h][1]);
+            let sx = if detach && h == 2 { 25.0 } else { 0.0 };
+            for k in 0..12usize {
+                let a = (k as f64) * 1.745329;
+                let z = if h % 2 == 0 { (k as f64) * 1.48 } else { ((11 - k) as f64) * 1.48 };
+                pts.push([cx + sx + 1.85 * a.cos(), cy + 1.85 * a.sin(), z]);
+            }
+        }
+        let mut c = [0.0f64; 3];
+        for p in &pts { c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; }
+        c = [c[0] / 36.0, c[1] / 36.0, c[2] / 36.0];
+        for (i, p) in pts.iter().enumerate() {
+            let rc = ((p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2) + (p[2] - c[2]).powi(2)).sqrt();
+            let b = 12.0 + 3.5 * rc;
+            let seq = i + 1;
+            s.push_str(&format!(
+                "ATOM CA . ALA A {seq} {:.3} {:.3} {:.3} 1.00 {:.2} C {seq} A 1\n",
+                p[0], p[1], p[2], b
+            ));
+        }
+        s.push_str("#\n");
+        s
+    };
+    fs::write(&d_ok_p, build_dyn_cif(false)).expect("write dyn ok");
+    fs::write(&d_bad_p, build_dyn_cif(true)).expect("write dyn detach");
+
+    let d_ok = Command::new(bin_path())
+        .args(["audit-dynamics", d_ok_p.to_str().unwrap(), "--ro-crate", d_rc_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-dynamics ok");
+    let d_ok_out = String::from_utf8_lossy(&d_ok.stdout);
+    assert!(d_ok.status.success(), "dynamics ok failed: out={} err={}", d_ok_out, String::from_utf8_lossy(&d_ok.stderr));
+    assert!(d_ok_out.contains("\"schema\":\"tupa.dynamics-receipt.v1\"") && d_ok_out.contains("\"components\":1") && d_ok_out.contains("\"passed\":true"), "got: {}", d_ok_out);
+    assert!(fs::read_to_string(&d_rc_p).expect("read dyn ro-crate").contains("https://w3id.org/ro/crate/1.1/context"));
+
+    let d_bad = Command::new(bin_path())
+        .args(["audit-dynamics", d_bad_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-dynamics detach");
+    let d_bad_out = String::from_utf8_lossy(&d_bad.stdout);
+    assert_eq!(d_bad.status.code(), Some(2), "detached helix must fail closed exit 2: out={}", d_bad_out);
+    assert!(d_bad_out.contains("\"components\":2") && d_bad_out.contains("\"passed\":false"), "got: {}", d_bad_out);
 
     let _ = fs::remove_dir_all(&dir);
 }

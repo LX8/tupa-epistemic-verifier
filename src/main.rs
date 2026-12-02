@@ -6,7 +6,8 @@ use std::fs;
 use std::time::Instant;
 use tupa_epistemic_verifier::{
     adjudicate_lean4_submission_trust_boundary, align_named_ligand_atoms,
-    audit_all_atom_chemistry, audit_conformational_ensemble, audit_hbond_and_sasa,
+    audit_all_atom_chemistry, audit_conformational_ensemble, audit_gnm_dynamics,
+    audit_hbond_and_sasa,
     audit_lean4_statement_surface, audit_macromolecular_assembly,
     audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
     audit_mmcif_shard_stream_parallel, audit_nucleic_backbone, audit_peptide_omega_and_bonds,
@@ -24,7 +25,8 @@ use tupa_epistemic_verifier::{
     list_mmcif_polymer_chains, parse_mmcif_backbone_chain, parse_mmcif_chain_heavy_residues,
     parse_mmcif_hetatm_ligand_named, parse_mmcif_nucleic_chain,
     run_all_atom_chemistry_severe_testing_battery, run_assembly_severe_testing_battery,
-    run_casp16_posebusters_severe_testing_battery, run_hbond_and_sasa_severe_testing_battery,
+    run_casp16_posebusters_severe_testing_battery, run_gnm_dynamics_severe_testing_battery,
+    run_hbond_and_sasa_severe_testing_battery,
     run_ligand_severe_testing_battery, run_multimer_interface_severe_testing_battery,
     run_nucleic_acid_severe_testing_battery, run_parallel_stream_severe_testing_battery,
     run_pdb_and_ensemble_severe_testing_battery, run_peptide_omega_and_assembly_shard_battery,
@@ -72,7 +74,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified]");
     println!("  tupa-epistemic-verifier audit-lean-statement <Statement.lean>  Audit Statement.lean definition surface & human-alignment obligations");
-    println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..69 severe-testing battery (70/70 mutants)");
+    println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..71 severe-testing battery (80/80 mutants)");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
     println!("  tupa-epistemic-verifier bench-parallel [--entries E] [--residues N] [--threads T]  Multi-core lock-free work-stealing batch benchmark");
     println!("  tupa-epistemic-verifier inspect-mmcif <file.cif|pdb> [--json]  Single-pass discovery of protein, RNA/DNA & ligand entities");
@@ -82,6 +84,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier audit-hbond <model.cif|pdb> [--ref <ref.cif|pdb>] [--ro-crate <PATH>] [--json]  DSSP H-bonds/Q3, O(N) SASA/RSA, BUNS & salt bridges");
     println!("  tupa-epistemic-verifier audit-interactions <complex.cif|pdb> --ligand <COMP_ID> [--chain A] [--ref <ref.cif|pdb>] [--ro-crate <PATH>] [--json]");
     println!("  tupa-epistemic-verifier audit-quality <model.cif|pdb> [--chain A] [--mode auto|bfactor|plddt] [--ro-crate <PATH>] [--json]  RCO, WCN, B-factor/pLDDT & occupancy");
+    println!("  tupa-epistemic-verifier audit-dynamics <model.cif|pdb> [--chain A] [--cutoff 7.0] [--mode auto|bfactor|plddt] [--ro-crate <PATH>] [--json]  GNM, Fiedler hinges & Flory Rg/shape");
     println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A] [--spatial] [--json]");
     println!("  tupa-epistemic-verifier audit-ligand <complex.cif> --ligand <COMP_ID> [--chain A] [--clash-threshold 2.0] [--json]");
     println!("  tupa-epistemic-verifier audit-complex <model.cif> --ref <ref.cif> --ligand <COMP_ID> [--chain A] [--ref-chain A] [--json]");
@@ -118,6 +121,7 @@ fn main() {
         let hb = run_hbond_and_sasa_severe_testing_battery(false, false);
         let plif = run_plif_and_covalent_severe_testing_battery(false, false);
         let qual = run_structure_quality_severe_testing_battery(false, false);
+        let gnm = run_gnm_dynamics_severe_testing_battery(false, false);
         let total_killed = prot.mutants_killed
             + lig.mutants_killed
             + hpc.mutants_killed
@@ -132,7 +136,8 @@ fn main() {
             + chem.mutants_killed
             + hb.mutants_killed
             + plif.mutants_killed
-            + qual.mutants_killed;
+            + qual.mutants_killed
+            + gnm.mutants_killed;
         let total_mutants = prot.total_mutants
             + lig.total_mutants
             + hpc.total_mutants
@@ -147,7 +152,8 @@ fn main() {
             + chem.total_mutants
             + hb.total_mutants
             + plif.total_mutants
-            + qual.total_mutants;
+            + qual.total_mutants
+            + gnm.total_mutants;
         let all_passed = prot.passed
             && lig.passed
             && hpc.passed
@@ -162,7 +168,8 @@ fn main() {
             && chem.passed
             && hb.passed
             && plif.passed
-            && qual.passed;
+            && qual.passed
+            && gnm.passed;
         let s_mayo = total_killed as f64 / total_mutants as f64;
         if json_out {
             println!(
@@ -230,6 +237,10 @@ fn main() {
             println!(
                 " [15] Structure Quality, RCO, WCN Packing, B-Factor/pLDDT Calibration & Occupancy (Wave 70): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
                 qual.passed, qual.mutants_killed, qual.total_mutants, qual.mayo_severity_power, qual.epistemic_demarcation_locked
+            );
+            println!(
+                " [16] GNM Elastic Network Dynamics, Fiedler Hinges & Flory Gyration Shape (Wave 71): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+                gnm.passed, gnm.mutants_killed, gnm.total_mutants, gnm.mayo_severity_power, gnm.epistemic_demarcation_locked
             );
             println!(
                 "  Combined Severe-Testing Power: {}/{} mutants killed (S_Mayo = {:.4}) · Elapsed: {:.2} ms",
@@ -1841,6 +1852,128 @@ fn main() {
         return;
     }
 
+    if args.len() >= 3 && args[1] == "audit-dynamics" {
+        let model_path = &args[2];
+        let chain_opt = flag_value(&args, "--chain");
+        let cutoff = flag_value(&args, "--cutoff")
+            .and_then(|s| s.parse::<f64>().ok())
+            .unwrap_or(7.0);
+        let mode_opt = flag_value(&args, "--mode").filter(|&m| m != "auto");
+        let ro_crate_out = flag_value(&args, "--ro-crate");
+        let json_out = has_flag(&args, "--json");
+        let model_bytes = match fs::read(model_path) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", model_path, e);
+                std::process::exit(1);
+            }
+        };
+        let model_src = String::from_utf8_lossy(&model_bytes);
+        let digest = sha256_hex(&model_bytes);
+        let Some(rep) = audit_gnm_dynamics(&model_src, chain_opt, cutoff, mode_opt) else {
+            eprintln!("error: unable to parse protein chain (>=6 CA) from '{}'", model_path);
+            std::process::exit(2);
+        };
+        if let Some(rc_path) = ro_crate_out {
+            if rep.dynamics_passed {
+                let summary = format!(
+                    "Verified GNM dynamics, Fiedler connectivity & Flory shape receipt for {} (chain {}, lambda2={:.4}, Rg={:.2} A, flory={:.3}, Delta={:.3}, rho_GNM_B={:.3})",
+                    model_path, rep.chain_id, rep.fiedler_lambda2, rep.radius_of_gyration_a, rep.flory_ratio, rep.asphericity_delta, rep.spearman_gnm_b
+                );
+                let crate_name = std::path::Path::new(model_path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(model_path);
+                match build_ro_crate_metadata_json(
+                    crate_name,
+                    &model_bytes,
+                    "Alexei Lemos Cavalcante Ferreira",
+                    "0009-0009-0139-3700",
+                    &summary,
+                    "2026-12-02",
+                ) {
+                    Ok(rc_json) => {
+                        if let Err(e) = fs::write(rc_path, rc_json) {
+                            eprintln!("error: failed to write RO-Crate '{}': {}", rc_path, e);
+                            std::process::exit(1);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("error: RO-Crate gate rejected: {}", e);
+                        std::process::exit(2);
+                    }
+                }
+            }
+        }
+        let hinges_json: Vec<String> = rep.fiedler_hinge_residues.iter().map(|s| s.to_string()).collect();
+        if json_out {
+            println!(
+                "{{\"schema\":\"tupa.dynamics-receipt.v1\",\"command\":\"audit-dynamics\",\"version\":\"{}\",\"model\":\"{}\",\"sha256\":\"{}\",\"chain\":\"{}\",\"mode\":\"{}\",\"residues\":{},\"cutoff_a\":{:.2},\"contact_edges\":{},\"mean_degree\":{:.2},\"components\":{},\"zero_eigs\":{},\"fiedler_lambda2\":{:.5},\"spectral_modularity_q\":{:.4},\"domain_a\":{},\"domain_b\":{},\"hinge_count\":{},\"hinges\":[{}],\"gnm_mean_msf\":{:.4},\"gnm_max_msf\":{:.4},\"pearson_gnm_b\":{:.4},\"spearman_gnm_b\":{:.4},\"rg_a\":{:.3},\"flory_rg_a\":{:.3},\"flory_ratio\":{:.4},\"asphericity\":{:.4},\"prolateness\":{:.4},\"min_gy_eig_frac\":{:.4},\"dynamics_class\":{},\"passed\":{},\"elapsed_ms\":{:.3}}}",
+                VERSION,
+                json_escape(model_path),
+                digest,
+                json_escape(&rep.chain_id),
+                json_escape(&rep.detected_metric_mode),
+                rep.residues_evaluated,
+                rep.cutoff_angstrom,
+                rep.contact_edges,
+                rep.mean_degree,
+                rep.connected_components,
+                rep.zero_eigenvalues,
+                rep.fiedler_lambda2,
+                rep.spectral_modularity_q,
+                rep.domain_a_residues,
+                rep.domain_b_residues,
+                rep.fiedler_hinge_residues.len(),
+                hinges_json.join(","),
+                rep.gnm_mean_msf,
+                rep.gnm_max_msf,
+                rep.pearson_gnm_b,
+                rep.spearman_gnm_b,
+                rep.radius_of_gyration_a,
+                rep.flory_globular_rg_a,
+                rep.flory_ratio,
+                rep.asphericity_delta,
+                rep.prolateness_s,
+                rep.min_gyration_eig_frac,
+                rep.dynamics_class,
+                rep.dynamics_passed,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — GNM Elastic Network, Fiedler Spectral Hinges & Flory Shape Audit", VERSION);
+            println!(
+                "  Model File      : {} (chain {}, {} residues, Rc={:.1} A, mode={})",
+                model_path, rep.chain_id, rep.residues_evaluated, rep.cutoff_angstrom, rep.detected_metric_mode
+            );
+            println!("  Model SHA-256   : {}", digest);
+            println!(
+                "  Kirchhoff Graph : edges={} · mean_deg={:.2} · components={} (zero_eigs={}) · Fiedler lambda2={:.4}",
+                rep.contact_edges, rep.mean_degree, rep.connected_components, rep.zero_eigenvalues, rep.fiedler_lambda2
+            );
+            println!(
+                "  Spectral Split  : domains=({} / {}) · modularity Q={:.4} · hinges={} {:?}",
+                rep.domain_a_residues, rep.domain_b_residues, rep.spectral_modularity_q,
+                rep.fiedler_hinge_residues.len(),
+                &rep.fiedler_hinge_residues[..rep.fiedler_hinge_residues.len().min(10)]
+            );
+            println!(
+                "  GNM vs B/pLDDT  : mean_MSF={:.4} · max_MSF={:.4} · Pearson r={:.4} · Spearman rho={:.4}",
+                rep.gnm_mean_msf, rep.gnm_max_msf, rep.pearson_gnm_b, rep.spearman_gnm_b
+            );
+            println!(
+                "  Flory & Shape   : Rg={:.2} A (Flory={:.2} A, ratio={:.3}) · Delta={:.3} · S={:+.3} · min_eig_frac={:.3} · class={}",
+                rep.radius_of_gyration_a, rep.flory_globular_rg_a, rep.flory_ratio,
+                rep.asphericity_delta, rep.prolateness_s, rep.min_gyration_eig_frac, rep.dynamics_class
+            );
+            println!("  Dynamics Gate   : passed={} · Elapsed: {:.2} ms", rep.dynamics_passed, t0.elapsed().as_secs_f64() * 1e3);
+        }
+        if !rep.dynamics_passed {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "ro-crate" {
         let path = &args[2];
         let orcid = flag_value(&args, "--orcid").unwrap_or("0009-0009-0139-3700");
@@ -2217,9 +2350,10 @@ fn main() {
     let hb = run_hbond_and_sasa_severe_testing_battery(false, false);
     let plif = run_plif_and_covalent_severe_testing_battery(false, false);
     let qual = run_structure_quality_severe_testing_battery(false, false);
-    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed && ens.passed && chem.passed && hb.passed && plif.passed && qual.passed;
-    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed + chem.mutants_killed + hb.mutants_killed + plif.mutants_killed + qual.mutants_killed;
-    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants + chem.total_mutants + hb.total_mutants + plif.total_mutants + qual.total_mutants;
+    let gnm = run_gnm_dynamics_severe_testing_battery(false, false);
+    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed && ens.passed && chem.passed && hb.passed && plif.passed && qual.passed && gnm.passed;
+    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed + chem.mutants_killed + hb.mutants_killed + plif.mutants_killed + qual.mutants_killed + gnm.mutants_killed;
+    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants + chem.total_mutants + hb.total_mutants + plif.total_mutants + qual.total_mutants + gnm.total_mutants;
 
     println!("Tupã Epistemic Verifier v{} (100% std-Rust · Zero Cloud · GPL-3.0-or-later)", VERSION);
     println!("  • LogSumExp Cross-Entropy : {:.4} bits (τ*=0.43) vs {:.4} bits (raw τ=1.00)", ce_cal, ce_raw);

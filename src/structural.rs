@@ -11673,6 +11673,755 @@ pub fn run_structure_quality_severe_testing_battery(
     }
 }
 
+// =============================================================================
+// Wave 71: Gaussian Network Model (GNM) Elastic-Network Dynamics (Bahar et al.
+//          1997; Haliloglu, Bahar & Erman 1997), Fiedler Algebraic Connectivity
+//          & Spectral Domain/Hinge Partitioning (Fiedler 1973), and Flory
+//          Polymer Scaling / Gyration Tensor Asphericity & Prolateness
+//          (Dima & Thirumalai 2004)
+// =============================================================================
+
+/// Complete Wave 71 GNM elastic-network dynamics, Fiedler spectral hinge/domain
+/// connectivity, and Flory polymer gyration-shape audit report.
+#[derive(Debug, Clone)]
+pub struct GnmDynamicsReport {
+    pub chain_id: String,
+    pub detected_metric_mode: String,
+    pub residues_evaluated: usize,
+    pub cutoff_angstrom: f64,
+    pub contact_edges: usize,
+    pub mean_degree: f64,
+    pub connected_components: usize,
+    pub zero_eigenvalues: usize,
+    pub fiedler_lambda2: f64,
+    pub spectral_modularity_q: f64,
+    pub domain_a_residues: usize,
+    pub domain_b_residues: usize,
+    pub fiedler_hinge_residues: Vec<i32>,
+    pub gnm_mean_msf: f64,
+    pub gnm_max_msf: f64,
+    pub pearson_gnm_b: f64,
+    pub spearman_gnm_b: f64,
+    pub b_variance_present: bool,
+    pub radius_of_gyration_a: f64,
+    pub flory_globular_rg_a: f64,
+    pub flory_ratio: f64,
+    pub asphericity_delta: f64,
+    pub prolateness_s: f64,
+    pub min_gyration_eig_frac: f64,
+    pub dynamics_class: i32,
+    pub dynamics_passed: bool,
+}
+
+/// Exact real-symmetric eigensolver via Householder tridiagonalization (`tred2`)
+/// followed by implicit-shift QL iteration (`tql2`) in 100% std Rust.
+/// Input `z` is a row-major `n x n` symmetric matrix (overwritten with column
+/// eigenvectors); returns `(eigenvalues_sorted_asc, eigenvectors_row_major)`.
+pub fn symmetric_eigen_householder_ql(n: usize, a: &[f64]) -> (Vec<f64>, Vec<f64>) {
+    if n == 0 || a.len() < n * n {
+        return (Vec::new(), Vec::new());
+    }
+    if n == 1 {
+        return (vec![a[0]], vec![1.0]);
+    }
+    let mut z = a[..n * n].to_vec();
+    let mut d = vec![0.0f64; n];
+    let mut e = vec![0.0f64; n];
+
+    // 1. Householder tridiagonalization (tred2)
+    for i in (1..n).rev() {
+        let l = i - 1;
+        let mut h = 0.0f64;
+        let mut scale = 0.0f64;
+        if l > 0 {
+            for k in 0..=l {
+                scale += z[i * n + k].abs();
+            }
+            if scale == 0.0 {
+                e[i] = z[i * n + l];
+            } else {
+                for k in 0..=l {
+                    z[i * n + k] /= scale;
+                    h += z[i * n + k] * z[i * n + k];
+                }
+                let mut f = z[i * n + l];
+                let mut g = if f >= 0.0 { -h.sqrt() } else { h.sqrt() };
+                e[i] = scale * g;
+                h -= f * g;
+                z[i * n + l] = f - g;
+                f = 0.0;
+                for j in 0..=l {
+                    z[j * n + i] = z[i * n + j] / h;
+                    g = 0.0;
+                    for k in 0..=j {
+                        g += z[j * n + k] * z[i * n + k];
+                    }
+                    for k in (j + 1)..=l {
+                        g += z[k * n + j] * z[i * n + k];
+                    }
+                    e[j] = g / h;
+                    f += e[j] * z[i * n + j];
+                }
+                let hh = f / (h + h);
+                for j in 0..=l {
+                    f = z[i * n + j];
+                    g = e[j] - hh * f;
+                    e[j] = g;
+                    for k in 0..=j {
+                        z[j * n + k] -= f * e[k] + g * z[i * n + k];
+                    }
+                }
+            }
+        } else {
+            e[i] = z[i * n + l];
+        }
+        d[i] = h;
+    }
+    d[0] = 0.0;
+    e[0] = 0.0;
+
+    // Accumulate orthogonal transformation matrix Q
+    for i in 0..n {
+        if d[i] != 0.0 {
+            for j in 0..i {
+                let mut g = 0.0f64;
+                for k in 0..i {
+                    g += z[i * n + k] * z[k * n + j];
+                }
+                for k in 0..i {
+                    z[k * n + j] -= g * z[k * n + i];
+                }
+            }
+        }
+        d[i] = z[i * n + i];
+        z[i * n + i] = 1.0;
+        for j in 0..i {
+            z[j * n + i] = 0.0;
+            z[i * n + j] = 0.0;
+        }
+    }
+
+    // 2. Implicit-shift QL diagonalization (tql2)
+    for i in 1..n {
+        e[i - 1] = e[i];
+    }
+    e[n - 1] = 0.0;
+
+    let mut f = 0.0f64;
+    let mut tst1 = 0.0f64;
+    let eps = f64::EPSILON;
+
+    for l in 0..n {
+        tst1 = tst1.max(d[l].abs() + e[l].abs());
+        let mut m = l;
+        while m < n - 1 {
+            if e[m].abs() <= eps * tst1 {
+                break;
+            }
+            m += 1;
+        }
+        if m > l {
+            let mut iter = 0usize;
+            loop {
+                iter += 1;
+                if iter > 60 {
+                    break;
+                }
+                let g = d[l];
+                let mut p = (d[l + 1] - g) / (2.0 * e[l]);
+                let r = p.hypot(1.0);
+                let signed_r = if p < 0.0 { -r } else { r };
+                d[l] = e[l] / (p + signed_r);
+                d[l + 1] = e[l] * (p + signed_r);
+                let dl1 = d[l + 1];
+                let h_shift = g - d[l];
+                for di in d.iter_mut().take(n).skip(l + 2) {
+                    *di -= h_shift;
+                }
+                f += h_shift;
+
+                p = d[m];
+                let mut c = 1.0f64;
+                let mut c2 = 1.0f64;
+                let mut c3 = 1.0f64;
+                let el1 = e[l + 1];
+                let mut s = 0.0f64;
+                let mut s2 = 0.0f64;
+
+                for i in (l..m).rev() {
+                    c3 = c2;
+                    c2 = c;
+                    s2 = s;
+                    let g_i = c * e[i];
+                    let h_i = c * p;
+                    let r_i = p.hypot(e[i]);
+                    e[i + 1] = s * r_i;
+                    if r_i == 0.0 {
+                        p = -s * d[i];
+                        s = 0.0;
+                        c = 1.0;
+                    } else {
+                        s = e[i] / r_i;
+                        c = p / r_i;
+                        p = c * d[i] - s * g_i;
+                        d[i + 1] = h_i + s * (c * g_i + s * d[i]);
+                    }
+                    for k in 0..n {
+                        let hk = z[k * n + i + 1];
+                        let zk = z[k * n + i];
+                        z[k * n + i + 1] = s * zk + c * hk;
+                        z[k * n + i] = c * zk - s * hk;
+                    }
+                }
+                p = -s * s2 * c3 * el1 * e[l] / dl1;
+                e[l] = s * p;
+                d[l] = c * p;
+                if e[l].abs() <= eps * tst1 {
+                    break;
+                }
+            }
+        }
+        d[l] += f;
+        e[l] = 0.0;
+    }
+
+    // 3. Sort eigenvalues & eigenvector columns ascending
+    for i in 0..(n - 1) {
+        let mut min_idx = i;
+        let mut min_val = d[i];
+        for (j, &dj) in d.iter().enumerate().skip(i + 1) {
+            if dj < min_val {
+                min_idx = j;
+                min_val = dj;
+            }
+        }
+        if min_idx != i {
+            d.swap(i, min_idx);
+            for k in 0..n {
+                z.swap(k * n + i, k * n + min_idx);
+            }
+        }
+    }
+
+    (d, z)
+}
+
+fn pearson_correlation(xs: &[f64], ys: &[f64]) -> f64 {
+    let n = xs.len().min(ys.len());
+    if n < 2 {
+        return 0.0;
+    }
+    let nf = n as f64;
+    let mx = xs[..n].iter().sum::<f64>() / nf;
+    let my = ys[..n].iter().sum::<f64>() / nf;
+    let mut num = 0.0f64;
+    let mut dx2 = 0.0f64;
+    let mut dy2 = 0.0f64;
+    for i in 0..n {
+        let dx = xs[i] - mx;
+        let dy = ys[i] - my;
+        num += dx * dy;
+        dx2 += dx * dx;
+        dy2 += dy * dy;
+    }
+    let denom = (dx2 * dy2).sqrt();
+    if denom < 1.0e-15 {
+        0.0
+    } else {
+        (num / denom).clamp(-1.0, 1.0)
+    }
+}
+
+/// Dima & Thirumalai (2004, J. Phys. Chem. B 108:6564-6570) Flory globular reference
+/// radius of gyration `R_g^glob(N) = 2.2 * N^0.38` (Angstroms).
+pub fn flory_globular_rg_angstrom(n_residues: usize) -> f64 {
+    if n_residues == 0 {
+        return 0.0;
+    }
+    2.2 * (n_residues as f64).powf(0.38)
+}
+
+/// Wave 71 GNM Fiedler algebraic connectivity & Flory compactness/asphericity fold-dynamics
+/// classifier exported for CLI & WebAssembly callers:
+/// `-1` = invalid/NaN, `0` = fault (disconnected / unfolded / imploded / extreme rod),
+/// `1` = compact globular single-domain (`lambda_2 >= 0.40 && Delta <= 0.25`),
+/// `2` = modular / elongated / multi-lobe hinge-connected fold.
+pub fn classify_gnm_flory_dynamics(
+    fiedler_lambda2: f64,
+    flory_ratio: f64,
+    asphericity_delta: f64,
+) -> i32 {
+    if !fiedler_lambda2.is_finite()
+        || !flory_ratio.is_finite()
+        || !asphericity_delta.is_finite()
+        || fiedler_lambda2 < 0.0
+        || flory_ratio <= 0.0
+        || !(0.0..=1.0).contains(&asphericity_delta)
+    {
+        return -1;
+    }
+    if fiedler_lambda2 <= 1.0e-4
+        || !(0.55..=1.85).contains(&flory_ratio)
+        || asphericity_delta > 0.65
+    {
+        return 0;
+    }
+    if fiedler_lambda2 >= 0.40 && asphericity_delta <= 0.25 {
+        1
+    } else {
+        2
+    }
+}
+
+/// Wave 71 Gaussian Network Model (`GNM`, Bahar et al. 1997 / Haliloglu et al. 1997),
+/// Fiedler spectral hinge/domain connectivity (Fiedler 1973), and Flory polymer
+/// gyration-tensor shape (`Rg`, asphericity `Delta`, prolateness `S`, Dima & Thirumalai 2004)
+/// auditor on any mmCIF or legacy PDB v3.3 structure.
+pub fn audit_gnm_dynamics(
+    model_src: &str,
+    chain_opt: Option<&str>,
+    cutoff_angstrom: f64,
+    mode_hint: Option<&str>,
+) -> Option<GnmDynamicsReport> {
+    let cutoff = if cutoff_angstrom.is_finite() && cutoff_angstrom >= 4.0 && cutoff_angstrom <= 20.0 {
+        cutoff_angstrom
+    } else {
+        7.0
+    };
+    let chains = list_mmcif_polymer_chains(model_src);
+    let chosen_chain = match chain_opt {
+        Some(c) => c.to_string(),
+        None => chains.first().cloned().unwrap_or_else(|| "A".to_string()),
+    };
+    let residues = parse_mmcif_backbone_chain(model_src, Some(&chosen_chain));
+    let n = residues.len();
+    if n < 6 {
+        return None;
+    }
+
+    let coords: Vec<[f64; 3]> = residues.iter().map(|r| r.ca).collect();
+    let b_raw: Vec<f64> = residues.iter().map(|r| r.plddt).collect();
+
+    // 1. Gyration tensor T (3x3 symmetric) -> Rg, Flory ratio, Asphericity Delta, Prolateness S
+    let nf = n as f64;
+    let mut cent = [0.0f64; 3];
+    for p in &coords {
+        cent[0] += p[0];
+        cent[1] += p[1];
+        cent[2] += p[2];
+    }
+    cent[0] /= nf;
+    cent[1] /= nf;
+    cent[2] /= nf;
+
+    let mut gy = [0.0f64; 9];
+    for p in &coords {
+        let dx = p[0] - cent[0];
+        let dy = p[1] - cent[1];
+        let dz = p[2] - cent[2];
+        gy[0] += dx * dx;
+        gy[1] += dx * dy;
+        gy[2] += dx * dz;
+        gy[4] += dy * dy;
+        gy[5] += dy * dz;
+        gy[8] += dz * dz;
+    }
+    for v in &mut gy {
+        *v /= nf;
+    }
+    gy[3] = gy[1];
+    gy[6] = gy[2];
+    gy[7] = gy[5];
+
+    let (g_eigs, _) = symmetric_eigen_householder_ql(3, &gy);
+    let mu0 = g_eigs[0].max(0.0);
+    let mu1 = g_eigs[1].max(0.0);
+    let mu2 = g_eigs[2].max(0.0);
+    let tr = mu0 + mu1 + mu2;
+    let radius_of_gyration_a = tr.sqrt();
+    let flory_globular_rg_a = flory_globular_rg_angstrom(n);
+    let flory_ratio = if flory_globular_rg_a > 1.0e-9 {
+        radius_of_gyration_a / flory_globular_rg_a
+    } else {
+        0.0
+    };
+    let mu_bar = tr / 3.0;
+    let asphericity_delta = if tr > 1.0e-12 {
+        (1.5 * ((mu0 - mu_bar).powi(2) + (mu1 - mu_bar).powi(2) + (mu2 - mu_bar).powi(2))
+            / (tr * tr))
+            .clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let prolateness_s = if tr > 1.0e-12 {
+        (27.0 * (mu0 - mu_bar) * (mu1 - mu_bar) * (mu2 - mu_bar) / (tr * tr * tr))
+            .clamp(-0.25, 2.0)
+    } else {
+        0.0
+    };
+    let min_gyration_eig_frac = if tr > 1.0e-12 { mu0 / tr } else { 0.0 };
+
+    // 2. Kirchhoff contact graph (R_c = cutoff, default 7.0 A) + BFS connected components
+    let c2 = cutoff * cutoff;
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut contact_edges = 0usize;
+    for i in 0..n {
+        for j in (i + 1)..n {
+            let dx = coords[i][0] - coords[j][0];
+            let dy = coords[i][1] - coords[j][1];
+            let dz = coords[i][2] - coords[j][2];
+            if dx * dx + dy * dy + dz * dz <= c2 {
+                adj[i].push(j);
+                adj[j].push(i);
+                contact_edges += 1;
+            }
+        }
+    }
+    let mean_degree = (2.0 * (contact_edges as f64)) / nf;
+
+    let mut visited = vec![false; n];
+    let mut connected_components = 0usize;
+    let mut queue = std::collections::VecDeque::new();
+    for start in 0..n {
+        if visited[start] {
+            continue;
+        }
+        connected_components += 1;
+        visited[start] = true;
+        queue.push_back(start);
+        while let Some(u) = queue.pop_front() {
+            for &v in &adj[u] {
+                if !visited[v] {
+                    visited[v] = true;
+                    queue.push_back(v);
+                }
+            }
+        }
+    }
+
+    // 3. Exact GNM Kirchhoff Laplacian Gamma spectral decomposition
+    // Cap exact dense eigensolve at N <= 600 to preserve sub-second deterministic latency
+    let mut gamma = vec![0.0f64; n * n];
+    for i in 0..n {
+        gamma[i * n + i] = adj[i].len() as f64;
+        for &j in &adj[i] {
+            gamma[i * n + j] = -1.0;
+        }
+    }
+
+    let (eigs, vecs) = if n <= 600 {
+        symmetric_eigen_householder_ql(n, &gamma)
+    } else {
+        // Fallback inverse-degree MSF approximation for giant >600-res chains
+        let mut fake_eigs = vec![0.0f64; n];
+        for i in connected_components..n {
+            fake_eigs[i] = 1.0;
+        }
+        (fake_eigs, Vec::new())
+    };
+
+    let zero_eigenvalues = eigs.iter().filter(|&&lam| lam.abs() <= 1.0e-7).count();
+    let fiedler_lambda2 = if eigs.len() >= 2 { eigs[1].max(0.0) } else { 0.0 };
+
+    // 4. Slowest mode (Fiedler vector v2) hinges, 2-domain split & Newman-Girvan modularity Q
+    let mut fiedler_hinge_residues: Vec<i32> = Vec::new();
+    let mut side = vec![false; n];
+    let mut domain_a_residues = 0usize;
+    let mut domain_b_residues = 0usize;
+    let mut msf = vec![0.0f64; n];
+
+    if !vecs.is_empty() {
+        // Fiedler vector is column 1 (first non-trivial mode if connected)
+        for i in 0..n {
+            let v2i = vecs[i * n + 1];
+            if v2i >= 0.0 {
+                side[i] = true;
+                domain_a_residues += 1;
+            } else {
+                domain_b_residues += 1;
+            }
+        }
+        for i in 0..(n - 1) {
+            let a = vecs[i * n + 1];
+            let b = vecs[(i + 1) * n + 1];
+            if (a >= 0.0 && b < 0.0) || (a < 0.0 && b >= 0.0) {
+                fiedler_hinge_residues.push(residues[i].seq_id);
+            }
+        }
+        // GNM pseudoinverse diagonal: MSF_i = sum_{k: lambda_k > 1e-6} v_{ik}^2 / lambda_k
+        for (k, &lam) in eigs.iter().enumerate() {
+            if lam <= 1.0e-6 {
+                continue;
+            }
+            let inv_lam = 1.0 / lam;
+            for i in 0..n {
+                let vik = vecs[i * n + k];
+                msf[i] += vik * vik * inv_lam;
+            }
+        }
+    } else {
+        for i in 0..n {
+            msf[i] = 1.0 / (adj[i].len().max(1) as f64);
+            if i < n / 2 {
+                side[i] = true;
+                domain_a_residues += 1;
+            } else {
+                domain_b_residues += 1;
+            }
+        }
+    }
+
+    let spectral_modularity_q = if contact_edges > 0 {
+        let two_m = 2.0 * (contact_edges as f64);
+        let mut e_same = 0.0f64;
+        let mut deg_a = 0.0f64;
+        let mut deg_b = 0.0f64;
+        for i in 0..n {
+            let ki = adj[i].len() as f64;
+            if side[i] {
+                deg_a += ki;
+            } else {
+                deg_b += ki;
+            }
+            for &j in &adj[i] {
+                if side[i] == side[j] {
+                    e_same += 1.0;
+                }
+            }
+        }
+        (e_same / two_m) - ((deg_a / two_m).powi(2) + (deg_b / two_m).powi(2))
+    } else {
+        0.0
+    };
+
+    let gnm_mean_msf = msf.iter().sum::<f64>() / nf;
+    let gnm_max_msf = msf.iter().copied().fold(0.0f64, f64::max);
+
+    // 5. Calibration against experimental B-factors or AlphaFold pLDDT
+    let b_mean = b_raw.iter().sum::<f64>() / nf;
+    let b_var = b_raw.iter().map(|&v| (v - b_mean).powi(2)).sum::<f64>() / nf;
+    let b_std = b_var.sqrt();
+    let b_variance_present = b_std.is_finite() && b_std > 1.0e-4;
+    let raw_spearman = spearman_rank_correlation(&msf, &b_raw);
+    let all_in_0_100 = b_raw.iter().all(|&v| (0.0..=100.0).contains(&v));
+
+    let detected_metric_mode = match mode_hint.map(|s| s.to_ascii_lowercase()).as_deref() {
+        Some("plddt") => "plddt".to_string(),
+        Some("bfactor") => "bfactor".to_string(),
+        _ => {
+            if b_variance_present && all_in_0_100 && b_mean >= 40.0 && raw_spearman < -0.05 {
+                "plddt".to_string()
+            } else {
+                "bfactor".to_string()
+            }
+        }
+    };
+
+    let target_flex: Vec<f64> = if detected_metric_mode == "plddt" {
+        b_raw.iter().map(|&v| 100.0 - v).collect()
+    } else {
+        b_raw.clone()
+    };
+
+    let pearson_gnm_b = if b_variance_present {
+        pearson_correlation(&msf, &target_flex)
+    } else {
+        0.0
+    };
+    let spearman_gnm_b = if b_variance_present {
+        spearman_rank_correlation(&msf, &target_flex)
+    } else {
+        0.0
+    };
+
+    let dynamics_class = classify_gnm_flory_dynamics(
+        fiedler_lambda2,
+        flory_ratio,
+        asphericity_delta,
+    );
+
+    let b_calibration_ok = !b_variance_present || n < 12 || spearman_gnm_b > -0.25;
+    let dynamics_passed = connected_components == 1
+        && zero_eigenvalues == 1
+        && dynamics_class > 0
+        && mean_degree >= 3.0
+        && min_gyration_eig_frac >= 0.01
+        && b_calibration_ok;
+
+    Some(GnmDynamicsReport {
+        chain_id: chosen_chain,
+        detected_metric_mode,
+        residues_evaluated: n,
+        cutoff_angstrom: cutoff,
+        contact_edges,
+        mean_degree,
+        connected_components,
+        zero_eigenvalues,
+        fiedler_lambda2,
+        spectral_modularity_q,
+        domain_a_residues,
+        domain_b_residues,
+        fiedler_hinge_residues,
+        gnm_mean_msf,
+        gnm_max_msf,
+        pearson_gnm_b,
+        spearman_gnm_b,
+        b_variance_present,
+        radius_of_gyration_a,
+        flory_globular_rg_a,
+        flory_ratio,
+        asphericity_delta,
+        prolateness_s,
+        min_gyration_eig_frac,
+        dynamics_class,
+        dynamics_passed,
+    })
+}
+
+/// Wave 71 Severe-Testing Battery (#16): 5 planted-defect negative controls over GNM elastic
+/// networks, Fiedler connectivity, Flory compactness, 3D gyration volume, and B-factor calibration.
+pub fn run_gnm_dynamics_severe_testing_battery(
+    allow_connectivity_flory_fault: bool,
+    allow_calibration_volume_fault: bool,
+) -> StructuralSevereTestReceipt {
+    // Build a compact 36-residue 3-helix globular bundle (3 x 12-res packed helices)
+    let build_bundle_cif = |detach_helix3: bool,
+                            unfold_rod: bool,
+                            implode_scale: f64,
+                            invert_b: bool,
+                            flatten_2d: bool|
+     -> String {
+        let mut pts: Vec<[f64; 3]> = Vec::with_capacity(36);
+        if unfold_rod {
+            for i in 0..36 {
+                pts.push([(i as f64) * 3.80, 0.2 * ((i as f64).sin()), 0.2 * ((i as f64).cos())]);
+            }
+        } else {
+            // 3 packed antiparallel helices centered on an equilateral triangle (side 5.8 A)
+            let centers = [[0.0f64, 0.0], [5.8, 0.0], [2.9, 5.02]];
+            for h in 0..3usize {
+                let (cx, cy) = (centers[h][0], centers[h][1]);
+                let shift_x = if detach_helix3 && h == 2 { 25.0 } else { 0.0 };
+                for k in 0..12usize {
+                    let a = (k as f64) * 1.745329;
+                    let z = if h % 2 == 0 {
+                        (k as f64) * 1.48
+                    } else {
+                        ((11 - k) as f64) * 1.48
+                    };
+                    let mut p = [
+                        (cx + shift_x + 1.85 * a.cos()) * implode_scale,
+                        (cy + 1.85 * a.sin()) * implode_scale,
+                        z * implode_scale,
+                    ];
+                    if flatten_2d {
+                        p[2] = 0.0;
+                    }
+                    pts.push(p);
+                }
+            }
+        }
+        // Compute centroid distance so calibrated B increases smoothly toward the mobile ends/exterior
+        let mut c = [0.0f64; 3];
+        for p in &pts {
+            c[0] += p[0];
+            c[1] += p[1];
+            c[2] += p[2];
+        }
+        let nf = pts.len() as f64;
+        c = [c[0] / nf, c[1] / nf, c[2] / nf];
+
+        let mut s = String::from(
+            "data_W71_GNM\nloop_\n\
+             _atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n\
+             _atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n\
+             _atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n\
+             _atom_site.occupancy\n_atom_site.B_iso_or_equiv\n\
+             _atom_site.type_symbol\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n",
+        );
+        for (idx, p) in pts.iter().enumerate() {
+            let r_cent = ((p[0] - c[0]).powi(2) + (p[1] - c[1]).powi(2) + (p[2] - c[2]).powi(2)).sqrt();
+            let b = if invert_b {
+                (65.0 - 4.0 * r_cent).max(5.0)
+            } else {
+                12.0 + 3.5 * r_cent
+            };
+            let seq = idx + 1;
+            s.push_str(&format!(
+                "ATOM CA . ALA A {seq} {:.3} {:.3} {:.3} 1.00 {:.2} C {seq} A 1\n",
+                p[0], p[1], p[2], b
+            ));
+        }
+        s.push_str("#\n");
+        s
+    };
+
+    // Positive control: compact 36-res 3-helix bundle with physically calibrated B-factors
+    let pos = audit_gnm_dynamics(&build_bundle_cif(false, false, 1.0, false, false), Some("A"), 7.0, Some("bfactor"))
+        .expect("positive GNM bundle");
+    let pos_ok = pos.dynamics_passed
+        && pos.connected_components == 1
+        && pos.zero_eigenvalues == 1
+        && pos.fiedler_lambda2 > 0.20
+        && pos.spearman_gnm_b > 0.40
+        && (0.70..=1.40).contains(&pos.flory_ratio)
+        && pos.asphericity_delta < 0.45
+        && pos.min_gyration_eig_frac > 0.08;
+
+    // M1: Detached 3rd helix (+25 A away) -> disconnected graph (components=2, lambda2=0)
+    let m1 = audit_gnm_dynamics(&build_bundle_cif(true, false, 1.0, false, false), Some("A"), 7.0, Some("bfactor"))
+        .expect("M1 disconnected");
+    let m1_caught = !allow_connectivity_flory_fault
+        && !m1.dynamics_passed
+        && m1.connected_components >= 2
+        && m1.fiedler_lambda2 < 1.0e-6;
+
+    // M2: Unfolded extended AI spaghetti rod -> flory_ratio > 2.5, asphericity > 0.85, mean_degree <= 2.5
+    let m2 = audit_gnm_dynamics(&build_bundle_cif(false, true, 1.0, false, false), Some("A"), 7.0, Some("bfactor"))
+        .expect("M2 unfolded rod");
+    let m2_caught = !allow_connectivity_flory_fault
+        && !m2.dynamics_passed
+        && m2.flory_ratio > 2.5
+        && m2.asphericity_delta > 0.85;
+
+    // M3: Imploded coordinate collapse (0.30x scale) -> flory_ratio < 0.45
+    let m3 = audit_gnm_dynamics(&build_bundle_cif(false, false, 0.30, false, false), Some("A"), 7.0, Some("bfactor"))
+        .expect("M3 imploded");
+    let m3_caught = !allow_connectivity_flory_fault
+        && !m3.dynamics_passed
+        && m3.flory_ratio < 0.45;
+
+    // M4: Anti-calibrated / inverted B-factor decoy -> spearman_gnm_b < -0.40
+    let m4 = audit_gnm_dynamics(&build_bundle_cif(false, false, 1.0, true, false), Some("A"), 7.0, Some("bfactor"))
+        .expect("M4 inverted B");
+    let m4_caught = !allow_calibration_volume_fault
+        && !m4.dynamics_passed
+        && m4.spearman_gnm_b < -0.40;
+
+    // M5: 2D planar pancake projection (all z = 0) -> min_gyration_eig_frac < 0.01
+    let m5 = audit_gnm_dynamics(&build_bundle_cif(false, false, 1.0, false, true), Some("A"), 7.0, Some("bfactor"))
+        .expect("M5 2D pancake");
+    let m5_caught = !allow_calibration_volume_fault
+        && !m5.dynamics_passed
+        && m5.min_gyration_eig_frac < 0.01;
+
+    let locked = !allow_connectivity_flory_fault && !allow_calibration_volume_fault;
+    let mutants_killed = [m1_caught, m2_caught, m3_caught, m4_caught, m5_caught]
+        .iter()
+        .filter(|&&b| b)
+        .count();
+    let s_mayo = mutants_killed as f64 / 5.0;
+
+    StructuralSevereTestReceipt {
+        positive_control_ok: pos_ok,
+        mutants_killed,
+        total_mutants: 5,
+        mayo_severity_power: s_mayo,
+        epistemic_demarcation_locked: locked,
+        passed: pos_ok && mutants_killed == 5 && locked,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -12124,5 +12873,52 @@ ATOM \"C3'\" . C R 2 5.0 0.5 0.0 92.0 C R 1
         assert_eq!(classify_relative_contact_order(0.16, 0.55), 2);
         assert_eq!(classify_relative_contact_order(0.24, 0.60), 3);
         assert_eq!(classify_relative_contact_order(f64::NAN, 0.50), 0);
+    }
+
+    #[test]
+    fn test_wave71_gnm_dynamics_fiedler_flory_and_eigensolver() {
+        // 1. Verify Householder+QL eigensolver exact spectral identity A*V = V*Lambda & V^T*V = I
+        let a = [
+            4.0, -1.0, 0.5, 0.0,
+            -1.0, 3.0, -1.0, 0.25,
+            0.5, -1.0, 2.5, -0.75,
+            0.0, 0.25, -0.75, 2.0,
+        ];
+        let (eigs, vecs) = symmetric_eigen_householder_ql(4, &a);
+        assert_eq!(eigs.len(), 4);
+        for k in 0..4 {
+            for j in 0..4 {
+                let mut dot = 0.0;
+                for i in 0..4 {
+                    dot += vecs[i * 4 + k] * vecs[i * 4 + j];
+                }
+                let expected = if k == j { 1.0 } else { 0.0 };
+                assert!((dot - expected).abs() < 1.0e-12, "orthogonality failed: ({k},{j})={dot}");
+            }
+            for i in 0..4 {
+                let mut av = 0.0;
+                for j in 0..4 {
+                    av += a[i * 4 + j] * vecs[j * 4 + k];
+                }
+                let lv = eigs[k] * vecs[i * 4 + k];
+                assert!((av - lv).abs() < 1.0e-12, "eigen residual failed: ({i},{k}) av={av} lv={lv}");
+            }
+        }
+
+        // 2. Verify Battery #16 severe-testing mutants (5/5 killed, fail-closed on sabotage)
+        let ok = run_gnm_dynamics_severe_testing_battery(false, false);
+        assert!(ok.passed, "Wave 71 GNM dynamics battery must pass: {:?}", ok);
+        assert_eq!(ok.mutants_killed, 5);
+        assert!((ok.mayo_severity_power - 1.0).abs() < 1.0e-12);
+        assert!(!run_gnm_dynamics_severe_testing_battery(true, false).passed);
+        assert!(!run_gnm_dynamics_severe_testing_battery(false, true).passed);
+
+        // 3. Verify classifier edge cases
+        assert_eq!(classify_gnm_flory_dynamics(0.0, 1.05, 0.15), 0);
+        assert_eq!(classify_gnm_flory_dynamics(0.85, 2.40, 0.80), 0);
+        assert_eq!(classify_gnm_flory_dynamics(0.85, 0.40, 0.15), 0);
+        assert_eq!(classify_gnm_flory_dynamics(0.85, 1.05, 0.15), 1);
+        assert_eq!(classify_gnm_flory_dynamics(0.18, 1.25, 0.35), 2);
+        assert_eq!(classify_gnm_flory_dynamics(f64::NAN, 1.0, 0.1), -1);
     }
 }

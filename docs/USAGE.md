@@ -1,4 +1,4 @@
-# Usage & API Guide (`tupa-epistemic-verifier v0.9.0`)
+# Usage & API Guide (`tupa-epistemic-verifier v0.10.0`)
 
 `tupa-epistemic-verifier` builds cleanly with zero external crates (`[dependencies]` is empty) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (with stable `extern "C"` WebAssembly exports), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`).
 
@@ -17,7 +17,7 @@ cargo run --release -- riemann-audit
 # Audit an untrusted Lean 4 file against soundness holes & toolchain advisories
 cargo run --release -- audit-lean path/to/Solution.lean --toolchain leanprover/lean4:v4.33.1
 
-# Offline biomolecular, HPC, CASP16, CAPRI, RNA/DNA, assembly, Engh-Huber/omega, PDB/ensemble, chemistry, DSSP/SASA, PLIF & quality battery (75/75 mutants, S_Mayo = 1.0000)
+# Offline biomolecular, HPC, CASP16, CAPRI, RNA/DNA, assembly, Engh-Huber/omega, PDB/ensemble, chemistry, DSSP/SASA, PLIF, quality & GNM dynamics battery (80/80 mutants, S_Mayo = 1.0000)
 cargo run --release -- structural-selftest
 
 # Reproducible O(N^2) vs 3D spatial voxel SoA & multi-core lock-free work-stealing benchmarks
@@ -55,6 +55,9 @@ cargo run --release -- audit-interactions 6OIM.cif --ligand MOV --ro-crate plif-
 
 # Audit structure quality: Plaxco RCO, Lin/Halle WCN packing, Parthasarathy B-factor/pLDDT calibration, occupancy/gaps & floating high-pLDDT hallucinations
 cargo run --release -- audit-quality 1UBQ.cif --ro-crate quality-ro-crate.json --json
+
+# Audit GNM elastic-network dynamics, Fiedler spectral hinges/domains & Flory Rg/asphericity/prolateness shape
+cargo run --release -- audit-dynamics 4AKE.cif --ro-crate dynamics-ro-crate.json --json
 
 # Emit a fail-closed W3C RO-Crate 1.1 JSON-LD provenance manifest (FIPS 180-4 SHA-256 + ISO 7064 ORCID guard)
 cargo run --release -- ro-crate pdb_00001urn.cif --out ro-crate-metadata.json
