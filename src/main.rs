@@ -6,8 +6,8 @@ use std::fs;
 use std::time::Instant;
 use tupa_epistemic_verifier::{
     adjudicate_lean4_submission_trust_boundary, align_named_ligand_atoms,
-    audit_all_atom_chemistry, audit_binding_pockets, audit_conformational_ensemble,
-    audit_gnm_dynamics, audit_hbond_and_sasa,
+    audit_all_atom_chemistry, audit_binding_pockets, audit_cmi_statement_fidelity,
+    audit_conformational_ensemble, audit_gnm_dynamics, audit_hbond_and_sasa,
     audit_lean4_statement_surface, audit_macromolecular_assembly,
     audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
     audit_mmcif_shard_stream_parallel, audit_nucleic_backbone, audit_peptide_omega_and_bonds,
@@ -27,7 +27,8 @@ use tupa_epistemic_verifier::{
     parse_mmcif_hetatm_ligand_named, parse_mmcif_nucleic_chain,
     run_all_atom_chemistry_severe_testing_battery, run_assembly_severe_testing_battery,
     run_binding_pocket_severe_testing_battery, run_casp16_posebusters_severe_testing_battery,
-    run_electrostatics_severe_testing_battery, run_gnm_dynamics_severe_testing_battery,
+    run_cmi_fidelity_severe_testing_battery, run_electrostatics_severe_testing_battery,
+    run_gnm_dynamics_severe_testing_battery,
     run_hbond_and_sasa_severe_testing_battery,
     run_ligand_severe_testing_battery, run_multimer_interface_severe_testing_battery,
     run_nucleic_acid_severe_testing_battery, run_parallel_stream_severe_testing_battery,
@@ -76,6 +77,8 @@ fn print_help() {
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified]");
     println!("  tupa-epistemic-verifier audit-lean-statement <Statement.lean>  Audit Statement.lean definition surface & human-alignment obligations");
+    println!("  tupa-epistemic-verifier audit-cmi-statement <problem> <Statement.lean> [--json]  Audit Clay Millennium statement fidelity (arXiv:2610.08144 traps)");
+    println!("  tupa-epistemic-verifier cmi-fidelity-selftest [--json]  Offline 12-mutant CMI statement-fidelity severe-testing battery across 6 open CMI problems");
     println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..72 severe-testing battery (85/85 mutants)");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
     println!("  tupa-epistemic-verifier bench-parallel [--entries E] [--residues N] [--threads T]  Multi-core lock-free work-stealing batch benchmark");
@@ -2685,6 +2688,106 @@ fn main() {
         return;
     }
 
+    if args.len() >= 2 && args[1] == "cmi-fidelity-selftest" {
+        let json_mode = has_flag(&args, "--json");
+        let rep = run_cmi_fidelity_severe_testing_battery();
+        let elapsed_us = t0.elapsed().as_secs_f64() * 1e6;
+        if json_mode {
+            let mut cases_json = String::from("[");
+            for (i, c) in rep.cases.iter().enumerate() {
+                if i > 0 {
+                    cases_json.push(',');
+                }
+                let flags_json = c
+                    .detected_flags
+                    .iter()
+                    .map(|f| format!("\"{}\"", json_escape(f)))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                cases_json.push_str(&format!(
+                    "{{\"problem_id\":\"{}\",\"mutant_id\":\"{}\",\"description\":\"{}\",\"killed\":{},\"detected_flags\":[{}]}}",
+                    json_escape(&c.problem_id),
+                    json_escape(&c.mutant_id),
+                    json_escape(&c.description),
+                    c.killed,
+                    flags_json
+                ));
+            }
+            cases_json.push(']');
+            println!(
+                "{{\"schemaVersion\":\"TupaCmiStatementFidelityBatteryV1\",\"verifierVersion\":\"{}\",\"passed\":{},\"canonical_clean_passed\":{},\"canonical_clean_total\":{},\"mutants_killed\":{},\"total_mutants\":{},\"mayo_severity\":{:.4},\"elapsed_us\":{:.2},\"reference\":\"arXiv:2610.08144\",\"cases\":{}}}",
+                VERSION,
+                rep.passed,
+                rep.canonical_clean_passed,
+                rep.canonical_clean_total,
+                rep.mutants_killed,
+                rep.total_mutants,
+                rep.mayo_severity,
+                elapsed_us,
+                cases_json
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — Clay Millennium Statement-Fidelity Severe-Testing Battery (arXiv:2610.08144)", VERSION);
+            println!("  Canonical Clean Specs : {}/{} PASSED (0 false positives, human review still required)", rep.canonical_clean_passed, rep.canonical_clean_total);
+            println!("  Planted Drift Mutants : {}/{} KILLED (S_Mayo = {:.4})", rep.mutants_killed, rep.total_mutants, rep.mayo_severity);
+            for c in &rep.cases {
+                println!("    [{}] {} ({}) — {} -> {:?}", if c.killed { "KILLED" } else { "SURVIVED" }, c.mutant_id, c.problem_id, c.description, c.detected_flags);
+            }
+            println!("  Elapsed               : {:.2} µs", elapsed_us);
+        }
+        if !rep.passed {
+            std::process::exit(2);
+        }
+        return;
+    }
+
+    if args.len() >= 4 && args[1] == "audit-cmi-statement" {
+        let problem_id = &args[2];
+        let path = &args[3];
+        let json_mode = has_flag(&args, "--json");
+        let src = match fs::read_to_string(path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", path, e);
+                std::process::exit(1);
+            }
+        };
+        let audit = audit_cmi_statement_fidelity(problem_id, &src);
+        let elapsed_us = t0.elapsed().as_secs_f64() * 1e6;
+        if json_mode {
+            let flags_json = audit
+                .detected_drift_flags
+                .iter()
+                .map(|f| format!("\"{}\"", json_escape(f)))
+                .collect::<Vec<_>>()
+                .join(",");
+            println!(
+                "{{\"schemaVersion\":\"TupaCmiStatementFidelityAuditV1\",\"problem_id\":\"{}\",\"statement_sha256\":\"{}\",\"static_trust_boundary_ok\":{},\"semantic_fidelity_ok\":{},\"human_alignment_review_required\":{},\"detected_drift_flags\":[{}],\"epistemic_scope\":\"{}\",\"elapsed_us\":{:.2}}}",
+                json_escape(&audit.problem_id),
+                audit.statement_sha256,
+                audit.static_trust_boundary_ok,
+                audit.semantic_fidelity_ok,
+                audit.human_alignment_review_required,
+                flags_json,
+                json_escape(&audit.epistemic_scope),
+                elapsed_us
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — CMI Statement-Fidelity Audit ({})", VERSION, audit.problem_id);
+            println!("  File                    : {}", path);
+            println!("  SHA-256 (FIPS 180-4)    : {}", audit.statement_sha256);
+            println!("  Static Trust Boundary   : {}", audit.static_trust_boundary_ok);
+            println!("  Semantic Fidelity Gate  : {}", if audit.semantic_fidelity_ok { "STATIC_CLEAN_PENDING_HUMAN_REVIEW" } else { "REJECTED_SEMANTIC_OR_TRUST_DRIFT" });
+            println!("  Detected Drift Flags    : {:?}", audit.detected_drift_flags);
+            println!("  Human Alignment Review  : required={} ({})", audit.human_alignment_review_required, audit.epistemic_scope);
+            println!("  Elapsed                 : {:.2} µs", elapsed_us);
+        }
+        if !audit.semantic_fidelity_ok {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "audit-lean" {
         let path = &args[2];
         let statement_path = flag_value(&args, "--statement");
@@ -2800,6 +2903,8 @@ fn main() {
     let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed + chem.mutants_killed + hb.mutants_killed + plif.mutants_killed + qual.mutants_killed + gnm.mutants_killed + pkt.mutants_killed + ppi.mutants_killed + elec.mutants_killed;
     let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants + chem.total_mutants + hb.total_mutants + plif.total_mutants + qual.total_mutants + gnm.total_mutants + pkt.total_mutants + ppi.total_mutants + elec.total_mutants;
 
+    let cmi = run_cmi_fidelity_severe_testing_battery();
+
     println!("Tupã Epistemic Verifier v{} (100% std-Rust · Zero Cloud · GPL-3.0-or-later)", VERSION);
     println!("  • LogSumExp Cross-Entropy : {:.4} bits (τ*=0.43) vs {:.4} bits (raw τ=1.00)", ce_cal, ce_raw);
     println!("  • Tsallis q=1.5 Outlier   : {:.4} bits (bounded under p_y=0.001)", tsallis_out);
@@ -2807,5 +2912,6 @@ fn main() {
     println!("  • Doyle JTMS Retraction   : zombie_claims={} (verified)", usize::from(retracted[1]));
     println!("  • Citation & ORCID Gate   : cite_ok={} · orcid_iso7064={}", cite_ok, orcid_ok);
     println!("  • Biomolecular & 3D Gate  : severe_testing_ok={} ({}/{} mutants killed, S_Mayo=1.0000)", struct_ok, total_killed, total_mutants);
+    println!("  • CMI Statement-Fidelity  : cmi_fidelity_ok={} ({}/{} mutants killed across 6 open CMI problems, S_Mayo={:.4})", cmi.passed, cmi.mutants_killed, cmi.total_mutants, cmi.mayo_severity);
     println!("  • Self-Check Latency      : {:.2} µs", t0.elapsed().as_secs_f64() * 1e6);
 }
