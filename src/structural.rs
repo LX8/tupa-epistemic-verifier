@@ -7267,7 +7267,7 @@ fn infer_pdb_element(raw_atom_col: &str, atom_trim: &str, is_atom_record: bool) 
 pub fn pdb_to_mmcif_normalized(pdb_src: &str) -> String {
     let mut out = String::with_capacity(pdb_src.len().saturating_add(512));
     out.push_str(
-        "data_PDB_NORMALIZED\nloop_\n_atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n_atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.B_iso_or_equiv\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.type_symbol\n_atom_site.pdbx_PDB_model_num\n",
+        "data_PDB_NORMALIZED\nloop_\n_atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n_atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.occupancy\n_atom_site.B_iso_or_equiv\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.type_symbol\n_atom_site.pdbx_PDB_model_num\n",
     );
     let mut model_num: i32 = 1;
     for raw in pdb_src.lines() {
@@ -7311,6 +7311,8 @@ pub fn pdb_to_mmcif_normalized(pdb_src: &str) -> String {
         if x_s.parse::<f64>().is_err() || y_s.parse::<f64>().is_err() || z_s.parse::<f64>().is_err() {
             continue;
         }
+        let occ_s = slice_str(54, 60).trim();
+        let occ_tok = if occ_s.parse::<f64>().is_ok() { occ_s } else { "1.00" };
         let b_s = slice_str(60, 66).trim();
         let b_tok = if b_s.parse::<f64>().is_ok() { b_s } else { "0.00" };
         let elem_col = slice_str(76, 78).trim();
@@ -7326,8 +7328,8 @@ pub fn pdb_to_mmcif_normalized(pdb_src: &str) -> String {
             atom_trim.to_string()
         };
         out.push_str(&format!(
-            "{} {} {} {} {} {} {} {} {} {} {} {} {} {}\n",
-            grp, atom_out, alt_tok, comp_tok, chain_tok, seq_tok, x_s, y_s, z_s, b_tok, seq_tok, chain_tok, elem_owned, model_num
+            "{} {} {} {} {} {} {} {} {} {} {} {} {} {} {}\n",
+            grp, atom_out, alt_tok, comp_tok, chain_tok, seq_tok, x_s, y_s, z_s, occ_tok, b_tok, seq_tok, chain_tok, elem_owned, model_num
         ));
     }
     out.push_str("#\n");
@@ -10977,6 +10979,700 @@ pub fn run_plif_and_covalent_severe_testing_battery(
     }
 }
 
+// =============================================================================
+// Wave 70: Structure Quality, Relative Contact Order (Plaxco 1998), Weighted
+// Contact Number WCN (Halle 2002 / Lin 2008), B-Factor Z-Score (Parthasarathy
+// 2000), Occupancy/Gap Hygiene & Floating High-pLDDT Hallucination Auditor
+// =============================================================================
+
+/// Classifies protein topological fold complexity from Plaxco, Simons & Baker (1998)
+/// Relative Contact Order (`RCO`) and Lin et al. (2008) mean Weighted Contact Number (`WCN`):
+/// - `0` = fail-closed unfolded / invalid (`rco < 0.05` or `rco > 0.60` or `mean_wcn < 0.15` or non-finite)
+/// - `1` = local / alpha-helical fold (`0.05 <= rco < 0.12`)
+/// - `2` = mixed alpha/beta globular fold (`0.12 <= rco < 0.20`)
+/// - `3` = high-RCO / beta-rich complex fold (`0.20 <= rco <= 0.60`)
+#[inline]
+pub fn classify_relative_contact_order(rco: f64, mean_wcn: f64) -> i32 {
+    if !rco.is_finite()
+        || !mean_wcn.is_finite()
+        || rco < 0.05
+        || rco > 0.60
+        || mean_wcn < 0.15
+    {
+        0
+    } else if rco < 0.12 {
+        1
+    } else if rco < 0.20 {
+        2
+    } else {
+        3
+    }
+}
+
+/// Complete single-chain biophysical structure quality, contact-order, packing-density,
+/// crystallographic occupancy/gap, and B-factor / pLDDT calibration audit report.
+#[derive(Debug, Clone)]
+pub struct QualityCalibrationReport {
+    pub chain_id: String,
+    pub detected_metric_mode: String,
+    pub residues_evaluated: usize,
+    pub atoms_evaluated: usize,
+    pub occupancy_invalid_atoms: usize,
+    pub partial_occupancy_atoms: usize,
+    pub altloc_atoms: usize,
+    pub missing_residue_gaps: usize,
+    pub largest_gap_residues: usize,
+    pub chain_breaks_ca: usize,
+    pub b_mean: f64,
+    pub b_std: f64,
+    pub b_factor_variance_ok: bool,
+    pub b_zscore_outliers: usize,
+    pub mean_wcn: f64,
+    pub mean_cn10: f64,
+    pub spearman_wcn_b: f64,
+    pub floating_high_confidence_residues: usize,
+    pub rco_plaxco: f64,
+    pub nonlocal_contacts: usize,
+    pub rco_class: i32,
+    pub quality_passed: bool,
+}
+
+fn spearman_rank_correlation(xs: &[f64], ys: &[f64]) -> f64 {
+    let n = xs.len().min(ys.len());
+    if n < 3 {
+        return 0.0;
+    }
+    let to_ranks = |vals: &[f64]| -> Vec<f64> {
+        let mut idx: Vec<usize> = (0..n).collect();
+        idx.sort_by(|&a, &b| vals[a].partial_cmp(&vals[b]).unwrap_or(std::cmp::Ordering::Equal));
+        let mut ranks = vec![0.0f64; n];
+        let mut i = 0;
+        while i < n {
+            let mut j = i + 1;
+            while j < n && (vals[idx[j]] - vals[idx[i]]).abs() < 1.0e-12 {
+                j += 1;
+            }
+            let avg_rank = 0.5 * ((i + 1 + j) as f64);
+            for k in i..j {
+                ranks[idx[k]] = avg_rank;
+            }
+            i = j;
+        }
+        ranks
+    };
+    let rx = to_ranks(&xs[..n]);
+    let ry = to_ranks(&ys[..n]);
+    let mx = rx.iter().sum::<f64>() / (n as f64);
+    let my = ry.iter().sum::<f64>() / (n as f64);
+    let mut num = 0.0f64;
+    let mut dx2 = 0.0f64;
+    let mut dy2 = 0.0f64;
+    for i in 0..n {
+        let a = rx[i] - mx;
+        let b = ry[i] - my;
+        num += a * b;
+        dx2 += a * a;
+        dy2 += b * b;
+    }
+    let den = (dx2 * dy2).sqrt();
+    if den <= 1.0e-12 {
+        0.0
+    } else {
+        (num / den).clamp(-1.0, 1.0)
+    }
+}
+
+/// Audits a single protein chain in mmCIF or legacy PDB v3.3 format for crystallographic
+/// occupancy/altloc integrity, missing-residue gaps / Cα chain breaks, Parthasarathy–Murthy
+/// (2000) normalized B-factor variance & Z-score outliers, Lin (2008) / Halle (2002) Weighted
+/// Contact Number (`WCN = sum 1/r^2`) vs. B-factor/pLDDT rank correlation, floating high-pLDDT
+/// hallucination detection, and Plaxco–Simons–Baker (1998) Relative Contact Order (`RCO`).
+pub fn audit_structure_quality(
+    src: &str,
+    chain_filter: Option<&str>,
+    mode_hint: Option<&str>,
+) -> Option<QualityCalibrationReport> {
+    let cif_cow = ensure_mmcif(src);
+    let cif = cif_cow.as_ref();
+
+    #[derive(Clone)]
+    struct QAtom {
+        chain: String,
+        seq: i32,
+        atom_name: String,
+        xyz: [f64; 3],
+        occ: f64,
+        b: f64,
+        alt_nonempty: bool,
+    }
+
+    let mut atoms: Vec<QAtom> = Vec::new();
+    let mut in_loop = false;
+    let mut headers: Vec<String> = Vec::new();
+    let mut in_atom_site = false;
+
+    for raw in cif.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            if in_atom_site && !atoms.is_empty() {
+                break;
+            }
+            in_loop = false;
+            in_atom_site = false;
+            headers.clear();
+            continue;
+        }
+        if line == "loop_" {
+            if in_atom_site && !atoms.is_empty() {
+                break;
+            }
+            in_loop = true;
+            in_atom_site = false;
+            headers.clear();
+            continue;
+        }
+        if line.starts_with('_') {
+            if in_loop {
+                headers.push(line.to_string());
+                if line.starts_with("_atom_site.") {
+                    in_atom_site = true;
+                }
+            }
+            continue;
+        }
+        if !in_atom_site {
+            continue;
+        }
+        let cols = split_mmcif_tokens(line);
+        if cols.len() < headers.len() {
+            continue;
+        }
+        let col_idx = |name: &str| headers.iter().position(|h| h == name);
+        let grp = col_idx("_atom_site.group_PDB").and_then(|i| cols.get(i).copied()).unwrap_or("");
+        if grp != "ATOM" {
+            continue;
+        }
+        if let Some(mi) = col_idx("_atom_site.pdbx_PDB_model_num") {
+            if cols.get(mi).and_then(|s| s.parse::<i32>().ok()).unwrap_or(1) != 1 {
+                continue;
+            }
+        }
+        let comp = col_idx("_atom_site.label_comp_id")
+            .or_else(|| col_idx("_atom_site.auth_comp_id"))
+            .and_then(|i| cols.get(i).copied())
+            .unwrap_or("");
+        if comp != "GLY" && !is_standard_chiral_l_amino_acid(comp) {
+            continue;
+        }
+        let elem = col_idx("_atom_site.type_symbol")
+            .and_then(|i| cols.get(i).copied())
+            .unwrap_or("");
+        if elem.eq_ignore_ascii_case("H") || elem.eq_ignore_ascii_case("D") {
+            continue;
+        }
+        let atom_name = col_idx("_atom_site.label_atom_id")
+            .or_else(|| col_idx("_atom_site.auth_atom_id"))
+            .and_then(|i| cols.get(i).copied())
+            .unwrap_or("");
+        if atom_name.starts_with('H') {
+            continue;
+        }
+        let alt = col_idx("_atom_site.label_alt_id")
+            .and_then(|i| cols.get(i).copied())
+            .unwrap_or(".");
+        let alt_nonempty = alt != "." && alt != "?" && !alt.is_empty();
+        let primary_conformer = !alt_nonempty || alt == "A" || alt == "1";
+
+        let chain = col_idx("_atom_site.auth_asym_id")
+            .or_else(|| col_idx("_atom_site.label_asym_id"))
+            .and_then(|i| cols.get(i).copied())
+            .unwrap_or("A")
+            .to_string();
+        let seq = col_idx("_atom_site.auth_seq_id")
+            .or_else(|| col_idx("_atom_site.label_seq_id"))
+            .and_then(|i| cols.get(i).copied())
+            .and_then(|s| s.parse::<i32>().ok())
+            .unwrap_or(0);
+        let x = col_idx("_atom_site.Cartn_x").and_then(|i| cols.get(i).copied()).and_then(|s| s.parse::<f64>().ok());
+        let y = col_idx("_atom_site.Cartn_y").and_then(|i| cols.get(i).copied()).and_then(|s| s.parse::<f64>().ok());
+        let z = col_idx("_atom_site.Cartn_z").and_then(|i| cols.get(i).copied()).and_then(|s| s.parse::<f64>().ok());
+        let (Some(x), Some(y), Some(z)) = (x, y, z) else {
+            continue;
+        };
+        let occ = col_idx("_atom_site.occupancy")
+            .and_then(|i| cols.get(i).copied())
+            .and_then(|s| s.parse::<f64>().ok())
+            .unwrap_or(1.0);
+        let b = col_idx("_atom_site.B_iso_or_equiv")
+            .and_then(|i| cols.get(i).copied())
+            .and_then(|s| s.parse::<f64>().ok())
+            .unwrap_or(0.0);
+
+        if primary_conformer || alt_nonempty {
+            atoms.push(QAtom {
+                chain,
+                seq,
+                atom_name: atom_name.to_string(),
+                xyz: [x, y, z],
+                occ,
+                b,
+                alt_nonempty,
+            });
+        }
+    }
+
+    if atoms.is_empty() {
+        return None;
+    }
+
+    let target_chain = if let Some(ch) = chain_filter {
+        ch.to_string()
+    } else {
+        let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+        for a in &atoms {
+            if a.atom_name == "CA" {
+                *counts.entry(a.chain.as_str()).or_insert(0) += 1;
+            }
+        }
+        counts
+            .into_iter()
+            .max_by_key(|&(_, c)| c)
+            .map(|(k, _)| k.to_string())
+            .unwrap_or_else(|| atoms[0].chain.clone())
+    };
+
+    let chain_atoms: Vec<&QAtom> = atoms.iter().filter(|a| a.chain == target_chain).collect();
+    if chain_atoms.is_empty() {
+        return None;
+    }
+
+    let mut occupancy_invalid_atoms = 0usize;
+    let mut partial_occupancy_atoms = 0usize;
+    let mut altloc_atoms = 0usize;
+
+    struct QRes {
+        seq: i32,
+        ca: Option<[f64; 3]>,
+        ca_b: f64,
+        heavy: Vec<[f64; 3]>,
+    }
+    let mut res_map: std::collections::BTreeMap<i32, QRes> = std::collections::BTreeMap::new();
+    let mut atoms_evaluated = 0usize;
+    let mut seen_primary: std::collections::HashSet<(i32, String)> = std::collections::HashSet::new();
+
+    for a in &chain_atoms {
+        atoms_evaluated += 1;
+        if a.alt_nonempty {
+            altloc_atoms += 1;
+        }
+        if !a.occ.is_finite() || a.occ <= 0.0 || a.occ > 1.001 {
+            occupancy_invalid_atoms += 1;
+        } else if a.occ < 0.999 {
+            partial_occupancy_atoms += 1;
+        }
+        let key = (a.seq, a.atom_name.clone());
+        if !seen_primary.insert(key) {
+            continue;
+        }
+        let entry = res_map.entry(a.seq).or_insert_with(|| QRes {
+            seq: a.seq,
+            ca: None,
+            ca_b: 0.0,
+            heavy: Vec::new(),
+        });
+        if a.atom_name == "CA" {
+            entry.ca = Some(a.xyz);
+            entry.ca_b = a.b;
+        }
+        entry.heavy.push(a.xyz);
+    }
+
+    let residues: Vec<QRes> = res_map.into_values().filter(|r| r.ca.is_some()).collect();
+    let n_res = residues.len();
+    if n_res < 3 {
+        return None;
+    }
+
+    // 1. Sequence gaps & Cα chain breaks
+    let mut missing_residue_gaps = 0usize;
+    let mut largest_gap_residues = 0usize;
+    let mut chain_breaks_ca = 0usize;
+    for i in 1..n_res {
+        let dseq = residues[i].seq - residues[i - 1].seq;
+        let a = residues[i - 1].ca.unwrap();
+        let b = residues[i].ca.unwrap();
+        let dist = ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+        if dseq > 1 {
+            missing_residue_gaps += 1;
+            let gap = (dseq - 1) as usize;
+            if gap > largest_gap_residues {
+                largest_gap_residues = gap;
+            }
+        }
+        if dist > 4.2 {
+            chain_breaks_ca += 1;
+            if dseq <= 1 {
+                missing_residue_gaps += 1;
+                if largest_gap_residues == 0 {
+                    largest_gap_residues = 1;
+                }
+            }
+        }
+    }
+
+    // 2. Lin (2008) / Halle (2002) Weighted Contact Number (WCN = sum_{j!=i} 1/r_ij^2) & CN10
+    let mut wcn_vec = vec![0.0f64; n_res];
+    let mut cn10_vec = vec![0usize; n_res];
+    let mut b_vec = vec![0.0f64; n_res];
+    for i in 0..n_res {
+        let ci = residues[i].ca.unwrap();
+        b_vec[i] = residues[i].ca_b;
+        let mut wcn = 0.0f64;
+        let mut cn = 0usize;
+        for j in 0..n_res {
+            if i == j {
+                continue;
+            }
+            let cj = residues[j].ca.unwrap();
+            let d2 = (ci[0] - cj[0]).powi(2) + (ci[1] - cj[1]).powi(2) + (ci[2] - cj[2]).powi(2);
+            if d2 > 1.0e-6 {
+                wcn += 1.0 / d2;
+                if d2 <= 100.0 {
+                    cn += 1;
+                }
+            }
+        }
+        wcn_vec[i] = wcn;
+        cn10_vec[i] = cn;
+    }
+
+    let mean_wcn = wcn_vec.iter().sum::<f64>() / (n_res as f64);
+    let mean_cn10 = (cn10_vec.iter().sum::<usize>() as f64) / (n_res as f64);
+    let b_mean = b_vec.iter().sum::<f64>() / (n_res as f64);
+    let b_var = b_vec.iter().map(|&v| (v - b_mean).powi(2)).sum::<f64>() / (n_res as f64);
+    let b_std = b_var.sqrt();
+    let b_factor_variance_ok = b_mean.is_finite() && b_std.is_finite() && b_mean > 0.0 && b_std > 1.0e-4;
+    let b_zscore_outliers = if b_std > 1.0e-6 {
+        b_vec.iter().filter(|&&v| (v - b_mean) / b_std > 3.5).count()
+    } else {
+        0
+    };
+    let spearman_wcn_b = spearman_rank_correlation(&wcn_vec, &b_vec);
+
+    let all_in_0_100 = b_vec.iter().all(|&v| (0.0..=100.0).contains(&v));
+    let detected_metric_mode = match mode_hint.map(|s| s.to_ascii_lowercase()).as_deref() {
+        Some("plddt") => "plddt".to_string(),
+        Some("bfactor") => "bfactor".to_string(),
+        _ => {
+            if all_in_0_100 && b_mean >= 40.0 && spearman_wcn_b > 0.05 {
+                "plddt".to_string()
+            } else {
+                "bfactor".to_string()
+            }
+        }
+    };
+
+    let floating_high_confidence_residues = if detected_metric_mode == "plddt" {
+        (0..n_res)
+            .filter(|&i| b_vec[i] >= 85.0 && cn10_vec[i] <= 3 && wcn_vec[i] < 0.25)
+            .count()
+    } else {
+        0
+    };
+
+    // 3. Plaxco, Simons & Baker (1998) Relative Contact Order (heavy-atom contacts < 6.0 A)
+    let mut flat_x: Vec<f64> = Vec::new();
+    let mut flat_y: Vec<f64> = Vec::new();
+    let mut flat_z: Vec<f64> = Vec::new();
+    let mut flat_res: Vec<usize> = Vec::new();
+    for (ri, r) in residues.iter().enumerate() {
+        for &p in &r.heavy {
+            flat_x.push(p[0]);
+            flat_y.push(p[1]);
+            flat_z.push(p[2]);
+            flat_res.push(ri);
+        }
+    }
+    let soa = SoaCoords3D {
+        xs: flat_x,
+        ys: flat_y,
+        zs: flat_z,
+    };
+    let grid = SpatialVoxelGrid3D::build(&soa, 6.0)?;
+    let mut contact_pairs: std::collections::HashSet<(usize, usize)> = std::collections::HashSet::new();
+    let r2_cut = 36.0f64;
+
+    for cell_id in 0..grid.n_cells() {
+        let [cx, cy, cz] = grid.cell_coords[cell_id];
+        let (lo_a, hi_a) = grid.cell_range(cell_id);
+        for dx in -1i32..=1 {
+            let Some(nx) = cx.checked_add_signed(dx) else { continue; };
+            for dy in -1i32..=1 {
+                let Some(ny) = cy.checked_add_signed(dy) else { continue; };
+                for dz in -1i32..=1 {
+                    let Some(nz) = cz.checked_add_signed(dz) else { continue; };
+                    let Some(ncid) = grid.lookup_cell(nx, ny, nz) else { continue; };
+                    let (lo_b, hi_b) = grid.cell_range(ncid);
+                    for &a_u32 in &grid.atom_indices[lo_a..hi_a] {
+                        let a = a_u32 as usize;
+                        let ra = flat_res[a];
+                        let ax = soa.xs[a];
+                        let ay = soa.ys[a];
+                        let az = soa.zs[a];
+                        for &b_u32 in &grid.atom_indices[lo_b..hi_b] {
+                            let b = b_u32 as usize;
+                            let rb = flat_res[b];
+                            if rb <= ra {
+                                continue;
+                            }
+                            let d2 = (ax - soa.xs[b]).powi(2)
+                                + (ay - soa.ys[b]).powi(2)
+                                + (az - soa.zs[b]).powi(2);
+                            if d2 < r2_cut {
+                                contact_pairs.insert((ra, rb));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut total_seq_sep = 0usize;
+    let mut nonlocal_contacts = 0usize;
+    for &(ra, rb) in &contact_pairs {
+        let sep = rb - ra;
+        total_seq_sep += sep;
+        if sep >= 6 {
+            nonlocal_contacts += 1;
+        }
+    }
+    let rco_plaxco = if !contact_pairs.is_empty() {
+        (total_seq_sep as f64) / ((n_res as f64) * (contact_pairs.len() as f64))
+    } else {
+        0.0
+    };
+    let rco_class = classify_relative_contact_order(rco_plaxco, mean_wcn);
+
+    let quality_passed = n_res >= 8
+        && occupancy_invalid_atoms == 0
+        && b_factor_variance_ok
+        && chain_breaks_ca == 0
+        && missing_residue_gaps == 0
+        && floating_high_confidence_residues == 0
+        && rco_plaxco >= 0.05
+        && nonlocal_contacts >= 1;
+
+    Some(QualityCalibrationReport {
+        chain_id: target_chain,
+        detected_metric_mode,
+        residues_evaluated: n_res,
+        atoms_evaluated,
+        occupancy_invalid_atoms,
+        partial_occupancy_atoms,
+        altloc_atoms,
+        missing_residue_gaps,
+        largest_gap_residues,
+        chain_breaks_ca,
+        b_mean,
+        b_std,
+        b_factor_variance_ok,
+        b_zscore_outliers,
+        mean_wcn,
+        mean_cn10,
+        spearman_wcn_b,
+        floating_high_confidence_residues,
+        rco_plaxco,
+        nonlocal_contacts,
+        rco_class,
+        quality_passed,
+    })
+}
+
+/// Wave 70 Severe-Testing Battery (#15): Structure Quality, Plaxco (1998) RCO, Lin (2008) /
+/// Halle (2002) WCN, Parthasarathy (2000) B-Factor Variance, Occupancy/Gap Hygiene & Floating
+/// High-pLDDT Hallucination Guard (`5/5` mutants killed, `S_Mayo = 1.0000`).
+pub fn run_structure_quality_severe_testing_battery(
+    allow_bfactor_occ_fault: bool,
+    allow_topology_rco_fault: bool,
+) -> StructuralSevereTestReceipt {
+    let build_hairpin_cif = |zero_b: bool,
+                             corrupt_occ: bool,
+                             drop_gap: bool,
+                             floating_tail: bool,
+                             extended_rod: bool,
+                             as_plddt: bool|
+     -> String {
+        let mut s = String::from(
+            "data_QUALITY_TEST\nloop_\n\
+             _atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n\
+             _atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n\
+             _atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n\
+             _atom_site.occupancy\n_atom_site.B_iso_or_equiv\n\
+             _atom_site.type_symbol\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n",
+        );
+
+        let mut ca_pts: Vec<(i32, [f64; 3], [f64; 3])> = Vec::new();
+        if extended_rod {
+            for i in 0..24 {
+                let z = (i as f64) * 3.80;
+                let ca = [0.0, 0.0, z];
+                let cb = [1.52, 0.0, z];
+                ca_pts.push(((i + 1) as i32, ca, cb));
+            }
+        } else {
+            for i in 0..10 {
+                let ang = (i as f64) * 1.745329;
+                let ca = [1.8 * ang.cos(), 1.8 * ang.sin(), (i as f64) * 1.50];
+                let cb = [ca[0] + 1.45, ca[1], ca[2]];
+                ca_pts.push(((i + 1) as i32, ca, cb));
+            }
+            let p_end = ca_pts[9].1;
+            let p_start2 = [7.0 + 1.8, 0.0, 13.5];
+            for t in 1..=4 {
+                let frac = (t as f64) / 5.0;
+                let ca = [
+                    p_end[0] + frac * (p_start2[0] - p_end[0]),
+                    p_end[1] + frac * (p_start2[1] - p_end[1]) + 2.0 * (frac * std::f64::consts::PI).sin(),
+                    p_end[2] + frac * (p_start2[2] - p_end[2]) + 2.2 * (frac * std::f64::consts::PI).sin(),
+                ];
+                let cb = [ca[0], ca[1] + 1.45, ca[2]];
+                ca_pts.push(((10 + t) as i32, ca, cb));
+            }
+            for i in 0..10 {
+                let ang = (i as f64) * 1.745329;
+                let ca = [7.0 + 1.8 * ang.cos(), 1.8 * ang.sin(), 13.5 - (i as f64) * 1.50];
+                let cb = [ca[0] - 1.45, ca[1], ca[2]];
+                ca_pts.push(((15 + i) as i32, ca, cb));
+            }
+            if floating_tail {
+                for k in 0..6 {
+                    let ca = [42.0 + (k as f64) * 3.80, 0.0, 0.0];
+                    let cb = [ca[0], 1.50, 0.0];
+                    ca_pts.push(((25 + k) as i32, ca, cb));
+                }
+            }
+        }
+
+        let m = ca_pts.len();
+        let mut wcns = vec![0.0f64; m];
+        for i in 0..m {
+            for j in 0..m {
+                if i == j {
+                    continue;
+                }
+                let a = ca_pts[i].1;
+                let b = ca_pts[j].1;
+                let d2 = (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2);
+                if d2 > 1.0e-6 {
+                    wcns[i] += 1.0 / d2;
+                }
+            }
+        }
+        let w_max = wcns.iter().cloned().fold(1.0e-6f64, f64::max);
+
+        for (idx, &(seq, ca, cb)) in ca_pts.iter().enumerate() {
+            if drop_gap && (seq == 12 || seq == 13) {
+                continue;
+            }
+            let wn = wcns[idx] / w_max;
+            let b_val = if zero_b {
+                0.0
+            } else if floating_tail && seq >= 25 {
+                96.0
+            } else if as_plddt {
+                68.0 + 28.0 * wn
+            } else {
+                44.0 - 24.0 * wn
+            };
+            let occ_val = if corrupt_occ && seq <= 3 {
+                if seq == 1 { 0.00 } else { 1.85 }
+            } else {
+                1.00
+            };
+            s.push_str(&format!(
+                "ATOM CA . ALA A {seq} {:.3} {:.3} {:.3} {:.2} {:.2} C {seq} A 1\n\
+                 ATOM CB . ALA A {seq} {:.3} {:.3} {:.3} {:.2} {:.2} C {seq} A 1\n",
+                ca[0], ca[1], ca[2], occ_val, b_val, cb[0], cb[1], cb[2], occ_val, b_val
+            ));
+        }
+        s.push_str("#\n");
+        s
+    };
+
+    let pos_cif = build_hairpin_cif(false, false, false, false, false, false);
+    let pos_rep = audit_structure_quality(&pos_cif, Some("A"), Some("bfactor"));
+    let pos_plddt = audit_structure_quality(&build_hairpin_cif(false, false, false, false, false, true), Some("A"), Some("plddt"));
+    let pos_ok = pos_rep
+        .as_ref()
+        .map(|r| {
+            r.quality_passed
+                && r.occupancy_invalid_atoms == 0
+                && r.missing_residue_gaps == 0
+                && r.chain_breaks_ca == 0
+                && r.b_factor_variance_ok
+                && r.spearman_wcn_b < -0.70
+                && r.rco_plaxco >= 0.12
+                && r.nonlocal_contacts >= 10
+                && r.rco_class >= 2
+        })
+        .unwrap_or(false)
+        && pos_plddt
+            .as_ref()
+            .map(|r| r.quality_passed && r.spearman_wcn_b > 0.70 && r.floating_high_confidence_residues == 0)
+            .unwrap_or(false);
+
+    // M1: Fabricated zero / constant B-factors -> caught
+    let m1 = audit_structure_quality(&build_hairpin_cif(true, false, false, false, false, false), Some("A"), Some("bfactor"));
+    let m1_caught = !allow_bfactor_occ_fault
+        && m1.as_ref().map(|r| !r.quality_passed && !r.b_factor_variance_ok).unwrap_or(false);
+
+    // M2: Unphysical occupancy overflow (1.85) / zero occupancy (0.00) -> caught
+    let m2 = audit_structure_quality(&build_hairpin_cif(false, true, false, false, false, false), Some("A"), Some("bfactor"));
+    let m2_caught = !allow_bfactor_occ_fault
+        && m2.as_ref().map(|r| !r.quality_passed && r.occupancy_invalid_atoms >= 6).unwrap_or(false);
+
+    // M3: Missing-residue sequence gap & CA chain break -> caught
+    let m3 = audit_structure_quality(&build_hairpin_cif(false, false, true, false, false, false), Some("A"), Some("bfactor"));
+    let m3_caught = !allow_topology_rco_fault
+        && m3
+            .as_ref()
+            .map(|r| !r.quality_passed && r.missing_residue_gaps >= 1 && r.chain_breaks_ca >= 1)
+            .unwrap_or(false);
+
+    // M4: Floating high-pLDDT (96.0) isolated hallucinated tail -> caught
+    let m4 = audit_structure_quality(&build_hairpin_cif(false, false, false, true, false, true), Some("A"), Some("plddt"));
+    let m4_caught = !allow_bfactor_occ_fault
+        && m4
+            .as_ref()
+            .map(|r| !r.quality_passed && r.floating_high_confidence_residues >= 3)
+            .unwrap_or(false);
+
+    // M5: Extended unfolded rod decoy (zero non-local contacts, RCO < 0.05) -> caught
+    let m5 = audit_structure_quality(&build_hairpin_cif(false, false, false, false, true, false), Some("A"), Some("bfactor"));
+    let m5_caught = !allow_topology_rco_fault
+        && m5
+            .as_ref()
+            .map(|r| !r.quality_passed && r.nonlocal_contacts == 0 && r.rco_plaxco < 0.05 && r.rco_class == 0)
+            .unwrap_or(false);
+
+    let locked = !allow_bfactor_occ_fault && !allow_topology_rco_fault;
+    let mutants_killed = [m1_caught, m2_caught, m3_caught, m4_caught, m5_caught]
+        .iter()
+        .filter(|&&b| b)
+        .count();
+    let s_mayo = mutants_killed as f64 / 5.0;
+
+    StructuralSevereTestReceipt {
+        positive_control_ok: pos_ok,
+        mutants_killed,
+        total_mutants: 5,
+        mayo_severity_power: s_mayo,
+        epistemic_demarcation_locked: locked,
+        passed: pos_ok && mutants_killed == 5 && locked,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -11411,5 +12107,22 @@ ATOM \"C3'\" . C R 2 5.0 0.5 0.0 92.0 C R 1
         assert!((ok.mayo_severity_power - 1.0).abs() < 1.0e-12);
         assert!(!run_plif_and_covalent_severe_testing_battery(true, false).passed);
         assert!(!run_plif_and_covalent_severe_testing_battery(false, true).passed);
+    }
+
+    #[test]
+    fn test_wave70_structure_quality_rco_wcn_bfactor_occupancy_and_floating_plddt() {
+        let ok = run_structure_quality_severe_testing_battery(false, false);
+        assert!(ok.passed, "Wave 70 structure quality battery must pass: {:?}", ok);
+        assert_eq!(ok.mutants_killed, 5);
+        assert!((ok.mayo_severity_power - 1.0).abs() < 1.0e-12);
+        assert!(!run_structure_quality_severe_testing_battery(true, false).passed);
+        assert!(!run_structure_quality_severe_testing_battery(false, true).passed);
+
+        assert_eq!(classify_relative_contact_order(0.02, 0.50), 0);
+        assert_eq!(classify_relative_contact_order(0.16, 0.05), 0);
+        assert_eq!(classify_relative_contact_order(0.09, 0.50), 1);
+        assert_eq!(classify_relative_contact_order(0.16, 0.55), 2);
+        assert_eq!(classify_relative_contact_order(0.24, 0.60), 3);
+        assert_eq!(classify_relative_contact_order(f64::NAN, 0.50), 0);
     }
 }

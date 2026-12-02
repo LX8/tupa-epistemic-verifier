@@ -1052,8 +1052,8 @@ elab "kexactB" t:term : tactic => do
 
     #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
-        assert_eq!(wasm_verifier_version_hex(), 0x0008_0000);
-        assert_eq!(wasm_structural_severe_testing_selftest(0), 70);
+        assert_eq!(wasm_verifier_version_hex(), 0x0009_0000);
+        assert_eq!(wasm_structural_severe_testing_selftest(0), 75);
         assert!(wasm_structural_severe_testing_selftest(1) < 0);
         assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
         assert!((wasm_tm_score_d0(100) - tm_score_d0(100)).abs() < 1.0e-12);
@@ -1076,6 +1076,10 @@ elab "kexactB" t:term : tactic => do
         assert!(wasm_dssp_hbond_energy_kcal(4.13, 1.89, 3.12, 2.90) > 2.5);
         assert!((wasm_plif_tanimoto_score(3, 1, 2) - 0.5).abs() < 1.0e-12);
         assert!(wasm_plif_tanimoto_score(0, 0, 0) < 0.0);
+        assert_eq!(wasm_relative_contact_order_class(0.02, 0.50), 0);
+        assert_eq!(wasm_relative_contact_order_class(0.09, 0.50), 1);
+        assert_eq!(wasm_relative_contact_order_class(0.16, 0.55), 2);
+        assert_eq!(wasm_relative_contact_order_class(0.24, 0.60), 3);
         assert!((wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0).abs() < 1.0e-12);
         assert!(wasm_tsallis_two_class_bits(0.9, 2.0) < wasm_tsallis_two_class_bits(0.1, 2.0));
     }
@@ -1316,17 +1320,18 @@ pub fn build_ro_crate_metadata_json(
 // WebAssembly / C-ABI Stable Exports (`wasm32-unknown-unknown` & FFI)
 // =============================================================================
 
-/// Packed semantic version (`0x00MM_mmpp` -> `0x0008_0000` for `v0.8.0`).
+/// Packed semantic version (`0x00MM_mmpp` -> `0x0009_0000` for `v0.9.0`).
 #[no_mangle]
 pub extern "C" fn wasm_verifier_version_hex() -> u32 {
-    0x0008_0000
+    0x0009_0000
 }
 
-/// Runs all fourteen biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
+/// Runs all fifteen biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
 /// CAPRI/DockQ v2 multimer, RNA/DNA nucleic-acid, universal assembly, Engh-Huber/omega shard,
-/// PDB v3.3 / conformational ensemble, all-atom MolProbity/BVS, DSSP H-bond/SASA/BUNS, and
-/// PLIF protein-ligand interaction / covalent warhead severe-testing batteries (Waves 56–69).
-/// Returns total mutants killed (`70`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
+/// PDB v3.3 / conformational ensemble, all-atom MolProbity/BVS, DSSP H-bond/SASA/BUNS,
+/// PLIF protein-ligand interaction / covalent warhead, and structure quality / RCO / WCN /
+/// B-factor / occupancy severe-testing batteries (Waves 56–70).
+/// Returns total mutants killed (`75`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
 #[no_mangle]
 pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> i32 {
     let fault = allow_faults != 0;
@@ -1344,6 +1349,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
     let b12 = run_all_atom_chemistry_severe_testing_battery(fault, false);
     let b13 = run_hbond_and_sasa_severe_testing_battery(fault, false);
     let b14 = run_plif_and_covalent_severe_testing_battery(fault, false);
+    let b15 = run_structure_quality_severe_testing_battery(fault, false);
     if fault
         || !b1.passed
         || !b2.passed
@@ -1359,6 +1365,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         || !b12.passed
         || !b13.passed
         || !b14.passed
+        || !b15.passed
     {
         return -1;
     }
@@ -1375,7 +1382,15 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         + b11.mutants_killed
         + b12.mutants_killed
         + b13.mutants_killed
-        + b14.mutants_killed) as i32
+        + b14.mutants_killed
+        + b15.mutants_killed) as i32
+}
+
+/// Plaxco–Simons–Baker (1998) Relative Contact Order & Lin (2008) mean WCN fold classifier
+/// exported for WebAssembly callers: `0` = unfolded/invalid, `1` = local/helical, `2` = mixed globular, `3` = complex beta-rich.
+#[no_mangle]
+pub extern "C" fn wasm_relative_contact_order_class(rco: f64, mean_wcn: f64) -> i32 {
+    classify_relative_contact_order(rco, mean_wcn)
 }
 
 /// Exact PLIF interaction-fingerprint Tanimoto / Jaccard similarity `|A ∩ B| / |A ∪ B|`

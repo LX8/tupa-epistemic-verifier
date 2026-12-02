@@ -82,6 +82,7 @@ fn test_cli_help_selftest_and_benchmarks() {
     assert!(help_out.contains("audit-chemistry"));
     assert!(help_out.contains("audit-hbond"));
     assert!(help_out.contains("audit-interactions"));
+    assert!(help_out.contains("audit-quality"));
     assert!(help_out.contains("ro-crate"));
     assert!(help_out.contains("audit-shard"));
     assert!(help_out.contains("bench-spatial"));
@@ -90,12 +91,12 @@ fn test_cli_help_selftest_and_benchmarks() {
     let st = Command::new(bin_path()).arg("structural-selftest").output().expect("selftest");
     assert!(st.status.success(), "stderr: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("70/70 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
+    assert!(st_out.contains("75/75 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
 
     let st_json = Command::new(bin_path()).args(["structural-selftest", "--json"]).output().expect("selftest json");
     assert!(st_json.status.success());
     let sj = String::from_utf8_lossy(&st_json.stdout);
-    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":70"), "got: {}", sj);
+    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":75"), "got: {}", sj);
 
     let bs = Command::new(bin_path())
         .args(["bench-spatial", "--residues", "128"])
@@ -777,6 +778,72 @@ fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
     let p_bad_out = String::from_utf8_lossy(&p_bad.stdout);
     assert_eq!(p_bad.status.code(), Some(2), "floating decoy must fail closed exit 2: out={}", p_bad_out);
     assert!(p_bad_out.contains("\"passed\":false"), "got: {}", p_bad_out);
+
+    // Wave 70 audit-quality CLI positive (globular hairpin + RO-Crate) + fail-closed zero-B decoy
+    let q_ok_p = dir.join("qual_ok.cif");
+    let q_bad_p = dir.join("qual_bad_b0.cif");
+    let q_rc_p = dir.join("qual-ro-crate.json");
+    let build_q_cif = |zero_b: bool| -> String {
+        let mut s = String::from(
+            "data_QUAL\nloop_\n\
+             _atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n\
+             _atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n\
+             _atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n\
+             _atom_site.occupancy\n_atom_site.B_iso_or_equiv\n\
+             _atom_site.type_symbol\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n",
+        );
+        let mut pts: Vec<(i32, [f64; 3], [f64; 3])> = Vec::new();
+        for i in 0..10 {
+            let a = (i as f64) * 1.745329;
+            let ca = [1.8 * a.cos(), 1.8 * a.sin(), (i as f64) * 1.50];
+            pts.push(((i + 1) as i32, ca, [ca[0] + 1.45, ca[1], ca[2]]));
+        }
+        let pe = pts[9].1;
+        let ps2 = [8.8, 0.0, 13.5];
+        for t in 1..=4 {
+            let f = (t as f64) / 5.0;
+            let ca = [
+                pe[0] + f * (ps2[0] - pe[0]),
+                pe[1] + f * (ps2[1] - pe[1]) + 2.0 * (f * std::f64::consts::PI).sin(),
+                pe[2] + f * (ps2[2] - pe[2]) + 2.2 * (f * std::f64::consts::PI).sin(),
+            ];
+            pts.push(((10 + t) as i32, ca, [ca[0], ca[1] + 1.45, ca[2]]));
+        }
+        for i in 0..10 {
+            let a = (i as f64) * 1.745329;
+            let ca = [7.0 + 1.8 * a.cos(), 1.8 * a.sin(), 13.5 - (i as f64) * 1.50];
+            pts.push(((15 + i) as i32, ca, [ca[0] - 1.45, ca[1], ca[2]]));
+        }
+        for (idx, &(seq, ca, cb)) in pts.iter().enumerate() {
+            let b = if zero_b { 0.0 } else { 18.0 + ((idx as i32 - 12).abs() as f64) * 2.1 };
+            s.push_str(&format!(
+                "ATOM CA . ALA A {seq} {:.3} {:.3} {:.3} 1.00 {:.2} C {seq} A 1\n\
+                 ATOM CB . ALA A {seq} {:.3} {:.3} {:.3} 1.00 {:.2} C {seq} A 1\n",
+                ca[0], ca[1], ca[2], b, cb[0], cb[1], cb[2], b
+            ));
+        }
+        s.push_str("#\n");
+        s
+    };
+    fs::write(&q_ok_p, build_q_cif(false)).expect("write q ok");
+    fs::write(&q_bad_p, build_q_cif(true)).expect("write q bad");
+
+    let q_ok = Command::new(bin_path())
+        .args(["audit-quality", q_ok_p.to_str().unwrap(), "--ro-crate", q_rc_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-quality ok");
+    let q_ok_out = String::from_utf8_lossy(&q_ok.stdout);
+    assert!(q_ok.status.success(), "quality ok failed: out={} err={}", q_ok_out, String::from_utf8_lossy(&q_ok.stderr));
+    assert!(q_ok_out.contains("\"schema\":\"tupa.quality-receipt.v1\"") && q_ok_out.contains("\"b_variance_ok\":true") && q_ok_out.contains("\"passed\":true"), "got: {}", q_ok_out);
+    assert!(fs::read_to_string(&q_rc_p).expect("read qual ro-crate").contains("https://w3id.org/ro/crate/1.1/context"));
+
+    let q_bad = Command::new(bin_path())
+        .args(["audit-quality", q_bad_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-quality zero b");
+    let q_bad_out = String::from_utf8_lossy(&q_bad.stdout);
+    assert_eq!(q_bad.status.code(), Some(2), "zero-B decoy must fail closed exit 2: out={}", q_bad_out);
+    assert!(q_bad_out.contains("\"b_variance_ok\":false") && q_bad_out.contains("\"passed\":false"), "got: {}", q_bad_out);
 
     let _ = fs::remove_dir_all(&dir);
 }
