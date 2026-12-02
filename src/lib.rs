@@ -22,10 +22,12 @@
 //!    Tanimoto / Hodgkin fields, directional pharmacophores, and tetrahedral chirality guards.
 
 pub mod electrostatics;
+pub mod membrane;
 pub mod ppi;
 pub mod stability;
 pub mod structural;
 pub use electrostatics::*;
+pub use membrane::*;
 pub use ppi::*;
 pub use stability::*;
 pub use structural::*;
@@ -1430,8 +1432,8 @@ elab "kexactB" t:term : tactic => do
 
     #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
-        assert_eq!(wasm_verifier_version_hex(), 0x000E_0000);
-        assert_eq!(wasm_structural_severe_testing_selftest(0), 100);
+        assert_eq!(wasm_verifier_version_hex(), 0x000F_0000);
+        assert_eq!(wasm_structural_severe_testing_selftest(0), 105);
         assert!(wasm_structural_severe_testing_selftest(1) < 0);
         assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
         assert!((wasm_tm_score_d0(100) - tm_score_d0(100)).abs() < 1.0e-12);
@@ -1474,6 +1476,10 @@ elab "kexactB" t:term : tactic => do
         assert!(wasm_ddg_stability_kcal(9, 0, 0.95, 1.0, 0, 0) > 2.5);
         assert_eq!(wasm_ddg_stability_kcal(9, 9, 0.95, 1.0, 0, 0), 0.0);
         assert!(wasm_ddg_stability_kcal(99, 0, 0.5, 1.0, 0, 0).is_nan());
+        assert!(wasm_membrane_transfer_ddg_kcal(9, 0.0, 15.0, 0.8) < -1.5);
+        assert!(wasm_membrane_transfer_ddg_kcal(8, 0.0, 15.0, 0.8) > 4.5);
+        assert!(wasm_membrane_transfer_ddg_kcal(18, 17.5, 15.0, 0.8) < -1.4);
+        assert!(wasm_membrane_transfer_ddg_kcal(99, 0.0, 15.0, 0.8).is_nan());
         assert!((wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0).abs() < 1.0e-12);
         assert!(wasm_tsallis_two_class_bits(0.9, 2.0) < wasm_tsallis_two_class_bits(0.1, 2.0));
     }
@@ -1714,22 +1720,23 @@ pub fn build_ro_crate_metadata_json(
 // WebAssembly / C-ABI Stable Exports (`wasm32-unknown-unknown` & FFI)
 // =============================================================================
 
-/// Packed semantic version (`0x00MM_mmpp` -> `0x000E_0000` for `v0.14.0`).
+/// Packed semantic version (`0x00MM_mmpp` -> `0x000F_0000` for `v0.15.0`).
 #[no_mangle]
 pub extern "C" fn wasm_verifier_version_hex() -> u32 {
-    0x000E_0000
+    0x000F_0000
 }
 
-/// Runs all twenty biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
+/// Runs all twenty-one biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
 /// CAPRI/DockQ v2 multimer, RNA/DNA nucleic-acid, universal assembly, Engh-Huber/omega shard,
 /// PDB v3.3 / conformational ensemble, all-atom MolProbity/BVS, DSSP H-bond/SASA/BUNS,
 /// PLIF protein-ligand interaction / covalent warhead, structure quality / RCO / WCN /
 /// B-factor / occupancy, GNM elastic-network / Fiedler / Flory dynamics, ligand-free 3D
 /// binding-pocket / cavity / druggability, reference-free PPI shape complementarity /
 /// PDBePISA solvation / gap-index, protein electrostatics / pI / 3D macrodipole / SAP
-/// developability, and thermodynamic folding-stability (`Delta-Delta-G`) / alanine-scanning
-/// severe-testing batteries (Waves 56–75).
-/// Returns total mutants killed (`100`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
+/// developability, thermodynamic folding-stability (`Delta-Delta-G`) / alanine-scanning,
+/// and transmembrane bilayer positioning / snorkeling / positive-inside severe-testing
+/// batteries (Waves 56–76).
+/// Returns total mutants killed (`105`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
 #[no_mangle]
 pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> i32 {
     let fault = allow_faults != 0;
@@ -1753,6 +1760,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
     let b18 = run_ppi_biophysics_severe_testing_battery(fault, false);
     let b19 = run_electrostatics_severe_testing_battery(fault, false);
     let b20 = run_stability_severe_testing_battery(fault, false);
+    let b21 = run_membrane_severe_testing_battery(fault, false);
     if fault
         || !b1.passed
         || !b2.passed
@@ -1774,6 +1782,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         || !b18.passed
         || !b19.passed
         || !b20.passed
+        || !b21.passed
     {
         return -1;
     }
@@ -1796,7 +1805,23 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         + b17.mutants_killed
         + b18.mutants_killed
         + b19.mutants_killed
-        + b20.mutants_killed) as i32
+        + b20.mutants_killed
+        + b21.mutants_killed) as i32
+}
+
+/// First-principles Moon–Fleming (2011) / Hessa (2007) / Wimley–White (1996) water-to-bilayer
+/// transfer free energy (`kcal/mol`, negative = favorable insertion) for amino acid `aa_idx`
+/// in `0..20` (`A..Y`) at axial distance `z_from_midplane_a` from a bilayer of half-thickness
+/// `half_thickness_a` (`(5, 30] A`) and exterior lipid-facing `exterior_rsa` (`[0, 1]`).
+/// Returns `NaN` fail-closed on invalid arguments.
+#[no_mangle]
+pub extern "C" fn wasm_membrane_transfer_ddg_kcal(
+    aa_idx: i32,
+    z_from_midplane_a: f64,
+    half_thickness_a: f64,
+    exterior_rsa: f64,
+) -> f64 {
+    membrane_transfer_ddg_kcal_scalar(aa_idx, z_from_midplane_a, half_thickness_a, exterior_rsa)
 }
 
 /// First-principles thermodynamic protein-folding stability change (`Delta-Delta-G_fold` in

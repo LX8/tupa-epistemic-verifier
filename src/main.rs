@@ -8,7 +8,7 @@ use tupa_epistemic_verifier::{
     adjudicate_lean4_submission_trust_boundary, align_named_ligand_atoms,
     audit_all_atom_chemistry, audit_binding_pockets, audit_cmi_statement_fidelity,
     audit_conformational_ensemble, audit_gnm_dynamics, audit_hbond_and_sasa,
-    audit_lean4_statement_surface, audit_macromolecular_assembly,
+    audit_lean4_statement_surface, audit_macromolecular_assembly, audit_membrane_topology,
     audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
     audit_mmcif_shard_stream_parallel, audit_nucleic_backbone, audit_peptide_omega_and_bonds,
     audit_posebusters_validity, audit_ppi_biophysics, audit_protein_backbone, audit_protein_batch_parallel,
@@ -30,7 +30,7 @@ use tupa_epistemic_verifier::{
     run_cmi_fidelity_severe_testing_battery, run_electrostatics_severe_testing_battery,
     run_gnm_dynamics_severe_testing_battery,
     run_hbond_and_sasa_severe_testing_battery,
-    run_ligand_severe_testing_battery, run_multimer_interface_severe_testing_battery,
+    run_ligand_severe_testing_battery, run_membrane_severe_testing_battery, run_multimer_interface_severe_testing_battery,
     run_nucleic_acid_severe_testing_battery, run_parallel_stream_severe_testing_battery,
     run_pdb_and_ensemble_severe_testing_battery, run_peptide_omega_and_assembly_shard_battery,
     run_plif_and_covalent_severe_testing_battery, run_ppi_biophysics_severe_testing_battery, run_protein_severe_testing_battery,
@@ -80,7 +80,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier audit-lean-statement <Statement.lean>  Audit Statement.lean definition surface & human-alignment obligations");
     println!("  tupa-epistemic-verifier audit-cmi-statement <problem> <Statement.lean> [--json]  Audit Clay Millennium statement fidelity (arXiv:2610.08144 traps)");
     println!("  tupa-epistemic-verifier cmi-fidelity-selftest [--json]  Offline 12-mutant CMI statement-fidelity severe-testing battery across 6 open CMI problems");
-    println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..72 severe-testing battery (85/85 mutants)");
+    println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..76 severe-testing battery (105/105 mutants)");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
     println!("  tupa-epistemic-verifier bench-parallel [--entries E] [--residues N] [--threads T]  Multi-core lock-free work-stealing batch benchmark");
     println!("  tupa-epistemic-verifier inspect-mmcif <file.cif|pdb> [--json]  Single-pass discovery of protein, RNA/DNA & ligand entities");
@@ -95,6 +95,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier audit-ppi <model.cif|pdb> [--chains A:B] [--ro-crate <PATH>] [--json]                                               Reference-free PPI Sc, PISA Delta^iG, BSA, Delta-BUNS & gap index");
     println!("  tupa-epistemic-verifier audit-electrostatics <model.cif|pdb> [--chain A] [--ph 7.4] [--ionic-strength 0.15] [--ro-crate <PATH>] [--json]    Debye-Huckel Phi, pI, 3D dipole, SAP aggregation & developability");
     println!("  tupa-epistemic-verifier audit-stability <model.cif|pdb> [--chain A] [--mutation L99A,I88A] [--gate-destabilizing] [--ro-crate <PATH>] [--json]  Delta-Delta-G folding stability & computational alanine scan");
+    println!("  tupa-epistemic-verifier audit-membrane <model.cif|pdb> [--chain A] [--require-transmembrane] [--ro-crate <PATH>] [--json]  OPM/PPM bilayer positioning, Delta-G transfer, snorkeling & positive-inside");
     println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A] [--spatial] [--json]");
     println!("  tupa-epistemic-verifier audit-ligand <complex.cif> --ligand <COMP_ID> [--chain A] [--clash-threshold 2.0] [--json]");
     println!("  tupa-epistemic-verifier audit-complex <model.cif> --ref <ref.cif> --ligand <COMP_ID> [--chain A] [--ref-chain A] [--json]");
@@ -136,6 +137,7 @@ fn main() {
         let ppi = run_ppi_biophysics_severe_testing_battery(false, false);
         let elec = run_electrostatics_severe_testing_battery(false, false);
         let stab = run_stability_severe_testing_battery(false, false);
+        let mem = run_membrane_severe_testing_battery(false, false);
         let total_killed = prot.mutants_killed
             + lig.mutants_killed
             + hpc.mutants_killed
@@ -155,7 +157,8 @@ fn main() {
             + pkt.mutants_killed
             + ppi.mutants_killed
             + elec.mutants_killed
-            + stab.mutants_killed;
+            + stab.mutants_killed
+            + mem.mutants_killed;
         let total_mutants = prot.total_mutants
             + lig.total_mutants
             + hpc.total_mutants
@@ -175,7 +178,8 @@ fn main() {
             + pkt.total_mutants
             + ppi.total_mutants
             + elec.total_mutants
-            + stab.total_mutants;
+            + stab.total_mutants
+            + mem.total_mutants;
         let all_passed = prot.passed
             && lig.passed
             && hpc.passed
@@ -195,7 +199,8 @@ fn main() {
             && pkt.passed
             && ppi.passed
             && elec.passed
-            && stab.passed;
+            && stab.passed
+            && mem.passed;
         let s_mayo = total_killed as f64 / total_mutants as f64;
         if json_out {
             println!(
@@ -283,6 +288,10 @@ fn main() {
             println!(
                 " [20] Folding Stability (Delta-Delta-G) & Computational Alanine Scanning (Wave 75): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
                 stab.passed, stab.mutants_killed, stab.total_mutants, stab.mayo_severity_power, stab.epistemic_demarcation_locked
+            );
+            println!(
+                " [21] Membrane Bilayer Positioning (OPM/PPM), Delta-G Transfer, Snorkeling & Positive-Inside (Wave 76): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+                mem.passed, mem.mutants_killed, mem.total_mutants, mem.mayo_severity_power, mem.epistemic_demarcation_locked
             );
             println!(
                 "  Combined Severe-Testing Power: {}/{} mutants killed (S_Mayo = {:.4}) · Elapsed: {:.2} ms",
@@ -2577,6 +2586,134 @@ fn main() {
         return;
     }
 
+    if args.len() >= 3 && args[1] == "audit-membrane" {
+        let model_path = &args[2];
+        let chain_opt = flag_value(&args, "--chain");
+        let req_tm = has_flag(&args, "--require-transmembrane");
+        let ro_crate_out = flag_value(&args, "--ro-crate");
+        let json_out = has_flag(&args, "--json");
+        let model_bytes = match fs::read(model_path) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", model_path, e);
+                std::process::exit(1);
+            }
+        };
+        let model_src = String::from_utf8_lossy(&model_bytes);
+        let digest = sha256_hex(&model_bytes);
+        let Some(rep) = audit_membrane_topology(&model_src, chain_opt, req_tm) else {
+            eprintln!("error: unable to parse protein structure (>=12 residues) from '{}'", model_path);
+            std::process::exit(2);
+        };
+        if let Some(rc_path) = ro_crate_out {
+            if rep.passed {
+                let summary = format!(
+                    "Verified membrane bilayer topology receipt for {} (scope={}, class={}, D={:.1} A, dG_transfer={:+.2} kcal/mol, tm_res={}, core_hydro={:.1}%, core_charges={}, arom_belt={} [{:.2}x], pos_in_delta={:+})",
+                    model_path, rep.chain_scope, rep.membrane_class, rep.hydrophobic_thickness_a,
+                    rep.delta_g_transfer_kcal, rep.tm_residues, rep.core_hydrophobic_fraction * 100.0,
+                    rep.lipid_facing_core_charges, rep.aromatic_belt_count, rep.aromatic_belt_enrichment,
+                    rep.positive_inside_delta
+                );
+                let crate_name = std::path::Path::new(model_path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(model_path);
+                match build_ro_crate_metadata_json(
+                    crate_name,
+                    &model_bytes,
+                    "Alexei Lemos Cavalcante Ferreira",
+                    "0009-0009-0139-3700",
+                    &summary,
+                    "2026-12-02",
+                ) {
+                    Ok(rc_json) => {
+                        if let Err(e) = fs::write(rc_path, rc_json) {
+                            eprintln!("error: failed to write RO-Crate '{}': {}", rc_path, e);
+                            std::process::exit(1);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("error: RO-Crate gate rejected: {}", e);
+                        std::process::exit(2);
+                    }
+                }
+            }
+        }
+        if json_out {
+            let def_json: Vec<String> = rep.core_charge_defects.iter().map(|d| {
+                format!(
+                    "{{\"chain\":\"{}\",\"seq_id\":{},\"comp\":\"{}\",\"z_a\":{:.2},\"ext_rsa\":{:.3},\"ddg_kcal\":{:.2}}}",
+                    json_escape(&d.chain), d.seq_id, json_escape(&d.comp), d.z_a, d.ext_rsa, d.ddg_kcal
+                )
+            }).collect();
+            println!(
+                "{{\"schema\":\"tupa.membrane-receipt.v1\",\"command\":\"audit-membrane\",\"version\":\"{}\",\"model\":\"{}\",\"sha256\":\"{}\",\"scope\":\"{}\",\"residues\":{},\"membrane_class\":\"{}\",\"normal\":[{:.4},{:.4},{:.4}],\"center_z_a\":{:.2},\"hydrophobic_thickness_a\":{:.2},\"delta_g_transfer_kcal\":{:.2},\"tm_residues\":{},\"spans_both_leaflets\":{},\"core_hydrophobic_fraction\":{:.4},\"lipid_facing_core_charges\":{},\"aromatic_belt_count\":{},\"aromatic_belt_enrichment\":{:.2},\"cytoplasmic_basic_count\":{},\"extracytoplasmic_basic_count\":{},\"positive_inside_delta\":{},\"core_charge_defects\":[{}],\"passed\":{},\"elapsed_ms\":{:.3}}}",
+                VERSION,
+                json_escape(model_path),
+                digest,
+                json_escape(&rep.chain_scope),
+                rep.residues_audited,
+                rep.membrane_class,
+                rep.normal[0], rep.normal[1], rep.normal[2],
+                rep.center_z_a,
+                rep.hydrophobic_thickness_a,
+                rep.delta_g_transfer_kcal,
+                rep.tm_residues,
+                rep.spans_both_leaflets,
+                rep.core_hydrophobic_fraction,
+                rep.lipid_facing_core_charges,
+                rep.aromatic_belt_count,
+                rep.aromatic_belt_enrichment,
+                rep.cytoplasmic_basic_count,
+                rep.extracytoplasmic_basic_count,
+                rep.positive_inside_delta,
+                def_json.join(","),
+                rep.passed,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — Transmembrane Bilayer Positioning (OPM/PPM), Delta-G Transfer & Positive-Inside Audit", VERSION);
+            println!(
+                "  Structure File  : {} (scope={}, {} res)",
+                model_path, rep.chain_scope, rep.residues_audited
+            );
+            println!("  Model SHA-256   : {}", digest);
+            println!(
+                "  Bilayer Fit     : class={} · D={:.1} A · dG_transfer={:+.2} kcal/mol · tm_res={} · spans_leaflets={}",
+                rep.membrane_class, rep.hydrophobic_thickness_a, rep.delta_g_transfer_kcal,
+                rep.tm_residues, rep.spans_both_leaflets
+            );
+            println!(
+                "  Normal & Center : n=[{:.3}, {:.3}, {:.3}] · z0={:+.2} A",
+                rep.normal[0], rep.normal[1], rep.normal[2], rep.center_z_a
+            );
+            println!(
+                "  Belt & Topology : core_hydro={:.1}% · core_lipid_charges={} · arom_belt={} ({:.2}x) · pos_inside={} vs {} (delta={:+})",
+                rep.core_hydrophobic_fraction * 100.0, rep.lipid_facing_core_charges,
+                rep.aromatic_belt_count, rep.aromatic_belt_enrichment,
+                rep.cytoplasmic_basic_count, rep.extracytoplasmic_basic_count, rep.positive_inside_delta
+            );
+            if !rep.core_charge_defects.is_empty() {
+                println!("  Core Charge Alerts:");
+                for d in rep.core_charge_defects.iter().take(6) {
+                    println!(
+                        "    • {}:{}{} z={:+.2} A ext_rsa={:.2} ddG={:+.2} kcal/mol",
+                        d.chain, d.comp, d.seq_id, d.z_a, d.ext_rsa, d.ddg_kcal
+                    );
+                }
+            }
+            println!(
+                "  Membrane Gate   : passed={} · Elapsed: {:.2} ms",
+                rep.passed,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        }
+        if !rep.passed {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "ro-crate" {
         let path = &args[2];
         let orcid = flag_value(&args, "--orcid").unwrap_or("0009-0009-0139-3700");
@@ -3058,9 +3195,10 @@ fn main() {
     let ppi = run_ppi_biophysics_severe_testing_battery(false, false);
     let elec = run_electrostatics_severe_testing_battery(false, false);
     let stab = run_stability_severe_testing_battery(false, false);
-    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed && ens.passed && chem.passed && hb.passed && plif.passed && qual.passed && gnm.passed && pkt.passed && ppi.passed && elec.passed && stab.passed;
-    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed + chem.mutants_killed + hb.mutants_killed + plif.mutants_killed + qual.mutants_killed + gnm.mutants_killed + pkt.mutants_killed + ppi.mutants_killed + elec.mutants_killed + stab.mutants_killed;
-    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants + chem.total_mutants + hb.total_mutants + plif.total_mutants + qual.total_mutants + gnm.total_mutants + pkt.total_mutants + ppi.total_mutants + elec.total_mutants + stab.total_mutants;
+    let mem = run_membrane_severe_testing_battery(false, false);
+    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed && ens.passed && chem.passed && hb.passed && plif.passed && qual.passed && gnm.passed && pkt.passed && ppi.passed && elec.passed && stab.passed && mem.passed;
+    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed + chem.mutants_killed + hb.mutants_killed + plif.mutants_killed + qual.mutants_killed + gnm.mutants_killed + pkt.mutants_killed + ppi.mutants_killed + elec.mutants_killed + stab.mutants_killed + mem.mutants_killed;
+    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants + chem.total_mutants + hb.total_mutants + plif.total_mutants + qual.total_mutants + gnm.total_mutants + pkt.total_mutants + ppi.total_mutants + elec.total_mutants + stab.total_mutants + mem.total_mutants;
 
     let cmi = run_cmi_fidelity_severe_testing_battery();
 

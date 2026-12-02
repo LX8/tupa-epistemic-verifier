@@ -8,6 +8,16 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 All notable changes to `tupa-epistemic-verifier` are documented in this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), FSFE [REUSE 3.3](https://reuse.software/), and Mayo severe-testing power $S_{\mathrm{Mayo}} = 1.0000$ across planted negative-control mutants.
 
+## [0.15.0] — 2026-12-02
+
+### Added
+- **Modular Transmembrane Bilayer Positioning (OPM/PPM), Transfer Free Energy ($\Delta G_{\text{transfer}}$), Aromatic Snorkeling & Positive-Inside Auditor (`src/membrane.rs`, CLI `audit-membrane`):**
+  - Ray-escaped & inward-pore-normal-filtered $O(N)$ `SpatialVoxelGrid3D` Shrake–Rupley exterior lipid-accessible surface identification, automatically separating internal aqueous channels/lumens (hollow $\beta$-barrels & ion channels) from exterior lipid contacts.
+  - **Lomize et al. (2012)** OPM/PPM-style global $S^2$ rigid-body bilayer normal, center $z_0$, and hydrophobic thickness $D \in [20, 38]\,\text{\AA}$ optimization (`10.1093/nar/gkr703`) minimizing combined **Moon & Fleming (2011)** (`10.1073/pnas.1103979108`) / **Hessa et al. (2007)** (`10.1038/nature06387`) hydrocarbon-core and **Wimley & White (1996)** (`10.1038/nsb1096-842`) headgroup-interface transfer free energies.
+  - **Killian & von Heijne (2000)** interfacial `TRP`/`TYR` aromatic snorkeling belt enrichment (`10.1016/S0968-0004(00)01626-1`), **von Heijne (1986)** cytoplasmic positive-inside rule (`10.1002/j.1460-2075.1986.tb04601.x`), deep-core lipid-facing charge-barrage detection, `--require-transmembrane` fail-closed CI gating (`exit 2`), and `--ro-crate` W3C RO-Crate 1.1 export.
+  - **Battery #21 (`105/105` structural + `12/12` CMI severe-testing mutants killed, $S_{\mathrm{Mayo}} = 1.0000$)** and **20th live WebAssembly C-ABI export** (`wasm_membrane_transfer_ddg_kcal`, `wasm_verifier_version_hex() = 0x000F_0000`).
+  - **Live RCSB PDB Validation (`100%` `.cif`/`.pdb` bit-parity):** Bacteriorhodopsin 7-TM `1C3W.cif`/`.pdb` (`D=24.0 Å`, $\Delta G=-25.11\,\text{kcal/mol}$, `92.3%` core hydro, `0` core charges, `5.71×` aromatic belt, `pos_inside=+5` in `225 ms`); KcsA K$^+$ channel tetramer `1BL8` (`D=24.0 Å`, $\Delta G=-40.36\,\text{kcal/mol}$, `93.8%` core hydro, `0` core charges, `6.31×` aromatic belt in `503 ms`); hollow 16-strand $\beta$-barrel OmpF `2OMF.cif`/`.pdb` (`D=20.0 Å`, $\Delta G=-18.13\,\text{kcal/mol}$, `n_z=-0.997`, `95.6%` core hydro, `0` core charges, `7.75×` aromatic belt, `pos_inside=+12` in `388 ms`); and soluble negative controls Ubiquitin `1UBQ` (`+6.71 kcal/mol`, `SOLUBLE`, `exit 2` under `--require-transmembrane`) & Lysozyme `1LYZ` (`+10.79 kcal/mol`, `SOLUBLE`).
+
 ## [0.14.0] — 2026-12-02 (**100/100 Severe-Testing Mutants Milestone**)
 
 ### Added

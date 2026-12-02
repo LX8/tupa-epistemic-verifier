@@ -42,8 +42,8 @@ jobs:
             const bytes = fs.readFileSync("target/wasm32-unknown-unknown/release/tupa_epistemic_verifier.wasm");
             WebAssembly.instantiate(bytes).then(({ instance }) => {
               const e = instance.exports;
-              if (e.wasm_verifier_version_hex() !== 0x000E0000) throw new Error("version mismatch");
-              if (e.wasm_structural_severe_testing_selftest(0) !== 100) throw new Error("selftest mismatch");
+              if (e.wasm_verifier_version_hex() !== 0x000F0000) throw new Error("version mismatch");
+              if (e.wasm_structural_severe_testing_selftest(0) !== 105) throw new Error("selftest mismatch");
               if (!(e.wasm_structural_severe_testing_selftest(1) < 0)) throw new Error("sabotage did not fail closed");
               if (e.wasm_cmi_statement_fidelity_selftest(0) !== 12) throw new Error("cmi fidelity selftest mismatch");
               if (!(e.wasm_cmi_statement_fidelity_selftest(1) < 0)) throw new Error("cmi fidelity sabotage did not fail closed");
@@ -61,8 +61,9 @@ jobs:
               if (!(e.wasm_ppi_interface_plausibility_score(950.0, 0.72, -12.0, 0, 0, 0) > 0.85 && e.wasm_ppi_interface_plausibility_score(220.0, 0.30, 4.0, 5, 12, 2) < 0.05 && e.wasm_ppi_interface_plausibility_score(-1.0, 0.70, -5.0, 0, 0, 0) < 0)) throw new Error("ppi plausibility mismatch");
               if (!(e.wasm_protein_developability_score(0.10, 0.85, -0.25, 0.12, 2.5, 0.02) > 0.85 && e.wasm_protein_developability_score(0.75, 2.40, 0.20, 0.80, 15.0, 0.50) < 0.20 && e.wasm_protein_developability_score(-0.1, 0.85, -0.25, 0.12, 2.5, 0.02) < 0)) throw new Error("protein developability mismatch");
               if (!(e.wasm_ddg_stability_kcal(9, 0, 0.95, 1.0, 0, 0) > 2.5 && e.wasm_ddg_stability_kcal(9, 9, 0.95, 1.0, 0, 0) === 0.0 && Number.isNaN(e.wasm_ddg_stability_kcal(99, 0, 0.5, 1.0, 0, 0)))) throw new Error("ddg stability mismatch");
+              if (!(e.wasm_membrane_transfer_ddg_kcal(9, 0.0, 15.0, 0.8) < -1.5 && e.wasm_membrane_transfer_ddg_kcal(8, 0.0, 15.0, 0.8) > 4.5 && e.wasm_membrane_transfer_ddg_kcal(18, 17.5, 15.0, 0.8) < -1.4 && Number.isNaN(e.wasm_membrane_transfer_ddg_kcal(99, 0.0, 15.0, 0.8)))) throw new Error("membrane transfer mismatch");
               if (Math.abs(e.wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0) > 1e-12) throw new Error("ce mismatch");
               if (!(e.wasm_tsallis_two_class_bits(0.9, 2.0) < e.wasm_tsallis_two_class_bits(0.1, 2.0))) throw new Error("tsallis mismatch");
-              console.log("WASM C-ABI 19/19 exports verified live (100 structural + 12 CMI mutants)");
+              console.log("WASM C-ABI 20/20 exports verified live (105 structural + 12 CMI mutants)");
             });
           '

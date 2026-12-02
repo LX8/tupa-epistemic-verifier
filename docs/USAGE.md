@@ -1,4 +1,4 @@
-# Usage & API Guide (`tupa-epistemic-verifier v0.14.0`)
+# Usage & API Guide (`tupa-epistemic-verifier v0.15.0`)
 
 `tupa-epistemic-verifier` builds cleanly with zero external crates (`[dependencies]` is empty) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (with stable `extern "C"` WebAssembly exports), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`).
 
@@ -17,7 +17,7 @@ cargo run --release -- riemann-audit
 # Audit an untrusted Lean 4 file against soundness holes & toolchain advisories
 cargo run --release -- audit-lean path/to/Solution.lean --toolchain leanprover/lean4:v4.33.1
 
-# Offline biomolecular, HPC, CASP16, CAPRI, RNA/DNA, assembly, Engh-Huber/omega, PDB/ensemble, chemistry, DSSP/SASA, PLIF, quality, GNM dynamics, pocket, PPI, electrostatics/SAP & folding-stability battery (100/100 mutants, S_Mayo = 1.0000)
+# Offline biomolecular, HPC, CASP16, CAPRI, RNA/DNA, assembly, Engh-Huber/omega, PDB/ensemble, chemistry, DSSP/SASA, PLIF, quality, GNM dynamics, pocket, PPI, electrostatics/SAP, folding-stability & transmembrane bilayer battery (105/105 mutants, S_Mayo = 1.0000)
 cargo run --release -- structural-selftest
 
 # Reproducible O(N^2) vs 3D spatial voxel SoA & multi-core lock-free work-stealing benchmarks
@@ -70,6 +70,9 @@ cargo run --release -- audit-electrostatics 1LYZ.cif --chain A --ph 7.4 --ionic-
 
 # Audit protein folding stability (Delta-Delta-G) & whole-chain computational alanine scan (with optional --mutation & --gate-destabilizing CI block)
 cargo run --release -- audit-stability 2LZM.cif --chain A --mutation A:L99A,A:M102A,A:K16A --ro-crate stab-ro-crate.json --json
+
+# Audit transmembrane bilayer positioning (OPM/PPM), transfer Delta-G, aromatic snorkeling belt & von Heijne positive-inside rule
+cargo run --release -- audit-membrane 1C3W.cif --require-transmembrane --ro-crate mem-ro-crate.json --json
 
 # Emit a fail-closed W3C RO-Crate 1.1 JSON-LD provenance manifest (FIPS 180-4 SHA-256 + ISO 7064 ORCID guard)
 cargo run --release -- ro-crate pdb_00001urn.cif --out ro-crate-metadata.json
