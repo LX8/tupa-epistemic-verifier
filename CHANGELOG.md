@@ -8,6 +8,19 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 All notable changes to `tupa-epistemic-verifier` are documented in this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), FSFE [REUSE 3.3](https://reuse.software/), and Mayo severe-testing power $S_{\mathrm{Mayo}} = 1.0000$ across planted negative-control mutants.
 
+## [0.12.0] — 2026-12-02
+
+### Added
+- **Modular Reference-Free Protein–Protein Interface Biophysics Auditor (`src/ppi.rs`, CLI `audit-ppi`):** Zero-dependency verifier for multimeric assemblies and *de novo* designed binders requiring no crystal reference:
+  - Heavy-atom Connolly solvent-excluded contact-surface **Lawrence & Colman (1993) Shape Complementarity ($S_c$)** with smooth Blinn/Grant–Pickup molecular-skin gradient normals and $O(N)$ `SpatialVoxelGrid3D` acceleration.
+  - Exact single-pass $O(N_{\text{iface}})$ Shrake–Rupley interface Buried Surface Area ($\mathrm{BSA}_{\text{int}}$) and **Eisenberg & McLachlan (1986) / PDBePISA Krissinel & Henrick (2007)** solvation free energy ($\Delta^i G_{\text{solv}}$, $\Delta^i G_{\text{total}}$ with H-bond & salt-bridge enthalpy compensation).
+  - **Fleming & Rose (2005)** newly buried unsatisfied polar atom detector ($\Delta\mathrm{BUNS}_{\text{int}}$), Barlow–Thornton inter-chain salt bridges, catalytic dyad-aware like-charge repulsion guard, and **Jones & Thornton (1996)** $1.0\,\text{\AA}$ interstitial gap volume / gap index ($V_{\text{gap}} / \mathrm{BSA}_{\text{int}}$).
+  - **Battery #18 (`90/90` severe-testing mutants killed, $S_{\mathrm{Mayo}} = 1.0000$)** and **16th live WebAssembly C-ABI export** (`wasm_ppi_interface_plausibility_score`, `wasm_verifier_version_hex() = 0x000C_0000`).
+  - Live blind RCSB PDB validation with 100% `.cif`/`.pdb` bit-parity across `1BRS` (Barnase–Barstar), `1HSG` (HIV-1 Protease homodimer), `4HHB` (Deoxyhemoglobin tetramer), `1VFB` (D1.3 Antibody–Lysozyme), and `1UBQ` (monomer negative control).
+
+## [0.11.0] — 2026-12-02
+- Cache-vectorized BLAS-2 Householder+QL eigensolver + $O(N)$ `SpatialVoxelGrid3D` Kirchhoff contact construction (`audit-dynamics`) and ligand-free 3D binding-pocket, hollow-core void, and druggability auditor (`audit-pocket`, Hendlich 1997 / Fpocket 2009 / SiteMap 2009 / DoGSiteScorer 2012; `85/85` mutants, `15/15` WASM).
+
 ## [0.5.1] — 2026-12-01
 
 ### Added

@@ -11,7 +11,7 @@ use tupa_epistemic_verifier::{
     audit_lean4_statement_surface, audit_macromolecular_assembly,
     audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
     audit_mmcif_shard_stream_parallel, audit_nucleic_backbone, audit_peptide_omega_and_bonds,
-    audit_posebusters_validity, audit_protein_backbone, audit_protein_batch_parallel,
+    audit_posebusters_validity, audit_ppi_biophysics, audit_protein_backbone, audit_protein_batch_parallel,
     audit_protein_ligand_clashes_spatial, audit_protein_ligand_interactions,
     audit_protein_nucleic_interface, audit_protein_protein_interface, audit_structure_quality,
     build_multi_domain_helix_bundle, build_ro_crate_metadata_json, calibrated_cross_entropy_bits,
@@ -31,7 +31,7 @@ use tupa_epistemic_verifier::{
     run_ligand_severe_testing_battery, run_multimer_interface_severe_testing_battery,
     run_nucleic_acid_severe_testing_battery, run_parallel_stream_severe_testing_battery,
     run_pdb_and_ensemble_severe_testing_battery, run_peptide_omega_and_assembly_shard_battery,
-    run_plif_and_covalent_severe_testing_battery, run_protein_severe_testing_battery,
+    run_plif_and_covalent_severe_testing_battery, run_ppi_biophysics_severe_testing_battery, run_protein_severe_testing_battery,
     run_spatial_hpc_severe_testing_battery, run_structure_quality_severe_testing_battery,
     run_symmetry_topology_severe_testing_battery, scan_lean4_solution_source, sha256_hex,
     sqrt_jensen_shannon_metric, statement_surface_passes_static_gate, tsallis_proper_score_bits,
@@ -87,6 +87,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier audit-quality <model.cif|pdb> [--chain A] [--mode auto|bfactor|plddt] [--ro-crate <PATH>] [--json]  RCO, WCN, B-factor/pLDDT & occupancy");
     println!("  tupa-epistemic-verifier audit-dynamics <model.cif|pdb> [--chain A] [--cutoff 7.0] [--mode auto|bfactor|plddt] [--ro-crate <PATH>] [--json]  GNM, Fiedler hinges & Flory Rg/shape");
     println!("  tupa-epistemic-verifier audit-pocket <model.cif|pdb> [--chain A] [--ligand <COMP_ID>] [--require-druggable] [--ro-crate <PATH>] [--json]  Blind 3D pockets, voids & druggability");
+    println!("  tupa-epistemic-verifier audit-ppi <model.cif|pdb> [--chains A:B] [--ro-crate <PATH>] [--json]                                               Reference-free PPI Sc, PISA Delta^iG, BSA, Delta-BUNS & gap index");
     println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A] [--spatial] [--json]");
     println!("  tupa-epistemic-verifier audit-ligand <complex.cif> --ligand <COMP_ID> [--chain A] [--clash-threshold 2.0] [--json]");
     println!("  tupa-epistemic-verifier audit-complex <model.cif> --ref <ref.cif> --ligand <COMP_ID> [--chain A] [--ref-chain A] [--json]");
@@ -125,6 +126,7 @@ fn main() {
         let qual = run_structure_quality_severe_testing_battery(false, false);
         let gnm = run_gnm_dynamics_severe_testing_battery(false, false);
         let pkt = run_binding_pocket_severe_testing_battery(false, false);
+        let ppi = run_ppi_biophysics_severe_testing_battery(false, false);
         let total_killed = prot.mutants_killed
             + lig.mutants_killed
             + hpc.mutants_killed
@@ -141,7 +143,8 @@ fn main() {
             + plif.mutants_killed
             + qual.mutants_killed
             + gnm.mutants_killed
-            + pkt.mutants_killed;
+            + pkt.mutants_killed
+            + ppi.mutants_killed;
         let total_mutants = prot.total_mutants
             + lig.total_mutants
             + hpc.total_mutants
@@ -158,7 +161,8 @@ fn main() {
             + plif.total_mutants
             + qual.total_mutants
             + gnm.total_mutants
-            + pkt.total_mutants;
+            + pkt.total_mutants
+            + ppi.total_mutants;
         let all_passed = prot.passed
             && lig.passed
             && hpc.passed
@@ -175,7 +179,8 @@ fn main() {
             && plif.passed
             && qual.passed
             && gnm.passed
-            && pkt.passed;
+            && pkt.passed
+            && ppi.passed;
         let s_mayo = total_killed as f64 / total_mutants as f64;
         if json_out {
             println!(
@@ -251,6 +256,10 @@ fn main() {
             println!(
                 " [17] Ligand-Free 3D Binding-Pocket, Cavity/Void & Druggability Audit (Wave 72): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
                 pkt.passed, pkt.mutants_killed, pkt.total_mutants, pkt.mayo_severity_power, pkt.epistemic_demarcation_locked
+            );
+            println!(
+                " [18] Reference-Free PPI Shape Complementarity (Sc), PISA Delta^iG & Gap Index (Wave 73): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+                ppi.passed, ppi.mutants_killed, ppi.total_mutants, ppi.mayo_severity_power, ppi.epistemic_demarcation_locked
             );
             println!(
                 "  Combined Severe-Testing Power: {}/{} mutants killed (S_Mayo = {:.4}) · Elapsed: {:.2} ms",
@@ -2110,6 +2119,162 @@ fn main() {
         return;
     }
 
+    if args.len() >= 3 && args[1] == "audit-ppi" {
+        let model_path = &args[2];
+        let chains_opt = flag_value(&args, "--chains");
+        let ro_crate_out = flag_value(&args, "--ro-crate");
+        let json_out = has_flag(&args, "--json");
+        let pair_parsed: Option<(&str, &str)> = match chains_opt {
+            Some(spec) => match spec.split_once(':') {
+                Some((a, b)) if !a.is_empty() && !b.is_empty() && a != b => Some((a, b)),
+                _ => {
+                    eprintln!("error: --chains must have format A:B with two distinct chain IDs, got '{}'", spec);
+                    std::process::exit(1);
+                }
+            },
+            None => None,
+        };
+        let model_bytes = match fs::read(model_path) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", model_path, e);
+                std::process::exit(1);
+            }
+        };
+        let model_src = String::from_utf8_lossy(&model_bytes);
+        let digest = sha256_hex(&model_bytes);
+        let rep = audit_ppi_biophysics(&model_src, pair_parsed);
+        if let Some(rc_path) = ro_crate_out {
+            if rep.passed {
+                let p = rep.primary_interface.as_ref().unwrap();
+                let summary = format!(
+                    "Verified reference-free PPI biophysics receipt for {} ({}:{}, BSA={:.1} A^2, Sc={:.3}, Delta_iG_total={:.2} kcal/mol, Delta_BUNS={}, gap_index={:.2} A, plausibility={:.3})",
+                    model_path, p.chain_a, p.chain_b, p.bsa_interface_a2, p.shape_complementarity_sc,
+                    p.delta_i_g_total_kcal, p.delta_buns_interface, p.gap_index_a, p.plausibility_score
+                );
+                let crate_name = std::path::Path::new(model_path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(model_path);
+                match build_ro_crate_metadata_json(
+                    crate_name,
+                    &model_bytes,
+                    "Alexei Lemos Cavalcante Ferreira",
+                    "0009-0009-0139-3700",
+                    &summary,
+                    "2026-12-02",
+                ) {
+                    Ok(rc_json) => {
+                        if let Err(e) = fs::write(rc_path, rc_json) {
+                            eprintln!("error: failed to write RO-Crate '{}': {}", rc_path, e);
+                            std::process::exit(1);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("error: RO-Crate gate rejected: {}", e);
+                        std::process::exit(2);
+                    }
+                }
+            }
+        }
+        if json_out {
+            let iface_json: Vec<String> = rep
+                .interfaces
+                .iter()
+                .map(|m| {
+                    let min_d = if m.min_inter_dist_a.is_finite() {
+                        format!("{:.3}", m.min_inter_dist_a)
+                    } else {
+                        "null".to_string()
+                    };
+                    format!(
+                        "{{\"chains\":[\"{}\",\"{}\"],\"interface_residues\":[{},{}],\"bsa_a2\":{:.1},\"hydrophobic_bsa_frac\":{:.3},\"sc\":{:.3},\"sc_ab\":{:.3},\"sc_ba\":{:.3},\"sc_dots\":{},\"delta_i_g_solv_kcal\":{:.2},\"delta_i_g_total_kcal\":{:.2},\"inter_hbonds\":{},\"inter_salt_bridges\":{},\"inter_disulfides\":{},\"delta_buns\":{},\"like_charge_clashes\":{},\"inter_chain_clashes\":{},\"min_inter_dist_a\":{},\"gap_vol_a3\":{:.1},\"gap_index_a\":{:.2},\"plausibility\":{:.3},\"classification\":\"{}\",\"passed\":{}}}",
+                        json_escape(&m.chain_a),
+                        json_escape(&m.chain_b),
+                        m.interface_residues_a,
+                        m.interface_residues_b,
+                        m.bsa_interface_a2,
+                        m.hydrophobic_bsa_frac,
+                        m.shape_complementarity_sc,
+                        m.sc_a_to_b,
+                        m.sc_b_to_a,
+                        m.sc_dots_evaluated,
+                        m.delta_i_g_solv_kcal,
+                        m.delta_i_g_total_kcal,
+                        m.inter_hbonds,
+                        m.inter_salt_bridges,
+                        m.inter_disulfides,
+                        m.delta_buns_interface,
+                        m.like_charge_clashes,
+                        m.inter_chain_clashes,
+                        min_d,
+                        m.gap_volume_a3,
+                        m.gap_index_a,
+                        m.plausibility_score,
+                        m.classification,
+                        m.passed
+                    )
+                })
+                .collect();
+            let (top_bsa, top_sc, top_dg, top_plaus) = rep
+                .primary_interface
+                .as_ref()
+                .map(|m| {
+                    (
+                        m.bsa_interface_a2,
+                        m.shape_complementarity_sc,
+                        m.delta_i_g_total_kcal,
+                        m.plausibility_score,
+                    )
+                })
+                .unwrap_or((0.0, 0.0, 0.0, 0.0));
+            println!(
+                "{{\"schema\":\"tupa.ppi-receipt.v1\",\"command\":\"audit-ppi\",\"version\":\"{}\",\"model\":\"{}\",\"sha256\":\"{}\",\"protein_chains\":{},\"interfaces_audited\":{},\"plausible_interfaces\":{},\"top_bsa_a2\":{:.1},\"top_sc\":{:.3},\"top_delta_i_g_total_kcal\":{:.2},\"top_plausibility\":{:.3},\"interfaces\":[{}],\"passed\":{},\"elapsed_ms\":{:.3}}}",
+                VERSION,
+                json_escape(model_path),
+                digest,
+                rep.protein_chains_found,
+                rep.interfaces_audited,
+                rep.plausible_interfaces,
+                top_bsa,
+                top_sc,
+                top_dg,
+                top_plaus,
+                iface_json.join(","),
+                rep.passed,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — Reference-Free PPI Shape Complementarity, PISA Solvation & Packing Audit", VERSION);
+            println!(
+                "  Structure File  : {} ({} protein chains, {} contacting interfaces, {} plausible)",
+                model_path, rep.protein_chains_found, rep.interfaces_audited, rep.plausible_interfaces
+            );
+            println!("  Model SHA-256   : {}", digest);
+            for m in rep.interfaces.iter().take(6) {
+                println!(
+                    "    • {}:{} res=({},{}) · BSA={:.1} A^2 (hyd={:.0}%) · Sc={:.3} (dots={}) · dG_solv={:+.2} / dG_tot={:+.2} kcal/mol · HB={} SB={} SS={} · dBUNS={} likeChg={} clash={} · gapIdx={:.2} A · P={:.3} ({})",
+                    m.chain_a, m.chain_b, m.interface_residues_a, m.interface_residues_b,
+                    m.bsa_interface_a2, m.hydrophobic_bsa_frac * 100.0,
+                    m.shape_complementarity_sc, m.sc_dots_evaluated,
+                    m.delta_i_g_solv_kcal, m.delta_i_g_total_kcal,
+                    m.inter_hbonds, m.inter_salt_bridges, m.inter_disulfides,
+                    m.delta_buns_interface, m.like_charge_clashes, m.inter_chain_clashes,
+                    m.gap_index_a, m.plausibility_score, m.classification
+                );
+            }
+            println!(
+                "  PPI Gate        : passed={} · Elapsed: {:.2} ms",
+                rep.passed,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        }
+        if !rep.passed {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "ro-crate" {
         let path = &args[2];
         let orcid = flag_value(&args, "--orcid").unwrap_or("0009-0009-0139-3700");
@@ -2488,9 +2653,10 @@ fn main() {
     let qual = run_structure_quality_severe_testing_battery(false, false);
     let gnm = run_gnm_dynamics_severe_testing_battery(false, false);
     let pkt = run_binding_pocket_severe_testing_battery(false, false);
-    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed && ens.passed && chem.passed && hb.passed && plif.passed && qual.passed && gnm.passed && pkt.passed;
-    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed + chem.mutants_killed + hb.mutants_killed + plif.mutants_killed + qual.mutants_killed + gnm.mutants_killed + pkt.mutants_killed;
-    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants + chem.total_mutants + hb.total_mutants + plif.total_mutants + qual.total_mutants + gnm.total_mutants + pkt.total_mutants;
+    let ppi = run_ppi_biophysics_severe_testing_battery(false, false);
+    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed && ens.passed && chem.passed && hb.passed && plif.passed && qual.passed && gnm.passed && pkt.passed && ppi.passed;
+    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed + chem.mutants_killed + hb.mutants_killed + plif.mutants_killed + qual.mutants_killed + gnm.mutants_killed + pkt.mutants_killed + ppi.mutants_killed;
+    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants + chem.total_mutants + hb.total_mutants + plif.total_mutants + qual.total_mutants + gnm.total_mutants + pkt.total_mutants + ppi.total_mutants;
 
     println!("Tupã Epistemic Verifier v{} (100% std-Rust · Zero Cloud · GPL-3.0-or-later)", VERSION);
     println!("  • LogSumExp Cross-Entropy : {:.4} bits (τ*=0.43) vs {:.4} bits (raw τ=1.00)", ce_cal, ce_raw);

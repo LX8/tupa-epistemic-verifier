@@ -21,7 +21,9 @@
 //!    Ramachandran & steric-clash auditing, Grant–Pickup Gaussian 3D shape & Coulombic ESP
 //!    Tanimoto / Hodgkin fields, directional pharmacophores, and tetrahedral chirality guards.
 
+pub mod ppi;
 pub mod structural;
+pub use ppi::*;
 pub use structural::*;
 
 const LN2: f64 = core::f64::consts::LN_2;
@@ -1052,8 +1054,8 @@ elab "kexactB" t:term : tactic => do
 
     #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
-        assert_eq!(wasm_verifier_version_hex(), 0x000B_0000);
-        assert_eq!(wasm_structural_severe_testing_selftest(0), 85);
+        assert_eq!(wasm_verifier_version_hex(), 0x000C_0000);
+        assert_eq!(wasm_structural_severe_testing_selftest(0), 90);
         assert!(wasm_structural_severe_testing_selftest(1) < 0);
         assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
         assert!((wasm_tm_score_d0(100) - tm_score_d0(100)).abs() < 1.0e-12);
@@ -1087,6 +1089,9 @@ elab "kexactB" t:term : tactic => do
         assert!(wasm_pocket_druggability_score(450.0, 0.78, 0.68) > 0.85);
         assert!(wasm_pocket_druggability_score(90.0, 0.50, 0.20) < 0.20);
         assert!(wasm_pocket_druggability_score(-5.0, 0.7, 0.6) < 0.0);
+        assert!(wasm_ppi_interface_plausibility_score(950.0, 0.72, -12.0, 0, 0, 0) > 0.85);
+        assert!(wasm_ppi_interface_plausibility_score(220.0, 0.30, 4.0, 5, 12, 2) < 0.05);
+        assert!(wasm_ppi_interface_plausibility_score(-1.0, 0.70, -5.0, 0, 0, 0) < 0.0);
         assert!((wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0).abs() < 1.0e-12);
         assert!(wasm_tsallis_two_class_bits(0.9, 2.0) < wasm_tsallis_two_class_bits(0.1, 2.0));
     }
@@ -1327,19 +1332,20 @@ pub fn build_ro_crate_metadata_json(
 // WebAssembly / C-ABI Stable Exports (`wasm32-unknown-unknown` & FFI)
 // =============================================================================
 
-/// Packed semantic version (`0x00MM_mmpp` -> `0x000B_0000` for `v0.11.0`).
+/// Packed semantic version (`0x00MM_mmpp` -> `0x000C_0000` for `v0.12.0`).
 #[no_mangle]
 pub extern "C" fn wasm_verifier_version_hex() -> u32 {
-    0x000B_0000
+    0x000C_0000
 }
 
-/// Runs all seventeen biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
+/// Runs all eighteen biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
 /// CAPRI/DockQ v2 multimer, RNA/DNA nucleic-acid, universal assembly, Engh-Huber/omega shard,
 /// PDB v3.3 / conformational ensemble, all-atom MolProbity/BVS, DSSP H-bond/SASA/BUNS,
 /// PLIF protein-ligand interaction / covalent warhead, structure quality / RCO / WCN /
-/// B-factor / occupancy, GNM elastic-network / Fiedler / Flory dynamics, and ligand-free 3D
-/// binding-pocket / cavity / druggability severe-testing batteries (Waves 56–72).
-/// Returns total mutants killed (`85`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
+/// B-factor / occupancy, GNM elastic-network / Fiedler / Flory dynamics, ligand-free 3D
+/// binding-pocket / cavity / druggability, and reference-free PPI shape complementarity /
+/// PDBePISA solvation / gap-index severe-testing batteries (Waves 56–73).
+/// Returns total mutants killed (`90`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
 #[no_mangle]
 pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> i32 {
     let fault = allow_faults != 0;
@@ -1360,6 +1366,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
     let b15 = run_structure_quality_severe_testing_battery(fault, false);
     let b16 = run_gnm_dynamics_severe_testing_battery(fault, false);
     let b17 = run_binding_pocket_severe_testing_battery(fault, false);
+    let b18 = run_ppi_biophysics_severe_testing_battery(fault, false);
     if fault
         || !b1.passed
         || !b2.passed
@@ -1378,6 +1385,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         || !b15.passed
         || !b16.passed
         || !b17.passed
+        || !b18.passed
     {
         return -1;
     }
@@ -1397,7 +1405,30 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         + b14.mutants_killed
         + b15.mutants_killed
         + b16.mutants_killed
-        + b17.mutants_killed) as i32
+        + b17.mutants_killed
+        + b18.mutants_killed) as i32
+}
+
+/// Lawrence–Colman (1993) shape complementarity, Shrake–Rupley BSA, Eisenberg–McLachlan /
+/// PDBePISA `Delta^i G`, Fleming–Rose `Delta BUNS`, and steric/electrostatic reference-free
+/// protein-protein interface plausibility score in `[0.0, 1.0]` (`-1.0` if invalid).
+#[no_mangle]
+pub extern "C" fn wasm_ppi_interface_plausibility_score(
+    bsa_interface_a2: f64,
+    shape_complementarity_sc: f64,
+    delta_i_g_total_kcal: f64,
+    delta_buns_interface: u32,
+    inter_chain_clashes: u32,
+    like_charge_clashes: u32,
+) -> f64 {
+    ppi_interface_plausibility_score(
+        bsa_interface_a2,
+        shape_complementarity_sc,
+        delta_i_g_total_kcal,
+        delta_buns_interface,
+        inter_chain_clashes,
+        like_charge_clashes,
+    )
 }
 
 /// SiteMap (Halgren 2009) / DoGSiteScorer (Volkamer 2012) continuous binding-pocket druggability

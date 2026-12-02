@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use Tupã Epistemic Verifier in research, security audits, or biomolecular/formal verification, please cite this software release."
 type: software
 title: "Tupã Epistemic Verifier: Zero-Dependency Rust/WebAssembly Severe Testing for Scientific Provenance, Formal Proofs, and Biomolecular Audits"
-version: "0.11.0"
+version: "0.12.0"
 date-released: "2026-12-02"
 license: GPL-3.0-or-later
 repository-code: "https://github.com/LX8/tupa-epistemic-verifier"

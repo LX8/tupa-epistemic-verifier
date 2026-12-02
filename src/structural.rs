@@ -136,7 +136,7 @@ pub fn protein_dihedral_deg(p0: [f64; 3], p1: [f64; 3], p2: [f64; 3], p3: [f64; 
     (-y.atan2(x)).to_degrees()
 }
 
-fn split_mmcif_tokens(line: &str) -> Vec<&str> {
+pub(crate) fn split_mmcif_tokens(line: &str) -> Vec<&str> {
     let bytes = line.as_bytes();
     let len = bytes.len();
     let mut out = Vec::with_capacity(24);
@@ -8992,7 +8992,7 @@ pub fn tien2013_max_asa(comp_id: &str) -> f64 {
     }
 }
 
-fn bondi_vdw_radius_elem(elem: &str) -> f64 {
+pub(crate) fn bondi_vdw_radius_elem(elem: &str) -> f64 {
     match elem.trim().to_ascii_uppercase().as_str() {
         "C" => 1.70,
         "N" => 1.55,
@@ -9013,7 +9013,7 @@ fn is_water_comp(comp_id: &str) -> bool {
 }
 
 /// Generates `n_dots` quasi-uniform unit vectors on `S^2` via the golden-spiral Fibonacci lattice.
-fn fibonacci_sphere_points(n_dots: usize) -> Vec<[f64; 3]> {
+pub(crate) fn fibonacci_sphere_points(n_dots: usize) -> Vec<[f64; 3]> {
     let golden_angle = core::f64::consts::PI * (3.0 - 5.0f64.sqrt());
     let mut pts = Vec::with_capacity(n_dots);
     for k in 0..n_dots {

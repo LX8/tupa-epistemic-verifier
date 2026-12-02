@@ -85,6 +85,7 @@ fn test_cli_help_selftest_and_benchmarks() {
     assert!(help_out.contains("audit-quality"));
     assert!(help_out.contains("audit-dynamics"));
     assert!(help_out.contains("audit-pocket"));
+    assert!(help_out.contains("audit-ppi"));
     assert!(help_out.contains("ro-crate"));
     assert!(help_out.contains("audit-shard"));
     assert!(help_out.contains("bench-spatial"));
@@ -93,12 +94,12 @@ fn test_cli_help_selftest_and_benchmarks() {
     let st = Command::new(bin_path()).arg("structural-selftest").output().expect("selftest");
     assert!(st.status.success(), "stderr: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("85/85 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
+    assert!(st_out.contains("90/90 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
 
     let st_json = Command::new(bin_path()).args(["structural-selftest", "--json"]).output().expect("selftest json");
     assert!(st_json.status.success());
     let sj = String::from_utf8_lossy(&st_json.stdout);
-    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":85"), "got: {}", sj);
+    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":90"), "got: {}", sj);
 
     let bs = Command::new(bin_path())
         .args(["bench-spatial", "--residues", "128"])
@@ -963,6 +964,61 @@ fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
     let pk_bad_out = String::from_utf8_lossy(&pk_bad.stdout);
     assert_eq!(pk_bad.status.code(), Some(2), "hollow sealed void must fail closed exit 2: out={}", pk_bad_out);
     assert!(pk_bad_out.contains("\"sealed_voids\":1") && pk_bad_out.contains("\"passed\":false"), "got: {}", pk_bad_out);
+
+    // Wave 73 audit-ppi CLI positive (lock-and-key corrugated dimer + RO-Crate) + fail-closed interpenetration clash
+    let ppi_ok_p = dir.join("ppi_ok.cif");
+    let ppi_bad_p = dir.join("ppi_clash.cif");
+    let ppi_rc_p = dir.join("ppi_ro_crate.json");
+    let build_ppi_cif = |z_sep: f64| -> String {
+        let mut s = String::from(
+            "data_W73_CLI\nloop_\n\
+             _atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n\
+             _atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n\
+             _atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n\
+             _atom_site.occupancy\n_atom_site.B_iso_or_equiv\n\
+             _atom_site.type_symbol\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n",
+        );
+        let mut seq = 1i32;
+        for ix in 0..4 {
+            for iy in 0..5 {
+                let x = (ix as f64) * 3.6;
+                let y = (iy as f64) * 3.6;
+                let zc = 1.35 * (0.55 * x).sin() * (0.55 * y).cos();
+                let za = zc - 0.5 * z_sep;
+                let zb = zc + 0.5 * z_sep;
+                s.push_str(&format!("ATOM CD1 . LEU A {seq} {:.3} {:.3} {:.3} 1.00 15.0 C {seq} A 1\n", x, y, za));
+                s.push_str(&format!("ATOM CD2 . LEU A {seq} {:.3} {:.3} {:.3} 1.00 15.0 C {seq} A 1\n", x + 1.30, y + 0.90, za - 0.40));
+                s.push_str(&format!("ATOM CG . LEU A {seq} {:.3} {:.3} {:.3} 1.00 15.0 C {seq} A 1\n", x, y, za - 1.50));
+                s.push_str(&format!("ATOM CB . LEU A {seq} {:.3} {:.3} {:.3} 1.00 15.0 C {seq} A 1\n", x - 1.25, y - 0.80, za - 2.35));
+                s.push_str(&format!("ATOM CD1 . VAL B {seq} {:.3} {:.3} {:.3} 1.00 15.0 C {seq} B 1\n", x + 0.15, y + 0.15, zb));
+                s.push_str(&format!("ATOM CD2 . VAL B {seq} {:.3} {:.3} {:.3} 1.00 15.0 C {seq} B 1\n", x - 1.25, y - 0.85, zb + 0.40));
+                s.push_str(&format!("ATOM CG . VAL B {seq} {:.3} {:.3} {:.3} 1.00 15.0 C {seq} B 1\n", x, y, zb + 1.50));
+                s.push_str(&format!("ATOM CB . VAL B {seq} {:.3} {:.3} {:.3} 1.00 15.0 C {seq} B 1\n", x + 1.25, y + 0.85, zb + 2.35));
+                seq += 1;
+            }
+        }
+        s.push_str("#\n");
+        s
+    };
+    fs::write(&ppi_ok_p, build_ppi_cif(3.55)).expect("write ppi ok");
+    fs::write(&ppi_bad_p, build_ppi_cif(1.60)).expect("write ppi bad");
+
+    let ppi_ok = Command::new(bin_path())
+        .args(["audit-ppi", ppi_ok_p.to_str().unwrap(), "--ro-crate", ppi_rc_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-ppi ok");
+    let ppi_ok_out = String::from_utf8_lossy(&ppi_ok.stdout);
+    assert!(ppi_ok.status.success(), "ppi ok failed: out={} err={}", ppi_ok_out, String::from_utf8_lossy(&ppi_ok.stderr));
+    assert!(ppi_ok_out.contains("\"schema\":\"tupa.ppi-receipt.v1\"") && ppi_ok_out.contains("\"plausible_interfaces\":1") && ppi_ok_out.contains("\"passed\":true"), "got: {}", ppi_ok_out);
+    assert!(fs::read_to_string(&ppi_rc_p).expect("read ppi ro-crate").contains("https://w3id.org/ro/crate/1.1/context"));
+
+    let ppi_bad = Command::new(bin_path())
+        .args(["audit-ppi", ppi_bad_p.to_str().unwrap(), "--chains", "A:B", "--json"])
+        .output()
+        .expect("audit-ppi bad");
+    let ppi_bad_out = String::from_utf8_lossy(&ppi_bad.stdout);
+    assert_eq!(ppi_bad.status.code(), Some(2), "clashing PPI must fail closed exit 2: out={}", ppi_bad_out);
+    assert!(ppi_bad_out.contains("\"plausible_interfaces\":0") && ppi_bad_out.contains("\"passed\":false"), "got: {}", ppi_bad_out);
 
     let _ = fs::remove_dir_all(&dir);
 }
