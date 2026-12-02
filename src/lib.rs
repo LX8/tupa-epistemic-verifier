@@ -21,8 +21,10 @@
 //!    Ramachandran & steric-clash auditing, Grant–Pickup Gaussian 3D shape & Coulombic ESP
 //!    Tanimoto / Hodgkin fields, directional pharmacophores, and tetrahedral chirality guards.
 
+pub mod electrostatics;
 pub mod ppi;
 pub mod structural;
+pub use electrostatics::*;
 pub use ppi::*;
 pub use structural::*;
 
@@ -1054,8 +1056,8 @@ elab "kexactB" t:term : tactic => do
 
     #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
-        assert_eq!(wasm_verifier_version_hex(), 0x000C_0000);
-        assert_eq!(wasm_structural_severe_testing_selftest(0), 90);
+        assert_eq!(wasm_verifier_version_hex(), 0x000D_0000);
+        assert_eq!(wasm_structural_severe_testing_selftest(0), 95);
         assert!(wasm_structural_severe_testing_selftest(1) < 0);
         assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
         assert!((wasm_tm_score_d0(100) - tm_score_d0(100)).abs() < 1.0e-12);
@@ -1092,6 +1094,9 @@ elab "kexactB" t:term : tactic => do
         assert!(wasm_ppi_interface_plausibility_score(950.0, 0.72, -12.0, 0, 0, 0) > 0.85);
         assert!(wasm_ppi_interface_plausibility_score(220.0, 0.30, 4.0, 5, 12, 2) < 0.05);
         assert!(wasm_ppi_interface_plausibility_score(-1.0, 0.70, -5.0, 0, 0, 0) < 0.0);
+        assert!(wasm_protein_developability_score(0.10, 0.85, -0.25, 0.12, 2.5, 0.02) > 0.85);
+        assert!(wasm_protein_developability_score(0.75, 2.40, 0.20, 0.80, 15.0, 0.50) < 0.20);
+        assert!(wasm_protein_developability_score(-0.1, 0.85, -0.25, 0.12, 2.5, 0.02) < 0.0);
         assert!((wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0).abs() < 1.0e-12);
         assert!(wasm_tsallis_two_class_bits(0.9, 2.0) < wasm_tsallis_two_class_bits(0.1, 2.0));
     }
@@ -1332,20 +1337,21 @@ pub fn build_ro_crate_metadata_json(
 // WebAssembly / C-ABI Stable Exports (`wasm32-unknown-unknown` & FFI)
 // =============================================================================
 
-/// Packed semantic version (`0x00MM_mmpp` -> `0x000C_0000` for `v0.12.0`).
+/// Packed semantic version (`0x00MM_mmpp` -> `0x000D_0000` for `v0.13.0`).
 #[no_mangle]
 pub extern "C" fn wasm_verifier_version_hex() -> u32 {
-    0x000C_0000
+    0x000D_0000
 }
 
-/// Runs all eighteen biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
+/// Runs all nineteen biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
 /// CAPRI/DockQ v2 multimer, RNA/DNA nucleic-acid, universal assembly, Engh-Huber/omega shard,
 /// PDB v3.3 / conformational ensemble, all-atom MolProbity/BVS, DSSP H-bond/SASA/BUNS,
 /// PLIF protein-ligand interaction / covalent warhead, structure quality / RCO / WCN /
 /// B-factor / occupancy, GNM elastic-network / Fiedler / Flory dynamics, ligand-free 3D
-/// binding-pocket / cavity / druggability, and reference-free PPI shape complementarity /
-/// PDBePISA solvation / gap-index severe-testing batteries (Waves 56–73).
-/// Returns total mutants killed (`90`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
+/// binding-pocket / cavity / druggability, reference-free PPI shape complementarity /
+/// PDBePISA solvation / gap-index, and protein electrostatics / pI / 3D macrodipole / SAP
+/// developability severe-testing batteries (Waves 56–74).
+/// Returns total mutants killed (`95`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
 #[no_mangle]
 pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> i32 {
     let fault = allow_faults != 0;
@@ -1367,6 +1373,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
     let b16 = run_gnm_dynamics_severe_testing_battery(fault, false);
     let b17 = run_binding_pocket_severe_testing_battery(fault, false);
     let b18 = run_ppi_biophysics_severe_testing_battery(fault, false);
+    let b19 = run_electrostatics_severe_testing_battery(fault, false);
     if fault
         || !b1.passed
         || !b2.passed
@@ -1386,6 +1393,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         || !b16.passed
         || !b17.passed
         || !b18.passed
+        || !b19.passed
     {
         return -1;
     }
@@ -1406,7 +1414,30 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         + b15.mutants_killed
         + b16.mutants_killed
         + b17.mutants_killed
-        + b18.mutants_killed) as i32
+        + b18.mutants_killed
+        + b19.mutants_killed) as i32
+}
+
+/// Chennamsetty (2009) Spatial Aggregation Propensity (`SAP`), hydrophobic core inversion,
+/// Raybould (2019) TAP charge patches, and Felder (2007) macrodipole developability score
+/// in `[0.0, 1.0]` (`-1.0` if invalid).
+#[no_mangle]
+pub extern "C" fn wasm_protein_developability_score(
+    sap_positive_per_res: f64,
+    max_residue_sap: f64,
+    hydro_core_inversion: f64,
+    extreme_charge_patch_frac: f64,
+    dipole_per_residue_debye: f64,
+    net_charge_per_res: f64,
+) -> f64 {
+    protein_developability_score(
+        sap_positive_per_res,
+        max_residue_sap,
+        hydro_core_inversion,
+        extreme_charge_patch_frac,
+        dipole_per_residue_debye,
+        net_charge_per_res,
+    )
 }
 
 /// Lawrence–Colman (1993) shape complementarity, Shrake–Rupley BSA, Eisenberg–McLachlan /

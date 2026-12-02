@@ -12,6 +12,7 @@ use tupa_epistemic_verifier::{
     audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
     audit_mmcif_shard_stream_parallel, audit_nucleic_backbone, audit_peptide_omega_and_bonds,
     audit_posebusters_validity, audit_ppi_biophysics, audit_protein_backbone, audit_protein_batch_parallel,
+    audit_protein_electrostatics,
     audit_protein_ligand_clashes_spatial, audit_protein_ligand_interactions,
     audit_protein_nucleic_interface, audit_protein_protein_interface, audit_structure_quality,
     build_multi_domain_helix_bundle, build_ro_crate_metadata_json, calibrated_cross_entropy_bits,
@@ -26,7 +27,7 @@ use tupa_epistemic_verifier::{
     parse_mmcif_hetatm_ligand_named, parse_mmcif_nucleic_chain,
     run_all_atom_chemistry_severe_testing_battery, run_assembly_severe_testing_battery,
     run_binding_pocket_severe_testing_battery, run_casp16_posebusters_severe_testing_battery,
-    run_gnm_dynamics_severe_testing_battery,
+    run_electrostatics_severe_testing_battery, run_gnm_dynamics_severe_testing_battery,
     run_hbond_and_sasa_severe_testing_battery,
     run_ligand_severe_testing_battery, run_multimer_interface_severe_testing_battery,
     run_nucleic_acid_severe_testing_battery, run_parallel_stream_severe_testing_battery,
@@ -88,6 +89,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier audit-dynamics <model.cif|pdb> [--chain A] [--cutoff 7.0] [--mode auto|bfactor|plddt] [--ro-crate <PATH>] [--json]  GNM, Fiedler hinges & Flory Rg/shape");
     println!("  tupa-epistemic-verifier audit-pocket <model.cif|pdb> [--chain A] [--ligand <COMP_ID>] [--require-druggable] [--ro-crate <PATH>] [--json]  Blind 3D pockets, voids & druggability");
     println!("  tupa-epistemic-verifier audit-ppi <model.cif|pdb> [--chains A:B] [--ro-crate <PATH>] [--json]                                               Reference-free PPI Sc, PISA Delta^iG, BSA, Delta-BUNS & gap index");
+    println!("  tupa-epistemic-verifier audit-electrostatics <model.cif|pdb> [--chain A] [--ph 7.4] [--ionic-strength 0.15] [--ro-crate <PATH>] [--json]    Debye-Huckel Phi, pI, 3D dipole, SAP aggregation & developability");
     println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A] [--spatial] [--json]");
     println!("  tupa-epistemic-verifier audit-ligand <complex.cif> --ligand <COMP_ID> [--chain A] [--clash-threshold 2.0] [--json]");
     println!("  tupa-epistemic-verifier audit-complex <model.cif> --ref <ref.cif> --ligand <COMP_ID> [--chain A] [--ref-chain A] [--json]");
@@ -127,6 +129,7 @@ fn main() {
         let gnm = run_gnm_dynamics_severe_testing_battery(false, false);
         let pkt = run_binding_pocket_severe_testing_battery(false, false);
         let ppi = run_ppi_biophysics_severe_testing_battery(false, false);
+        let elec = run_electrostatics_severe_testing_battery(false, false);
         let total_killed = prot.mutants_killed
             + lig.mutants_killed
             + hpc.mutants_killed
@@ -144,7 +147,8 @@ fn main() {
             + qual.mutants_killed
             + gnm.mutants_killed
             + pkt.mutants_killed
-            + ppi.mutants_killed;
+            + ppi.mutants_killed
+            + elec.mutants_killed;
         let total_mutants = prot.total_mutants
             + lig.total_mutants
             + hpc.total_mutants
@@ -162,7 +166,8 @@ fn main() {
             + qual.total_mutants
             + gnm.total_mutants
             + pkt.total_mutants
-            + ppi.total_mutants;
+            + ppi.total_mutants
+            + elec.total_mutants;
         let all_passed = prot.passed
             && lig.passed
             && hpc.passed
@@ -180,7 +185,8 @@ fn main() {
             && qual.passed
             && gnm.passed
             && pkt.passed
-            && ppi.passed;
+            && ppi.passed
+            && elec.passed;
         let s_mayo = total_killed as f64 / total_mutants as f64;
         if json_out {
             println!(
@@ -260,6 +266,10 @@ fn main() {
             println!(
                 " [18] Reference-Free PPI Shape Complementarity (Sc), PISA Delta^iG & Gap Index (Wave 73): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
                 ppi.passed, ppi.mutants_killed, ppi.total_mutants, ppi.mayo_severity_power, ppi.epistemic_demarcation_locked
+            );
+            println!(
+                " [19] Protein Electrostatics, pI, 3D Macrodipole & Chennamsetty SAP Developability (Wave 74): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+                elec.passed, elec.mutants_killed, elec.total_mutants, elec.mayo_severity_power, elec.epistemic_demarcation_locked
             );
             println!(
                 "  Combined Severe-Testing Power: {}/{} mutants killed (S_Mayo = {:.4}) · Elapsed: {:.2} ms",
@@ -2275,6 +2285,137 @@ fn main() {
         return;
     }
 
+    if args.len() >= 3 && args[1] == "audit-electrostatics" {
+        let model_path = &args[2];
+        let chain_opt = flag_value(&args, "--chain");
+        let ph: f64 = flag_value(&args, "--ph")
+            .and_then(|s| s.parse::<f64>().ok())
+            .unwrap_or(7.4);
+        let ionic_m: f64 = flag_value(&args, "--ionic-strength")
+            .and_then(|s| s.parse::<f64>().ok())
+            .unwrap_or(0.15);
+        let ro_crate_out = flag_value(&args, "--ro-crate");
+        let json_out = has_flag(&args, "--json");
+        let model_bytes = match fs::read(model_path) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", model_path, e);
+                std::process::exit(1);
+            }
+        };
+        let model_src = String::from_utf8_lossy(&model_bytes);
+        let digest = sha256_hex(&model_bytes);
+        let Some(rep) = audit_protein_electrostatics(&model_src, chain_opt, ph, ionic_m) else {
+            eprintln!("error: unable to parse protein structure (>=10 residues) or invalid pH/ionic strength for '{}'", model_path);
+            std::process::exit(2);
+        };
+        if let Some(rc_path) = ro_crate_out {
+            if rep.passed {
+                let summary = format!(
+                    "Verified protein electrostatics & SAP developability receipt for {} (scope={}, res={}, pI={:.2}, Q(pH {:.1})={:+.2}e, dipole={:.1} D, max_SAP={:.3} at {}, dev={:.3})",
+                    model_path, rep.chain_scope, rep.residues_audited, rep.isoelectric_point_pi,
+                    rep.ph, rep.net_charge_e, rep.dipole_magnitude_debye, rep.max_residue_sap,
+                    rep.max_sap_residue_label, rep.developability_score
+                );
+                let crate_name = std::path::Path::new(model_path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(model_path);
+                match build_ro_crate_metadata_json(
+                    crate_name,
+                    &model_bytes,
+                    "Alexei Lemos Cavalcante Ferreira",
+                    "0009-0009-0139-3700",
+                    &summary,
+                    "2026-12-02",
+                ) {
+                    Ok(rc_json) => {
+                        if let Err(e) = fs::write(rc_path, rc_json) {
+                            eprintln!("error: failed to write RO-Crate '{}': {}", rc_path, e);
+                            std::process::exit(1);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("error: RO-Crate gate rejected: {}", e);
+                        std::process::exit(2);
+                    }
+                }
+            }
+        }
+        if json_out {
+            println!(
+                "{{\"schema\":\"tupa.electrostatics-receipt.v1\",\"command\":\"audit-electrostatics\",\"version\":\"{}\",\"model\":\"{}\",\"sha256\":\"{}\",\"scope\":\"{}\",\"residues\":{},\"heavy_atoms\":{},\"disulfides\":{},\"ph\":{:.2},\"ionic_strength_m\":{:.3},\"net_charge_e\":{:.2},\"isoelectric_point_pi\":{:.2},\"dipole_debye\":{:.2},\"dipole_per_res_debye\":{:.2},\"total_sasa_a2\":{:.1},\"hydrophobic_surface_frac\":{:.3},\"mean_phi_kte\":{:.3},\"min_phi_kte\":{:.3},\"max_phi_kte\":{:.3},\"rms_phi_kte\":{:.3},\"pos_patch_a2\":{:.1},\"neg_patch_a2\":{:.1},\"pos_patch_frac\":{:.3},\"neg_patch_frac\":{:.3},\"max_residue_sap\":{:.3},\"max_sap_residue\":\"{}\",\"sap_positive_sum\":{:.2},\"sap_positive_per_res\":{:.3},\"sap_hotspots\":{},\"hydro_core_inversion\":{:.3},\"developability\":{:.3},\"classification\":\"{}\",\"passed\":{},\"elapsed_ms\":{:.3}}}",
+                VERSION,
+                json_escape(model_path),
+                digest,
+                json_escape(&rep.chain_scope),
+                rep.residues_audited,
+                rep.heavy_atoms_audited,
+                rep.disulfides_detected,
+                rep.ph,
+                rep.ionic_strength_m,
+                rep.net_charge_e,
+                rep.isoelectric_point_pi,
+                rep.dipole_magnitude_debye,
+                rep.dipole_per_residue_debye,
+                rep.total_sasa_a2,
+                rep.hydrophobic_surface_frac,
+                rep.mean_phi_kte,
+                rep.min_phi_kte,
+                rep.max_phi_kte,
+                rep.rms_phi_kte,
+                rep.pos_patch_area_a2,
+                rep.neg_patch_area_a2,
+                rep.pos_patch_frac,
+                rep.neg_patch_frac,
+                rep.max_residue_sap,
+                json_escape(&rep.max_sap_residue_label),
+                rep.sap_positive_sum,
+                rep.sap_positive_per_res,
+                rep.sap_hotspot_residues,
+                rep.hydro_core_inversion,
+                rep.developability_score,
+                rep.classification,
+                rep.passed,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — Protein Electrostatics, pI, 3D Macrodipole & SAP Developability Audit", VERSION);
+            println!(
+                "  Structure File  : {} (scope={}, {} res, {} heavy atoms, {} disulfides)",
+                model_path, rep.chain_scope, rep.residues_audited, rep.heavy_atoms_audited, rep.disulfides_detected
+            );
+            println!("  Model SHA-256   : {}", digest);
+            println!(
+                "  Titration & Dip : pH={:.2} (I={:.2} M) · Q={:+.2} e · pI={:.2} · dipole={:.1} D ({:.2} D/res)",
+                rep.ph, rep.ionic_strength_m, rep.net_charge_e, rep.isoelectric_point_pi,
+                rep.dipole_magnitude_debye, rep.dipole_per_residue_debye
+            );
+            println!(
+                "  Debye-Huckel    : SASA={:.1} A^2 (hyd={:.1}%) · Phi mean={:+.2} [min={:+.2}, max={:+.2}, rms={:.2}] kT/e · +patch={:.1}% ({:.0} A^2) · -patch={:.1}% ({:.0} A^2)",
+                rep.total_sasa_a2, rep.hydrophobic_surface_frac * 100.0,
+                rep.mean_phi_kte, rep.min_phi_kte, rep.max_phi_kte, rep.rms_phi_kte,
+                rep.pos_patch_frac * 100.0, rep.pos_patch_area_a2,
+                rep.neg_patch_frac * 100.0, rep.neg_patch_area_a2
+            );
+            println!(
+                "  SAP & Core Inv  : max_SAP={:.3} ({}) · SAP+={:.2} ({:.3}/res, {} hotspots) · core_inv={:+.3} · dev={:.3} ({})",
+                rep.max_residue_sap, rep.max_sap_residue_label,
+                rep.sap_positive_sum, rep.sap_positive_per_res, rep.sap_hotspot_residues,
+                rep.hydro_core_inversion, rep.developability_score, rep.classification
+            );
+            println!(
+                "  Elec/SAP Gate   : passed={} · Elapsed: {:.2} ms",
+                rep.passed,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        }
+        if !rep.passed {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "ro-crate" {
         let path = &args[2];
         let orcid = flag_value(&args, "--orcid").unwrap_or("0009-0009-0139-3700");
@@ -2654,9 +2795,10 @@ fn main() {
     let gnm = run_gnm_dynamics_severe_testing_battery(false, false);
     let pkt = run_binding_pocket_severe_testing_battery(false, false);
     let ppi = run_ppi_biophysics_severe_testing_battery(false, false);
-    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed && ens.passed && chem.passed && hb.passed && plif.passed && qual.passed && gnm.passed && pkt.passed && ppi.passed;
-    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed + chem.mutants_killed + hb.mutants_killed + plif.mutants_killed + qual.mutants_killed + gnm.mutants_killed + pkt.mutants_killed + ppi.mutants_killed;
-    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants + chem.total_mutants + hb.total_mutants + plif.total_mutants + qual.total_mutants + gnm.total_mutants + pkt.total_mutants + ppi.total_mutants;
+    let elec = run_electrostatics_severe_testing_battery(false, false);
+    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed && ens.passed && chem.passed && hb.passed && plif.passed && qual.passed && gnm.passed && pkt.passed && ppi.passed && elec.passed;
+    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed + chem.mutants_killed + hb.mutants_killed + plif.mutants_killed + qual.mutants_killed + gnm.mutants_killed + pkt.mutants_killed + ppi.mutants_killed + elec.mutants_killed;
+    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants + chem.total_mutants + hb.total_mutants + plif.total_mutants + qual.total_mutants + gnm.total_mutants + pkt.total_mutants + ppi.total_mutants + elec.total_mutants;
 
     println!("Tupã Epistemic Verifier v{} (100% std-Rust · Zero Cloud · GPL-3.0-or-later)", VERSION);
     println!("  • LogSumExp Cross-Entropy : {:.4} bits (τ*=0.43) vs {:.4} bits (raw τ=1.00)", ce_cal, ce_raw);

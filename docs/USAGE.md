@@ -1,4 +1,4 @@
-# Usage & API Guide (`tupa-epistemic-verifier v0.12.0`)
+# Usage & API Guide (`tupa-epistemic-verifier v0.13.0`)
 
 `tupa-epistemic-verifier` builds cleanly with zero external crates (`[dependencies]` is empty) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (with stable `extern "C"` WebAssembly exports), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`).
 
@@ -17,7 +17,7 @@ cargo run --release -- riemann-audit
 # Audit an untrusted Lean 4 file against soundness holes & toolchain advisories
 cargo run --release -- audit-lean path/to/Solution.lean --toolchain leanprover/lean4:v4.33.1
 
-# Offline biomolecular, HPC, CASP16, CAPRI, RNA/DNA, assembly, Engh-Huber/omega, PDB/ensemble, chemistry, DSSP/SASA, PLIF, quality, GNM dynamics, pocket & PPI battery (90/90 mutants, S_Mayo = 1.0000)
+# Offline biomolecular, HPC, CASP16, CAPRI, RNA/DNA, assembly, Engh-Huber/omega, PDB/ensemble, chemistry, DSSP/SASA, PLIF, quality, GNM dynamics, pocket, PPI & electrostatics/SAP battery (95/95 mutants, S_Mayo = 1.0000)
 cargo run --release -- structural-selftest
 
 # Reproducible O(N^2) vs 3D spatial voxel SoA & multi-core lock-free work-stealing benchmarks
@@ -64,6 +64,9 @@ cargo run --release -- audit-pocket 1HSG.cif --ligand MK1 --require-druggable --
 
 # Audit reference-free protein-protein interfaces: Lawrence-Colman Sc, PDBePISA Delta^iG & BSA, Fleming-Rose Delta-BUNS, salt bridges & Jones-Thornton gap index
 cargo run --release -- audit-ppi 1BRS.cif --chains A:D --ro-crate ppi-ro-crate.json --json
+
+# Audit protein electrostatics, disulfide-aware pI, 3D macrodipole, screened Debye-Huckel surface potential & Chennamsetty SAP developability
+cargo run --release -- audit-electrostatics 1LYZ.cif --chain A --ph 7.4 --ionic-strength 0.15 --ro-crate elec-ro-crate.json --json
 
 # Emit a fail-closed W3C RO-Crate 1.1 JSON-LD provenance manifest (FIPS 180-4 SHA-256 + ISO 7064 ORCID guard)
 cargo run --release -- ro-crate pdb_00001urn.cif --out ro-crate-metadata.json

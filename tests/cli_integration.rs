@@ -86,6 +86,7 @@ fn test_cli_help_selftest_and_benchmarks() {
     assert!(help_out.contains("audit-dynamics"));
     assert!(help_out.contains("audit-pocket"));
     assert!(help_out.contains("audit-ppi"));
+    assert!(help_out.contains("audit-electrostatics"));
     assert!(help_out.contains("ro-crate"));
     assert!(help_out.contains("audit-shard"));
     assert!(help_out.contains("bench-spatial"));
@@ -94,12 +95,12 @@ fn test_cli_help_selftest_and_benchmarks() {
     let st = Command::new(bin_path()).arg("structural-selftest").output().expect("selftest");
     assert!(st.status.success(), "stderr: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("90/90 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
+    assert!(st_out.contains("95/95 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
 
     let st_json = Command::new(bin_path()).args(["structural-selftest", "--json"]).output().expect("selftest json");
     assert!(st_json.status.success());
     let sj = String::from_utf8_lossy(&st_json.stdout);
-    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":90"), "got: {}", sj);
+    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":95"), "got: {}", sj);
 
     let bs = Command::new(bin_path())
         .args(["bench-spatial", "--residues", "128"])
@@ -1019,6 +1020,75 @@ fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
     let ppi_bad_out = String::from_utf8_lossy(&ppi_bad.stdout);
     assert_eq!(ppi_bad.status.code(), Some(2), "clashing PPI must fail closed exit 2: out={}", ppi_bad_out);
     assert!(ppi_bad_out.contains("\"plausible_interfaces\":0") && ppi_bad_out.contains("\"passed\":false"), "got: {}", ppi_bad_out);
+
+    // Wave 74 audit-electrostatics CLI positive (soluble globular mini-protein + RO-Crate) + fail-closed inside-out hydrophobic inversion
+    let el_ok_p = dir.join("elec_ok.cif");
+    let el_bad_p = dir.join("elec_inv.cif");
+    let el_rc_p = dir.join("elec_ro_crate.json");
+    let build_el_cif = |invert: bool| -> String {
+        let mut s = String::from(
+            "data_W74_CLI\nloop_\n\
+             _atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n\
+             _atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n\
+             _atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n\
+             _atom_site.occupancy\n_atom_site.B_iso_or_equiv\n\
+             _atom_site.type_symbol\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n",
+        );
+        let ga = core::f64::consts::PI * (3.0 - 5.0f64.sqrt());
+        let mut seq = 1i32;
+        for (n_pts, rad, is_core) in [(16usize, 3.2f64, true), (32usize, 7.6f64, false)] {
+            for k in 0..n_pts {
+                let z = 1.0 - (2.0 * (k as f64) + 1.0) / (n_pts as f64);
+                let rxy = (1.0 - z * z).max(0.0).sqrt();
+                let (st, ct) = (ga * (k as f64)).sin_cos();
+                let u = [rxy * ct, rxy * st, z];
+                let comp = if is_core {
+                    if invert { ["LYS", "ASP", "ARG", "GLU"][k % 4] } else { ["LEU", "ILE", "PHE", "LEU"][k % 4] }
+                } else if invert {
+                    ["PHE", "TRP", "ILE", "LEU"][k % 4]
+                } else {
+                    ["SER", "LYS", "THR", "ASP", "GLN", "ARG", "ASN", "GLU"][k % 8]
+                };
+                let ca = [u[0] * rad, u[1] * rad, u[2] * rad];
+                let cb = [u[0] * (rad + 1.52), u[1] * (rad + 1.52), u[2] * (rad + 1.52)];
+                let cg = [u[0] * (rad + 2.85), u[1] * (rad + 2.85), u[2] * (rad + 2.85)];
+                s.push_str(&format!("ATOM N . {comp} A {seq} {:.3} {:.3} {:.3} 1.00 18.0 N {seq} A 1\n", ca[0] - 1.0, ca[1], ca[2]));
+                s.push_str(&format!("ATOM CA . {comp} A {seq} {:.3} {:.3} {:.3} 1.00 18.0 C {seq} A 1\n", ca[0], ca[1], ca[2]));
+                s.push_str(&format!("ATOM CB . {comp} A {seq} {:.3} {:.3} {:.3} 1.00 18.0 C {seq} A 1\n", cb[0], cb[1], cb[2]));
+                match comp {
+                    "LYS" | "ARG" => s.push_str(&format!("ATOM NZ . {comp} A {seq} {:.3} {:.3} {:.3} 1.00 18.0 N {seq} A 1\n", cg[0], cg[1], cg[2])),
+                    "ASP" | "GLU" => s.push_str(&format!("ATOM OD1 . {comp} A {seq} {:.3} {:.3} {:.3} 1.00 18.0 O {seq} A 1\n", cg[0], cg[1], cg[2])),
+                    "PHE" | "TRP" | "ILE" | "LEU" => {
+                        s.push_str(&format!("ATOM CG . {comp} A {seq} {:.3} {:.3} {:.3} 1.00 18.0 C {seq} A 1\n", cg[0], cg[1], cg[2]));
+                        s.push_str(&format!("ATOM CD1 . {comp} A {seq} {:.3} {:.3} {:.3} 1.00 18.0 C {seq} A 1\n", cg[0] + 1.2 * u[0], cg[1] + 1.2 * u[1], cg[2] + 1.2 * u[2]));
+                    }
+                    _ => s.push_str(&format!("ATOM OG . {comp} A {seq} {:.3} {:.3} {:.3} 1.00 18.0 O {seq} A 1\n", cg[0], cg[1], cg[2])),
+                }
+                seq += 1;
+            }
+        }
+        s.push_str("#\n");
+        s
+    };
+    fs::write(&el_ok_p, build_el_cif(false)).expect("write elec ok");
+    fs::write(&el_bad_p, build_el_cif(true)).expect("write elec bad");
+
+    let el_ok = Command::new(bin_path())
+        .args(["audit-electrostatics", el_ok_p.to_str().unwrap(), "--chain", "A", "--ro-crate", el_rc_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-electrostatics ok");
+    let el_ok_out = String::from_utf8_lossy(&el_ok.stdout);
+    assert!(el_ok.status.success(), "elec ok failed: out={} err={}", el_ok_out, String::from_utf8_lossy(&el_ok.stderr));
+    assert!(el_ok_out.contains("\"schema\":\"tupa.electrostatics-receipt.v1\"") && el_ok_out.contains("\"passed\":true"), "got: {}", el_ok_out);
+    assert!(fs::read_to_string(&el_rc_p).expect("read elec ro-crate").contains("https://w3id.org/ro/crate/1.1/context"));
+
+    let el_bad = Command::new(bin_path())
+        .args(["audit-electrostatics", el_bad_p.to_str().unwrap(), "--chain", "A", "--json"])
+        .output()
+        .expect("audit-electrostatics bad");
+    let el_bad_out = String::from_utf8_lossy(&el_bad.stdout);
+    assert_eq!(el_bad.status.code(), Some(2), "inside-out hydrophobic inversion must fail closed exit 2: out={}", el_bad_out);
+    assert!(el_bad_out.contains("\"passed\":false"), "got: {}", el_bad_out);
 
     let _ = fs::remove_dir_all(&dir);
 }

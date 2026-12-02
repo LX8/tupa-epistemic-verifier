@@ -8,6 +8,17 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 All notable changes to `tupa-epistemic-verifier` are documented in this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), FSFE [REUSE 3.3](https://reuse.software/), and Mayo severe-testing power $S_{\mathrm{Mayo}} = 1.0000$ across planted negative-control mutants.
 
+## [0.13.0] — 2026-12-02
+
+### Added
+- **Modular Protein Electrostatics, pI, 3D Macrodipole & SAP Developability Auditor (`src/electrostatics.rs`, CLI `audit-electrostatics`):**
+  - Disulfide-aware Henderson–Hasselbalch titration curve $Q(\mathrm{pH})$ and exact 64-step bisection isoelectric point ($\mathrm{pI}$), excluding disulfide-bonded `CYS SG--SG` from free-thiol ionization.
+  - **Felder et al. (2007)** $SO(3)$-invariant 3D center-of-mass macrodipole moment ($\boldsymbol{\mu}$ in Debye, `10.1093/nar/gkm307`), catching neutral-net-charge hemispheric bipolar charge segregation.
+  - **Honig & Nicholls (1995)** screened Debye–Hückel electrostatic surface potential $\Phi(\mathbf{x})$ ($k_B T / e$, $\ell_B = 7.135\,\text{\AA}$, $I = 150\,\mathrm{mM}$) on exact $O(N)$ `SpatialVoxelGrid3D` Shrake–Rupley Connolly surface dots, plus **Raybould et al. (2019)** TAP positive/negative electrostatic patch fractions (`10.1126/science.7761829`, `10.1073/pnas.1810576116`).
+  - **Chennamsetty et al. (2009)** / **Black & Mould (1991)** Spatial Aggregation Propensity (`SAP`, $R = 5.0\,\text{\AA}$) and hydrophobic core-inversion guard (`10.1073/pnas.0904191106`, `10.1016/0003-2697(91)90045-U`).
+  - **Battery #19 (`95/95` severe-testing mutants killed, $S_{\mathrm{Mayo}} = 1.0000$)** and **17th live WebAssembly C-ABI export** (`wasm_protein_developability_score`, `wasm_verifier_version_hex() = 0x000D_0000`).
+  - Live RCSB PDB validation (`100%` `.cif`/`.pdb` bit-parity): Ubiquitin `1UBQ` (`pI=7.02`, `max_SAP=0.402` at `VAL70`, `dev=0.988`), Lysozyme `1LYZ` (`4` disulfides, `pI=10.87`, `Q=+7.83e`, `dev=0.984`), Barnase `1BRS A` (`pI=9.16`) vs. Barstar `1BRS D` (`pI=4.45`), U1A `1URN A` (`pI=10.34`, `dipole=329.3 D`, `+patch=234 Å²`), and water-insoluble Crambin `1CRN` (`60.4%` hydrophobic surface, `core_inv=+0.101`, fail-closed exit `2`).
+
 ## [0.12.0] — 2026-12-02
 
 ### Added
