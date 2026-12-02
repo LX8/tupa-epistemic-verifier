@@ -1052,8 +1052,8 @@ elab "kexactB" t:term : tactic => do
 
     #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
-        assert_eq!(wasm_verifier_version_hex(), 0x000A_0000);
-        assert_eq!(wasm_structural_severe_testing_selftest(0), 80);
+        assert_eq!(wasm_verifier_version_hex(), 0x000B_0000);
+        assert_eq!(wasm_structural_severe_testing_selftest(0), 85);
         assert!(wasm_structural_severe_testing_selftest(1) < 0);
         assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
         assert!((wasm_tm_score_d0(100) - tm_score_d0(100)).abs() < 1.0e-12);
@@ -1084,6 +1084,9 @@ elab "kexactB" t:term : tactic => do
         assert_eq!(wasm_gnm_flory_dynamics_class(0.85, 1.05, 0.15), 1);
         assert_eq!(wasm_gnm_flory_dynamics_class(0.18, 1.25, 0.35), 2);
         assert_eq!(wasm_gnm_flory_dynamics_class(-0.1, 1.0, 0.1), -1);
+        assert!(wasm_pocket_druggability_score(450.0, 0.78, 0.68) > 0.85);
+        assert!(wasm_pocket_druggability_score(90.0, 0.50, 0.20) < 0.20);
+        assert!(wasm_pocket_druggability_score(-5.0, 0.7, 0.6) < 0.0);
         assert!((wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0).abs() < 1.0e-12);
         assert!(wasm_tsallis_two_class_bits(0.9, 2.0) < wasm_tsallis_two_class_bits(0.1, 2.0));
     }
@@ -1324,19 +1327,19 @@ pub fn build_ro_crate_metadata_json(
 // WebAssembly / C-ABI Stable Exports (`wasm32-unknown-unknown` & FFI)
 // =============================================================================
 
-/// Packed semantic version (`0x00MM_mmpp` -> `0x000A_0000` for `v0.10.0`).
+/// Packed semantic version (`0x00MM_mmpp` -> `0x000B_0000` for `v0.11.0`).
 #[no_mangle]
 pub extern "C" fn wasm_verifier_version_hex() -> u32 {
-    0x000A_0000
+    0x000B_0000
 }
 
-/// Runs all sixteen biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
+/// Runs all seventeen biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
 /// CAPRI/DockQ v2 multimer, RNA/DNA nucleic-acid, universal assembly, Engh-Huber/omega shard,
 /// PDB v3.3 / conformational ensemble, all-atom MolProbity/BVS, DSSP H-bond/SASA/BUNS,
 /// PLIF protein-ligand interaction / covalent warhead, structure quality / RCO / WCN /
-/// B-factor / occupancy, and GNM elastic-network / Fiedler / Flory dynamics severe-testing
-/// batteries (Waves 56–71).
-/// Returns total mutants killed (`80`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
+/// B-factor / occupancy, GNM elastic-network / Fiedler / Flory dynamics, and ligand-free 3D
+/// binding-pocket / cavity / druggability severe-testing batteries (Waves 56–72).
+/// Returns total mutants killed (`85`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
 #[no_mangle]
 pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> i32 {
     let fault = allow_faults != 0;
@@ -1356,6 +1359,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
     let b14 = run_plif_and_covalent_severe_testing_battery(fault, false);
     let b15 = run_structure_quality_severe_testing_battery(fault, false);
     let b16 = run_gnm_dynamics_severe_testing_battery(fault, false);
+    let b17 = run_binding_pocket_severe_testing_battery(fault, false);
     if fault
         || !b1.passed
         || !b2.passed
@@ -1373,6 +1377,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         || !b14.passed
         || !b15.passed
         || !b16.passed
+        || !b17.passed
     {
         return -1;
     }
@@ -1391,7 +1396,19 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         + b13.mutants_killed
         + b14.mutants_killed
         + b15.mutants_killed
-        + b16.mutants_killed) as i32
+        + b16.mutants_killed
+        + b17.mutants_killed) as i32
+}
+
+/// SiteMap (Halgren 2009) / DoGSiteScorer (Volkamer 2012) continuous binding-pocket druggability
+/// score in `[0.0, 1.0]` from `(volume_a3, mean_enclosure, hydrophobic_frac)` (`-1.0` if invalid).
+#[no_mangle]
+pub extern "C" fn wasm_pocket_druggability_score(
+    volume_a3: f64,
+    mean_enclosure: f64,
+    hydrophobic_frac: f64,
+) -> f64 {
+    pocket_druggability_score(volume_a3, mean_enclosure, hydrophobic_frac)
 }
 
 /// GNM Fiedler algebraic connectivity & Dima–Thirumalai (2004) Flory compactness/asphericity

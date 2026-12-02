@@ -11780,16 +11780,25 @@ pub fn symmetric_eigen_householder_ql(n: usize, a: &[f64]) -> (Vec<f64>, Vec<f64
     d[0] = 0.0;
     e[0] = 0.0;
 
-    // Accumulate orthogonal transformation matrix Q
+    // Accumulate orthogonal transformation matrix Q (BLAS-2 row-contiguous inner loops)
+    let mut g_buf = vec![0.0f64; n];
     for i in 0..n {
         if d[i] != 0.0 {
-            for j in 0..i {
-                let mut g = 0.0f64;
-                for k in 0..i {
-                    g += z[i * n + k] * z[k * n + j];
+            for v in g_buf.iter_mut().take(i) {
+                *v = 0.0;
+            }
+            for k in 0..i {
+                let zik = z[i * n + k];
+                let row_k = &z[k * n..k * n + i];
+                for j in 0..i {
+                    g_buf[j] += zik * row_k[j];
                 }
-                for k in 0..i {
-                    z[k * n + j] -= g * z[k * n + i];
+            }
+            for k in 0..i {
+                let zki = z[k * n + i];
+                let row_k = &mut z[k * n..k * n + i];
+                for j in 0..i {
+                    row_k[j] -= zki * g_buf[j];
                 }
             }
         }
@@ -11801,7 +11810,15 @@ pub fn symmetric_eigen_householder_ql(n: usize, a: &[f64]) -> (Vec<f64>, Vec<f64
         }
     }
 
-    // 2. Implicit-shift QL diagonalization (tql2)
+    // Transpose Q -> zt (each eigenvector column becomes a contiguous row for SIMD tql2)
+    let mut zt = vec![0.0f64; n * n];
+    for r in 0..n {
+        for c in 0..n {
+            zt[c * n + r] = z[r * n + c];
+        }
+    }
+
+    // 2. Implicit-shift QL diagonalization (tql2, cache-contiguous row Givens rotations)
     for i in 1..n {
         e[i - 1] = e[i];
     }
@@ -11866,11 +11883,14 @@ pub fn symmetric_eigen_householder_ql(n: usize, a: &[f64]) -> (Vec<f64>, Vec<f64
                         p = c * d[i] - s * g_i;
                         d[i + 1] = h_i + s * (c * g_i + s * d[i]);
                     }
+                    let (left, right) = zt.split_at_mut((i + 1) * n);
+                    let row_i = &mut left[i * n..(i + 1) * n];
+                    let row_ip1 = &mut right[..n];
                     for k in 0..n {
-                        let hk = z[k * n + i + 1];
-                        let zk = z[k * n + i];
-                        z[k * n + i + 1] = s * zk + c * hk;
-                        z[k * n + i] = c * zk - s * hk;
+                        let zk = row_i[k];
+                        let hk = row_ip1[k];
+                        row_ip1[k] = s * zk + c * hk;
+                        row_i[k] = c * zk - s * hk;
                     }
                 }
                 p = -s * s2 * c3 * el1 * e[l] / dl1;
@@ -11885,7 +11905,7 @@ pub fn symmetric_eigen_householder_ql(n: usize, a: &[f64]) -> (Vec<f64>, Vec<f64
         e[l] = 0.0;
     }
 
-    // 3. Sort eigenvalues & eigenvector columns ascending
+    // 3. Sort eigenvalues & eigenvector rows ascending, then transpose back to column-eigenvector z
     for i in 0..(n - 1) {
         let mut min_idx = i;
         let mut min_val = d[i];
@@ -11897,9 +11917,14 @@ pub fn symmetric_eigen_householder_ql(n: usize, a: &[f64]) -> (Vec<f64>, Vec<f64
         }
         if min_idx != i {
             d.swap(i, min_idx);
-            for k in 0..n {
-                z.swap(k * n + i, k * n + min_idx);
-            }
+            let (left, right) = zt.split_at_mut(min_idx * n);
+            left[i * n..(i + 1) * n].swap_with_slice(&mut right[..n]);
+        }
+    }
+
+    for r in 0..n {
+        for c in 0..n {
+            z[r * n + c] = zt[c * n + r];
         }
     }
 
@@ -12061,19 +12086,80 @@ pub fn audit_gnm_dynamics(
     };
     let min_gyration_eig_frac = if tr > 1.0e-12 { mu0 / tr } else { 0.0 };
 
-    // 2. Kirchhoff contact graph (R_c = cutoff, default 7.0 A) + BFS connected components
+    // 2. O(N) SpatialVoxelGrid3D Kirchhoff contact graph (R_c = cutoff, default 7.0 A) + BFS components
     let c2 = cutoff * cutoff;
     let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n];
     let mut contact_edges = 0usize;
-    for i in 0..n {
-        for j in (i + 1)..n {
-            let dx = coords[i][0] - coords[j][0];
-            let dy = coords[i][1] - coords[j][1];
-            let dz = coords[i][2] - coords[j][2];
-            if dx * dx + dy * dy + dz * dz <= c2 {
-                adj[i].push(j);
-                adj[j].push(i);
-                contact_edges += 1;
+    let soa_ca = SoaCoords3D {
+        xs: coords.iter().map(|p| p[0]).collect(),
+        ys: coords.iter().map(|p| p[1]).collect(),
+        zs: coords.iter().map(|p| p[2]).collect(),
+    };
+    if let Some(grid) = SpatialVoxelGrid3D::build(&soa_ca, cutoff) {
+        for cid in 0..grid.n_cells() {
+            let [cx, cy, cz] = grid.cell_coords[cid];
+            let (a0, a1) = grid.cell_range(cid);
+            for dz in -1i32..=1 {
+                let nz_i = cz as i32 + dz;
+                if nz_i < 0 { continue; }
+                for dy in -1i32..=1 {
+                    let ny_i = cy as i32 + dy;
+                    if ny_i < 0 { continue; }
+                    for dx in -1i32..=1 {
+                        let nx_i = cx as i32 + dx;
+                        if nx_i < 0 { continue; }
+                        if let Some(ncid) = grid.lookup_cell(nx_i as u32, ny_i as u32, nz_i as u32) {
+                            if ncid < cid {
+                                continue;
+                            }
+                            let (b0, b1) = grid.cell_range(ncid);
+                            if ncid == cid {
+                                for p_i in a0..a1 {
+                                    let i = grid.atom_indices[p_i] as usize;
+                                    for p_j in (p_i + 1)..a1 {
+                                        let j = grid.atom_indices[p_j] as usize;
+                                        let d2 = (coords[i][0] - coords[j][0]).powi(2)
+                                            + (coords[i][1] - coords[j][1]).powi(2)
+                                            + (coords[i][2] - coords[j][2]).powi(2);
+                                        if d2 <= c2 {
+                                            adj[i].push(j);
+                                            adj[j].push(i);
+                                            contact_edges += 1;
+                                        }
+                                    }
+                                }
+                            } else {
+                                for p_i in a0..a1 {
+                                    let i = grid.atom_indices[p_i] as usize;
+                                    for p_j in b0..b1 {
+                                        let j = grid.atom_indices[p_j] as usize;
+                                        let d2 = (coords[i][0] - coords[j][0]).powi(2)
+                                            + (coords[i][1] - coords[j][1]).powi(2)
+                                            + (coords[i][2] - coords[j][2]).powi(2);
+                                        if d2 <= c2 {
+                                            adj[i].push(j);
+                                            adj[j].push(i);
+                                            contact_edges += 1;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        for i in 0..n {
+            for j in (i + 1)..n {
+                let d2 = (coords[i][0] - coords[j][0]).powi(2)
+                    + (coords[i][1] - coords[j][1]).powi(2)
+                    + (coords[i][2] - coords[j][2]).powi(2);
+                if d2 <= c2 {
+                    adj[i].push(j);
+                    adj[j].push(i);
+                    contact_edges += 1;
+                }
             }
         }
     }
@@ -12406,6 +12492,963 @@ pub fn run_gnm_dynamics_severe_testing_battery(
         && m5.min_gyration_eig_frac < 0.01;
 
     let locked = !allow_connectivity_flory_fault && !allow_calibration_volume_fault;
+    let mutants_killed = [m1_caught, m2_caught, m3_caught, m4_caught, m5_caught]
+        .iter()
+        .filter(|&&b| b)
+        .count();
+    let s_mayo = mutants_killed as f64 / 5.0;
+
+    StructuralSevereTestReceipt {
+        positive_control_ok: pos_ok,
+        mutants_killed,
+        total_mutants: 5,
+        mayo_severity_power: s_mayo,
+        epistemic_demarcation_locked: locked,
+        passed: pos_ok && mutants_killed == 5 && locked,
+    }
+}
+
+// =============================================================================
+// Wave 72: Ligand-Free 3D Binding-Pocket, Cavity/Void & Druggability Auditor
+//          (LIGSITE 7-Axis PSP: Hendlich, Rippmann & Barnickel 1997;
+//           Fpocket: Le Guilloux et al. 2009; SiteMap: Halgren 2009;
+//           DoGSiteScorer: Volkamer et al. 2012)
+// =============================================================================
+
+/// One discovered solvent-accessible 3D binding pocket candidate ranked by druggability/size.
+#[derive(Debug, Clone)]
+pub struct PocketCandidate {
+    pub rank: usize,
+    pub voxel_count: usize,
+    pub volume_a3: f64,
+    pub centroid: [f64; 3],
+    pub mean_enclosure: f64,
+    pub lining_atoms: usize,
+    pub lining_residues: usize,
+    pub hydrophobic_atom_frac: f64,
+    pub polar_atom_frac: f64,
+    pub charged_residues: usize,
+    pub aromatic_residues: usize,
+    pub druggability_score: f64,
+    pub druggable_class: &'static str,
+    pub ligand_dcc_a: Option<f64>,
+    pub ligand_coverage: Option<f64>,
+}
+
+/// Complete Wave 72 blind binding-pocket, internal sealed vacuum-void & druggability report.
+#[derive(Debug, Clone)]
+pub struct PocketAuditReport {
+    pub chain_scope: String,
+    pub protein_atoms_audited: usize,
+    pub grid_spacing_a: f64,
+    pub grid_dims: [usize; 3],
+    pub pockets_found: usize,
+    pub druggable_pockets: usize,
+    pub top_pocket_volume_a3: f64,
+    pub top_druggability_score: f64,
+    pub sealed_void_count: usize,
+    pub largest_sealed_void_a3: f64,
+    pub total_sealed_void_a3: f64,
+    pub ref_ligand_comp: Option<String>,
+    pub ref_ligand_atoms: usize,
+    pub best_ligand_dcc_a: Option<f64>,
+    pub best_ligand_coverage: Option<f64>,
+    pub best_ligand_pocket_rank: Option<usize>,
+    pub pockets: Vec<PocketCandidate>,
+    pub pocket_audit_passed: bool,
+}
+
+/// Calibrated SiteMap (Halgren 2009) / DoGSiteScorer (Volkamer 2012) continuous druggability
+/// score in `[0.0, 1.0]` from pocket volume (`A^3`), LIGSITE mean enclosure (`[0, 1]`), and
+/// hydrophobic lining-atom fraction (`[0, 1]`). Returns `-1.0` on invalid / NaN inputs.
+pub fn pocket_druggability_score(
+    volume_a3: f64,
+    mean_enclosure: f64,
+    hydrophobic_frac: f64,
+) -> f64 {
+    if !volume_a3.is_finite()
+        || !mean_enclosure.is_finite()
+        || !hydrophobic_frac.is_finite()
+        || volume_a3 < 0.0
+        || !(0.0..=1.0).contains(&mean_enclosure)
+        || !(0.0..=1.0).contains(&hydrophobic_frac)
+    {
+        return -1.0;
+    }
+    if volume_a3 < 1.0e-6 {
+        return 0.0;
+    }
+    let v_term = if volume_a3 <= 450.0 {
+        (volume_a3 / 450.0).clamp(0.0, 1.0)
+    } else if volume_a3 <= 2200.0 {
+        1.0
+    } else {
+        (1.0 - (volume_a3 - 2200.0) / 6000.0).clamp(0.4, 1.0)
+    };
+    let e_term = ((mean_enclosure - 0.45) / 0.45).clamp(0.0, 1.0);
+    let h_term = if (0.50..=0.85).contains(&hydrophobic_frac) {
+        1.0
+    } else if hydrophobic_frac < 0.50 {
+        (hydrophobic_frac / 0.50).clamp(0.0, 1.0)
+    } else {
+        (1.0 - (hydrophobic_frac - 0.85) / 0.25).clamp(0.35, 1.0)
+    };
+    let z = 2.6 * v_term + 2.4 * e_term + 2.2 * h_term - 3.6;
+    1.0 / (1.0 + (-z).exp())
+}
+
+/// Runs a 100% blind, zero-dependency 3D LIGSITE 7-axis PSP binding-pocket, internal sealed
+/// vacuum-void & SiteMap/DoGSiteScorer druggability audit on any mmCIF or legacy PDB v3.3 file.
+/// Bound ligands (`HETATM`) and solvent are stripped before pocket detection; if `ref_ligand_comp`
+/// is supplied, post-hoc blind recovery (`DCC` centroid distance & atom coverage) is evaluated.
+pub fn audit_binding_pockets(
+    model_src: &str,
+    chain_opt: Option<&str>,
+    ref_ligand_comp: Option<&str>,
+    require_druggable: bool,
+) -> Option<PocketAuditReport> {
+    let _norm = ensure_mmcif(model_src);
+    let mmcif_text = _norm.as_ref();
+
+    struct ProtAtom {
+        pos: [f64; 3],
+        r_vdw: f64,
+        apolar: bool,
+        chain: String,
+        seq_id: i32,
+        comp: String,
+    }
+
+    let mut prot_atoms: Vec<ProtAtom> = Vec::new();
+    let mut lig_coords: Vec<[f64; 3]> = Vec::new();
+    let mut first_lig_key: Option<(String, i32)> = None;
+    let target_lig_up = ref_ligand_comp.map(|s| s.trim().to_ascii_uppercase());
+
+    let mut in_loop = false;
+    let mut reading_headers = false;
+    let mut in_rows = false;
+    let mut headers: Vec<&str> = Vec::new();
+    let (mut idx_group, mut idx_atom, mut idx_comp) = (None, None, None);
+    let (mut idx_label_asym, mut idx_auth_asym, mut idx_label_seq, mut idx_auth_seq) =
+        (None, None, None, None);
+    let (mut idx_alt, mut idx_x, mut idx_y, mut idx_z, mut idx_elem, mut idx_model) =
+        (None, None, None, None, None, None);
+
+    for raw_line in mmcif_text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line == "loop_" {
+            if in_rows {
+                break;
+            }
+            in_loop = true;
+            reading_headers = false;
+            headers.clear();
+            continue;
+        }
+        if in_loop && line.starts_with('_') {
+            if line.starts_with("_atom_site.") {
+                reading_headers = true;
+                headers.push(line);
+            } else if reading_headers {
+                in_loop = false;
+                reading_headers = false;
+                headers.clear();
+            } else {
+                in_loop = false;
+            }
+            continue;
+        }
+        if reading_headers && !line.starts_with('_') {
+            reading_headers = false;
+            in_loop = false;
+            in_rows = true;
+            for (i, h) in headers.iter().enumerate() {
+                match *h {
+                    "_atom_site.group_PDB" => idx_group = Some(i),
+                    "_atom_site.label_atom_id" => idx_atom = Some(i),
+                    "_atom_site.label_comp_id" => idx_comp = Some(i),
+                    "_atom_site.label_asym_id" => idx_label_asym = Some(i),
+                    "_atom_site.auth_asym_id" => idx_auth_asym = Some(i),
+                    "_atom_site.label_seq_id" => idx_label_seq = Some(i),
+                    "_atom_site.auth_seq_id" => idx_auth_seq = Some(i),
+                    "_atom_site.label_alt_id" => idx_alt = Some(i),
+                    "_atom_site.Cartn_x" => idx_x = Some(i),
+                    "_atom_site.Cartn_y" => idx_y = Some(i),
+                    "_atom_site.Cartn_z" => idx_z = Some(i),
+                    "_atom_site.type_symbol" => idx_elem = Some(i),
+                    "_atom_site.pdbx_PDB_model_num" => idx_model = Some(i),
+                    _ => {}
+                }
+            }
+        }
+        if in_rows {
+            if line.starts_with('#') || line.starts_with("data_") || line.starts_with('_') {
+                break;
+            }
+            let toks = split_mmcif_tokens(line);
+            if toks.len() < headers.len() {
+                continue;
+            }
+            if let Some(im) = idx_model {
+                if toks[im] != "1" {
+                    continue;
+                }
+            }
+            if let Some(ia) = idx_alt {
+                let alt = toks[ia];
+                if alt != "." && alt != "?" && alt != "A" {
+                    continue;
+                }
+            }
+            let (Some(ix), Some(iy), Some(iz)) = (idx_x, idx_y, idx_z) else {
+                continue;
+            };
+            let (Ok(x), Ok(y), Ok(z)) = (
+                toks[ix].parse::<f64>(),
+                toks[iy].parse::<f64>(),
+                toks[iz].parse::<f64>(),
+            ) else {
+                continue;
+            };
+            if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+                continue;
+            }
+            let grp = idx_group.map(|i| toks[i]).unwrap_or("ATOM");
+            let atom_name = idx_atom.map(|i| toks[i]).unwrap_or("");
+            let comp_up = idx_comp.map(|i| toks[i]).unwrap_or("").to_ascii_uppercase();
+            let elem_raw = idx_elem.map(|i| toks[i]).unwrap_or("");
+            let elem = if !elem_raw.is_empty() && elem_raw != "." && elem_raw != "?" {
+                elem_raw.to_ascii_uppercase()
+            } else {
+                atom_name.chars().take(1).collect::<String>().to_ascii_uppercase()
+            };
+            if elem == "H" || elem == "D" {
+                continue;
+            }
+            let ch = idx_auth_asym
+                .map(|i| toks[i])
+                .filter(|&s| s != "." && s != "?")
+                .or_else(|| idx_label_asym.map(|i| toks[i]))
+                .unwrap_or("A")
+                .to_string();
+            let seq_id = idx_auth_seq
+                .map(|i| toks[i])
+                .filter(|&s| s != "." && s != "?")
+                .or_else(|| idx_label_seq.map(|i| toks[i]))
+                .unwrap_or("0")
+                .parse::<i32>()
+                .unwrap_or(0);
+
+            if let Some(ref want_lig) = target_lig_up {
+                if grp == "HETATM" && comp_up == *want_lig {
+                    if let Some(ch_f) = chain_opt {
+                        if ch != ch_f {
+                            // still allow ligand in separate chain if protein chain filter is set
+                            // only skip if we already locked a ligand in the requested chain
+                            if let Some((ref fc, _)) = first_lig_key {
+                                if fc == ch_f {
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+                    let key = (ch.clone(), seq_id);
+                    if first_lig_key.is_none() {
+                        first_lig_key = Some(key.clone());
+                    }
+                    if first_lig_key.as_ref() == Some(&key) {
+                        lig_coords.push([x, y, z]);
+                    }
+                    continue;
+                }
+            }
+
+            if grp == "ATOM" && (is_standard_chiral_l_amino_acid(&comp_up) || comp_up == "GLY") {
+                if let Some(ch_f) = chain_opt {
+                    if ch != ch_f {
+                        continue;
+                    }
+                }
+                let apolar = (elem == "C" && atom_name != "C") || elem == "S";
+                prot_atoms.push(ProtAtom {
+                    pos: [x, y, z],
+                    r_vdw: bondi_vdw_radius_elem(&elem),
+                    apolar,
+                    chain: ch,
+                    seq_id,
+                    comp: comp_up,
+                });
+            }
+        }
+    }
+
+    if prot_atoms.len() < 20 {
+        return None;
+    }
+
+    // 1. Adaptive deterministic 3D lattice covering protein bounding box + 3.0 A pad
+    let mut bb_min = [f64::INFINITY; 3];
+    let mut bb_max = [f64::NEG_INFINITY; 3];
+    for a in &prot_atoms {
+        for d in 0..3 {
+            bb_min[d] = bb_min[d].min(a.pos[d]);
+            bb_max[d] = bb_max[d].max(a.pos[d]);
+        }
+    }
+    let pad = 3.0;
+    for d in 0..3 {
+        bb_min[d] -= pad;
+        bb_max[d] += pad;
+    }
+    let span = [
+        (bb_max[0] - bb_min[0]).max(4.0),
+        (bb_max[1] - bb_min[1]).max(4.0),
+        (bb_max[2] - bb_min[2]).max(4.0),
+    ];
+
+    let mut h = 1.0f64;
+    for cand in [1.0, 1.25, 1.5, 1.75, 2.0, 2.5] {
+        let nx = ((span[0] / cand).ceil() as usize) + 1;
+        let ny = ((span[1] / cand).ceil() as usize) + 1;
+        let nz = ((span[2] / cand).ceil() as usize) + 1;
+        h = cand;
+        if nx * ny * nz <= 180_000 {
+            break;
+        }
+    }
+    let nx = ((span[0] / h).ceil() as usize) + 1;
+    let ny = ((span[1] / h).ceil() as usize) + 1;
+    let nz = ((span[2] / h).ceil() as usize) + 1;
+    let total_vox = nx * ny * nz;
+    let vox_vol = h * h * h;
+    let vidx = |ix: usize, iy: usize, iz: usize| -> usize { (iz * ny + iy) * nx + ix };
+
+    // Grid states: 0 = bulk solvent, 1 = protein interior (r_vdw + 1.0 A), 2 = near-protein solvent shell (<= r_vdw + 5.0 A)
+    let mut state = vec![0u8; total_vox];
+    let probe_prot = 1.0f64;
+    let shell_pad = 5.0f64;
+    for a in &prot_atoms {
+        let r_p = a.r_vdw + probe_prot;
+        let r_p2 = r_p * r_p;
+        let r_s = a.r_vdw + shell_pad;
+        let r_s2 = r_s * r_s;
+        let ix0 = (((a.pos[0] - r_s - bb_min[0]) / h).floor().max(0.0) as usize).min(nx - 1);
+        let ix1 = (((a.pos[0] + r_s - bb_min[0]) / h).ceil().max(0.0) as usize).min(nx - 1);
+        let iy0 = (((a.pos[1] - r_s - bb_min[1]) / h).floor().max(0.0) as usize).min(ny - 1);
+        let iy1 = (((a.pos[1] + r_s - bb_min[1]) / h).ceil().max(0.0) as usize).min(ny - 1);
+        let iz0 = (((a.pos[2] - r_s - bb_min[2]) / h).floor().max(0.0) as usize).min(nz - 1);
+        let iz1 = (((a.pos[2] + r_s - bb_min[2]) / h).ceil().max(0.0) as usize).min(nz - 1);
+        for iz in iz0..=iz1 {
+            let dz = (bb_min[2] + (iz as f64) * h) - a.pos[2];
+            let dz2 = dz * dz;
+            if dz2 > r_s2 {
+                continue;
+            }
+            for iy in iy0..=iy1 {
+                let dy = (bb_min[1] + (iy as f64) * h) - a.pos[1];
+                let dyz2 = dy * dy + dz2;
+                if dyz2 > r_s2 {
+                    continue;
+                }
+                for ix in ix0..=ix1 {
+                    let dx = (bb_min[0] + (ix as f64) * h) - a.pos[0];
+                    let d2 = dx * dx + dyz2;
+                    if d2 <= r_p2 {
+                        state[vidx(ix, iy, iz)] = 1;
+                    } else if d2 <= r_s2 {
+                        let id = vidx(ix, iy, iz);
+                        if state[id] == 0 {
+                            state[id] = 2;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Exterior bulk-solvent 6-neighbor BFS flood-fill -> identify sealed internal vacuum voids
+    let mut exterior = vec![false; total_vox];
+    let mut q: std::collections::VecDeque<usize> = std::collections::VecDeque::new();
+    for iz in 0..nz {
+        for iy in 0..ny {
+            for ix in 0..nx {
+                if ix == 0 || ix == nx - 1 || iy == 0 || iy == ny - 1 || iz == 0 || iz == nz - 1 {
+                    let id = vidx(ix, iy, iz);
+                    if state[id] != 1 && !exterior[id] {
+                        exterior[id] = true;
+                        q.push_back(id);
+                    }
+                }
+            }
+        }
+    }
+    while let Some(id) = q.pop_front() {
+        let ix = id % nx;
+        let rem = id / nx;
+        let iy = rem % ny;
+        let iz = rem / ny;
+        let nbs: [(isize, isize, isize); 6] = [
+            (-1, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1),
+        ];
+        for (dx, dy, dz) in nbs {
+            let nx_i = ix as isize + dx;
+            let ny_i = iy as isize + dy;
+            let nz_i = iz as isize + dz;
+            if nx_i >= 0 && nx_i < nx as isize && ny_i >= 0 && ny_i < ny as isize && nz_i >= 0 && nz_i < nz as isize {
+                let nid = vidx(nx_i as usize, ny_i as usize, nz_i as usize);
+                if state[nid] != 1 && !exterior[nid] {
+                    exterior[nid] = true;
+                    q.push_back(nid);
+                }
+            }
+        }
+    }
+
+    // Cluster completely sealed internal vacuum voids (state != 1 && !exterior)
+    let mut void_seen = vec![false; total_vox];
+    let mut sealed_void_count = 0usize;
+    let mut largest_sealed_void_a3 = 0.0f64;
+    let mut total_sealed_void_a3 = 0.0f64;
+    for id in 0..total_vox {
+        if state[id] == 1 || exterior[id] || void_seen[id] {
+            continue;
+        }
+        let mut count = 0usize;
+        void_seen[id] = true;
+        q.push_back(id);
+        while let Some(u) = q.pop_front() {
+            count += 1;
+            let ix = u % nx;
+            let rem = u / nx;
+            let iy = rem % ny;
+            let iz = rem / ny;
+            for (dx, dy, dz) in [(-1isize, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1)] {
+                let nx_i = ix as isize + dx;
+                let ny_i = iy as isize + dy;
+                let nz_i = iz as isize + dz;
+                if nx_i >= 0 && nx_i < nx as isize && ny_i >= 0 && ny_i < ny as isize && nz_i >= 0 && nz_i < nz as isize {
+                    let nid = vidx(nx_i as usize, ny_i as usize, nz_i as usize);
+                    if state[nid] != 1 && !exterior[nid] && !void_seen[nid] {
+                        void_seen[nid] = true;
+                        q.push_back(nid);
+                    }
+                }
+            }
+        }
+        let vol = (count as f64) * vox_vol;
+        if vol >= 15.0 {
+            sealed_void_count += 1;
+            total_sealed_void_a3 += vol;
+            if vol > largest_sealed_void_a3 {
+                largest_sealed_void_a3 = vol;
+            }
+        }
+    }
+
+    // 3. Hendlich (1997) LIGSITE 7-axis PSP ray-casting on exterior near-protein solvent shell
+    const AXES: [(isize, isize, isize, f64); 7] = [
+        (1, 0, 0, 1.0),
+        (0, 1, 0, 1.0),
+        (0, 0, 1, 1.0),
+        (1, 1, 1, 1.7320508075688772),
+        (1, 1, -1, 1.7320508075688772),
+        (1, -1, 1, 1.7320508075688772),
+        (1, -1, -1, 1.7320508075688772),
+    ];
+    let max_ray_a = 14.0f64;
+    let mut psp = vec![0u8; total_vox];
+
+    for iz in 1..(nz.saturating_sub(1)) {
+        for iy in 1..(ny.saturating_sub(1)) {
+            for ix in 1..(nx.saturating_sub(1)) {
+                let id = vidx(ix, iy, iz);
+                if state[id] != 2 || !exterior[id] {
+                    continue;
+                }
+                let mut hits = 0u8;
+                for &(dx, dy, dz, step_len) in &AXES {
+                    let max_steps = (max_ray_a / (h * step_len)).ceil() as isize;
+                    let mut hit_pos = false;
+                    for st in 1..=max_steps {
+                        let px = ix as isize + dx * st;
+                        let py = iy as isize + dy * st;
+                        let pz = iz as isize + dz * st;
+                        if px < 0 || px >= nx as isize || py < 0 || py >= ny as isize || pz < 0 || pz >= nz as isize {
+                            break;
+                        }
+                        if state[vidx(px as usize, py as usize, pz as usize)] == 1 {
+                            hit_pos = true;
+                            break;
+                        }
+                    }
+                    if !hit_pos {
+                        continue;
+                    }
+                    let mut hit_neg = false;
+                    for st in 1..=max_steps {
+                        let px = ix as isize - dx * st;
+                        let py = iy as isize - dy * st;
+                        let pz = iz as isize - dz * st;
+                        if px < 0 || px >= nx as isize || py < 0 || py >= ny as isize || pz < 0 || pz >= nz as isize {
+                            break;
+                        }
+                        if state[vidx(px as usize, py as usize, pz as usize)] == 1 {
+                            hit_neg = true;
+                            break;
+                        }
+                    }
+                    if hit_neg {
+                        hits += 1;
+                    }
+                }
+                psp[id] = hits;
+            }
+        }
+    }
+
+    // 4. 2-Level LIGSITE Hysteresis Clustering: seed on PSP >= 5 (26-neighbor BFS), grow 1 shell into PSP == 4
+    let mut cluster_id = vec![0usize; total_vox];
+    let mut raw_clusters: Vec<Vec<usize>> = Vec::new();
+    for id in 0..total_vox {
+        if psp[id] < 5 || cluster_id[id] != 0 {
+            continue;
+        }
+        let cid = raw_clusters.len() + 1;
+        let mut members = Vec::new();
+        cluster_id[id] = cid;
+        q.push_back(id);
+        while let Some(u) = q.pop_front() {
+            members.push(u);
+            let ix = u % nx;
+            let rem = u / nx;
+            let iy = rem % ny;
+            let iz = rem / ny;
+            for dz in -1isize..=1 {
+                let nz_i = iz as isize + dz;
+                if nz_i < 0 || nz_i >= nz as isize { continue; }
+                for dy in -1isize..=1 {
+                    let ny_i = iy as isize + dy;
+                    if ny_i < 0 || ny_i >= ny as isize { continue; }
+                    for dx in -1isize..=1 {
+                        if dx == 0 && dy == 0 && dz == 0 { continue; }
+                        let nx_i = ix as isize + dx;
+                        if nx_i < 0 || nx_i >= nx as isize { continue; }
+                        let nid = vidx(nx_i as usize, ny_i as usize, nz_i as usize);
+                        if psp[nid] >= 5 && cluster_id[nid] == 0 {
+                            cluster_id[nid] = cid;
+                            q.push_back(nid);
+                        }
+                    }
+                }
+            }
+        }
+        raw_clusters.push(members);
+    }
+
+    // Absorb 1 layer of adjacent PSP == 4 mouth voxels into surviving clusters (core volume >= 25 A^3)
+    let mut expanded_clusters: Vec<Vec<usize>> = Vec::new();
+    for members in raw_clusters {
+        let core_vol = (members.len() as f64) * vox_vol;
+        if core_vol < 25.0 {
+            continue;
+        }
+        let mut grown = members.clone();
+        let mut local_seen: std::collections::HashSet<usize> = members.iter().copied().collect();
+        for &u in &members {
+            let ix = u % nx;
+            let rem = u / nx;
+            let iy = rem % ny;
+            let iz = rem / ny;
+            for (dx, dy, dz) in [(-1isize, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1)] {
+                let nx_i = ix as isize + dx;
+                let ny_i = iy as isize + dy;
+                let nz_i = iz as isize + dz;
+                if nx_i >= 0 && nx_i < nx as isize && ny_i >= 0 && ny_i < ny as isize && nz_i >= 0 && nz_i < nz as isize {
+                    let nid = vidx(nx_i as usize, ny_i as usize, nz_i as usize);
+                    if psp[nid] == 4 && local_seen.insert(nid) {
+                        grown.push(nid);
+                    }
+                }
+            }
+        }
+        if (grown.len() as f64) * vox_vol >= 60.0 {
+            expanded_clusters.push(grown);
+        }
+    }
+
+    // 5. Build O(N) SpatialVoxelGrid3D over protein heavy atoms for fast pocket lining analysis
+    let soa_prot = SoaCoords3D {
+        xs: prot_atoms.iter().map(|a| a.pos[0]).collect(),
+        ys: prot_atoms.iter().map(|a| a.pos[1]).collect(),
+        zs: prot_atoms.iter().map(|a| a.pos[2]).collect(),
+    };
+    let prot_grid = SpatialVoxelGrid3D::build(&soa_prot, 4.5);
+
+    let lig_centroid = if !lig_coords.is_empty() {
+        let mut lc = [0.0f64; 3];
+        for p in &lig_coords {
+            lc[0] += p[0];
+            lc[1] += p[1];
+            lc[2] += p[2];
+        }
+        let nl = lig_coords.len() as f64;
+        Some([lc[0] / nl, lc[1] / nl, lc[2] / nl])
+    } else {
+        None
+    };
+
+    let mut pockets: Vec<PocketCandidate> = Vec::new();
+    for members in &expanded_clusters {
+        let n_vox = members.len();
+        let volume_a3 = (n_vox as f64) * vox_vol;
+        let mut cent = [0.0f64; 3];
+        let mut psp_sum = 0.0f64;
+        let mut vox_pts: Vec<[f64; 3]> = Vec::with_capacity(n_vox);
+        let mut lining_atom_ids: std::collections::HashSet<usize> = std::collections::HashSet::new();
+
+        for &u in members {
+            let ix = u % nx;
+            let rem = u / nx;
+            let iy = rem % ny;
+            let iz = rem / ny;
+            let pt = [
+                bb_min[0] + (ix as f64) * h,
+                bb_min[1] + (iy as f64) * h,
+                bb_min[2] + (iz as f64) * h,
+            ];
+            cent[0] += pt[0];
+            cent[1] += pt[1];
+            cent[2] += pt[2];
+            psp_sum += psp[u] as f64;
+            vox_pts.push(pt);
+
+            if let Some(ref pg) = prot_grid {
+                let cx = ((pt[0] - pg.origin[0]) / pg.cell_size).floor() as i32;
+                let cy = ((pt[1] - pg.origin[1]) / pg.cell_size).floor() as i32;
+                let cz = ((pt[2] - pg.origin[2]) / pg.cell_size).floor() as i32;
+                for dz in -1i32..=1 {
+                    let nz_i = cz + dz;
+                    if nz_i < 0 { continue; }
+                    for dy in -1i32..=1 {
+                        let ny_i = cy + dy;
+                        if ny_i < 0 { continue; }
+                        for dx in -1i32..=1 {
+                            let nx_i = cx + dx;
+                            if nx_i < 0 { continue; }
+                            if let Some(ncid) = pg.lookup_cell(nx_i as u32, ny_i as u32, nz_i as u32) {
+                                let (p0, p1) = pg.cell_range(ncid);
+                                for p_idx in p0..p1 {
+                                    let ai = pg.atom_indices[p_idx] as usize;
+                                    let ap = prot_atoms[ai].pos;
+                                    let d2 = (ap[0] - pt[0]).powi(2)
+                                        + (ap[1] - pt[1]).powi(2)
+                                        + (ap[2] - pt[2]).powi(2);
+                                    if d2 <= 20.25 {
+                                        lining_atom_ids.insert(ai);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        cent[0] /= n_vox as f64;
+        cent[1] /= n_vox as f64;
+        cent[2] /= n_vox as f64;
+        let mean_enclosure = (psp_sum / (n_vox as f64) / 7.0).clamp(0.0, 1.0);
+
+        let mut apolar_cnt = 0usize;
+        let mut res_map: HashMap<(String, i32), String> = HashMap::new();
+        for &ai in &lining_atom_ids {
+            let a = &prot_atoms[ai];
+            if a.apolar {
+                apolar_cnt += 1;
+            }
+            res_map.entry((a.chain.clone(), a.seq_id)).or_insert_with(|| a.comp.clone());
+        }
+        let lining_atoms = lining_atom_ids.len();
+        let hydrophobic_atom_frac = if lining_atoms > 0 {
+            (apolar_cnt as f64) / (lining_atoms as f64)
+        } else {
+            0.0
+        };
+        let polar_atom_frac = (1.0 - hydrophobic_atom_frac).clamp(0.0, 1.0);
+        let charged_residues = res_map
+            .values()
+            .filter(|c| matches!(c.as_str(), "ASP" | "GLU" | "LYS" | "ARG" | "HIS"))
+            .count();
+        let aromatic_residues = res_map
+            .values()
+            .filter(|c| matches!(c.as_str(), "PHE" | "TYR" | "TRP" | "HIS"))
+            .count();
+
+        let d_score = pocket_druggability_score(volume_a3, mean_enclosure, hydrophobic_atom_frac);
+        let druggable_class = if d_score >= 0.50 {
+            "Druggable"
+        } else if d_score >= 0.30 {
+            "Borderline"
+        } else {
+            "Undruggable"
+        };
+
+        let (ligand_dcc_a, ligand_coverage) = if let Some(lc) = lig_centroid {
+            let dcc = vec3_dist(cent, lc);
+            let mut covered = 0usize;
+            for lp in &lig_coords {
+                if vox_pts.iter().any(|vp| vec3_dist(*lp, *vp) <= 2.5 + h) {
+                    covered += 1;
+                }
+            }
+            (Some(dcc), Some((covered as f64) / (lig_coords.len() as f64)))
+        } else {
+            (None, None)
+        };
+
+        pockets.push(PocketCandidate {
+            rank: 0,
+            voxel_count: n_vox,
+            volume_a3,
+            centroid: cent,
+            mean_enclosure,
+            lining_atoms,
+            lining_residues: res_map.len(),
+            hydrophobic_atom_frac,
+            polar_atom_frac,
+            charged_residues,
+            aromatic_residues,
+            druggability_score: d_score,
+            druggable_class,
+            ligand_dcc_a,
+            ligand_coverage,
+        });
+    }
+
+    // Rank pockets descending by druggability * sqrt(volume)
+    pockets.sort_by(|a, b| {
+        let sa = a.druggability_score * a.volume_a3.sqrt();
+        let sb = b.druggability_score * b.volume_a3.sqrt();
+        sb.partial_cmp(&sa).unwrap_or(std::cmp::Ordering::Equal)
+    });
+    for (idx, p) in pockets.iter_mut().enumerate() {
+        p.rank = idx + 1;
+    }
+
+    let druggable_pockets = pockets.iter().filter(|p| p.druggability_score >= 0.50).count();
+    let top_pocket_volume_a3 = pockets.first().map(|p| p.volume_a3).unwrap_or(0.0);
+    let top_druggability_score = pockets.first().map(|p| p.druggability_score).unwrap_or(0.0);
+
+    let mut best_ligand_dcc_a: Option<f64> = None;
+    let mut best_ligand_coverage: Option<f64> = None;
+    let mut best_ligand_pocket_rank: Option<usize> = None;
+    if !lig_coords.is_empty() {
+        for p in &pockets {
+            let cov = p.ligand_coverage.unwrap_or(0.0);
+            let dcc = p.ligand_dcc_a.unwrap_or(f64::INFINITY);
+            let better = match (best_ligand_coverage, best_ligand_dcc_a) {
+                (None, _) => true,
+                (Some(bc), Some(bd)) => cov > bc + 1.0e-6 || ((cov - bc).abs() <= 1.0e-6 && dcc < bd),
+                _ => false,
+            };
+            if better {
+                best_ligand_coverage = Some(cov);
+                best_ligand_dcc_a = Some(dcc);
+                best_ligand_pocket_rank = Some(p.rank);
+            }
+        }
+    }
+
+    let no_giant_void = largest_sealed_void_a3 <= 350.0;
+    let ligand_recovery_ok = if ref_ligand_comp.is_some() {
+        !lig_coords.is_empty()
+            && (best_ligand_dcc_a.unwrap_or(99.0) <= 6.0
+                || best_ligand_coverage.unwrap_or(0.0) >= 0.35)
+    } else {
+        true
+    };
+    let druggable_req_ok = !require_druggable || druggable_pockets >= 1;
+    let pocket_audit_passed = no_giant_void && ligand_recovery_ok && druggable_req_ok;
+
+    Some(PocketAuditReport {
+        chain_scope: chain_opt.unwrap_or("ALL").to_string(),
+        protein_atoms_audited: prot_atoms.len(),
+        grid_spacing_a: h,
+        grid_dims: [nx, ny, nz],
+        pockets_found: pockets.len(),
+        druggable_pockets,
+        top_pocket_volume_a3,
+        top_druggability_score,
+        sealed_void_count,
+        largest_sealed_void_a3,
+        total_sealed_void_a3,
+        ref_ligand_comp: ref_ligand_comp.map(|s| s.to_string()),
+        ref_ligand_atoms: lig_coords.len(),
+        best_ligand_dcc_a,
+        best_ligand_coverage,
+        best_ligand_pocket_rank,
+        pockets,
+        pocket_audit_passed,
+    })
+}
+
+/// Wave 72 Severe-Testing Battery (#17): 5 planted-defect negative controls over ligand-free 3D
+/// binding-pocket discovery, sealed hollow-core cavitation voids, hydrophobic/polar druggability,
+/// and blind holo->apo ligand recovery.
+pub fn run_binding_pocket_severe_testing_battery(
+    allow_cavity_void_fault: bool,
+    allow_druggability_recovery_fault: bool,
+) -> StructuralSevereTestReceipt {
+    // Build a synthetic 3D cup/barrel receptor (inner cavity radius ~5.2 A, outer shell ~8.5 A,
+    // open mouth at +z) with balanced apolar C (70%) + polar N/O (30%) lining and a test ligand DRG
+    // docked inside the cavity center (0, 0, 0).
+    let build_cup_cif = |occlude_pocket: bool,
+                         seal_lid_hollow_void: bool,
+                         unfold_flat: bool,
+                         all_polar_shallow: bool,
+                         lig_shift_x: f64|
+     -> String {
+        let mut s = String::from(
+            "data_W72_POCKET\nloop_\n\
+             _atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n\
+             _atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n\
+             _atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n\
+             _atom_site.occupancy\n_atom_site.B_iso_or_equiv\n\
+             _atom_site.type_symbol\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n",
+        );
+        let mut seq = 1usize;
+        if unfold_flat {
+            for i in 0..40 {
+                let x = (i as f64) * 2.4;
+                s.push_str(&format!(
+                    "ATOM CA . ALA A {seq} {:.3} 0.000 0.000 1.00 20.0 C {seq} A 1\n",
+                    x
+                ));
+                seq += 1;
+            }
+        } else {
+            // Spherical shell at r = 7.2 A and r = 9.0 A using Fibonacci lattice (120 points/shell)
+            let golden = core::f64::consts::PI * (3.0 - 5.0f64.sqrt());
+            let r_shells = if seal_lid_hollow_void {
+                vec![7.8f64, 9.6]
+            } else if all_polar_shallow {
+                vec![6.2f64, 8.0]
+            } else {
+                vec![7.2f64, 9.0]
+            };
+            let n_pts = if seal_lid_hollow_void { 180 } else { 140 };
+            for &rad in &r_shells {
+                for k in 0..n_pts {
+                    let z_unit = 1.0 - (2.0 * (k as f64) + 1.0) / (n_pts as f64);
+                    // Open binding-site mouth at +z unless sealing a completely closed hollow void!
+                    if !seal_lid_hollow_void {
+                        let mouth_cut = if all_polar_shallow { 0.15 } else { 0.62 };
+                        if z_unit > mouth_cut {
+                            continue;
+                        }
+                    }
+                    let r_xy = (1.0 - z_unit * z_unit).max(0.0).sqrt();
+                    let theta = golden * (k as f64);
+                    let x = rad * r_xy * theta.cos();
+                    let y = rad * r_xy * theta.sin();
+                    let z = rad * z_unit;
+                    let (atom_id, comp, elem) = if all_polar_shallow {
+                        ("OD1", "ASP", "O")
+                    } else if k % 3 == 0 {
+                        ("OG", "SER", "O")
+                    } else {
+                        ("CB", "LEU", "C")
+                    };
+                    s.push_str(&format!(
+                        "ATOM {atom_id} . {comp} A {seq} {:.3} {:.3} {:.3} 1.00 18.0 {elem} {seq} A 1\n",
+                        x, y, z
+                    ));
+                    seq += 1;
+                }
+            }
+            if occlude_pocket {
+                // Fill the interior binding pocket with bulky hydrophobic side-chain atoms
+                for ix in -2..=2 {
+                    for iy in -2..=2 {
+                        for iz in -2..=2 {
+                            let p = [(ix as f64) * 2.2, (iy as f64) * 2.2, (iz as f64) * 2.2];
+                            if p[0] * p[0] + p[1] * p[1] + p[2] * p[2] <= 26.0 {
+                                s.push_str(&format!(
+                                    "ATOM CD1 . TRP A {seq} {:.3} {:.3} {:.3} 1.00 15.0 C {seq} A 1\n",
+                                    p[0], p[1], p[2]
+                                ));
+                                seq += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Docked test ligand DRG (6-atom benzene ring) centered at (lig_shift_x, 0, 0)
+        for k in 0..6 {
+            let a = (k as f64) * std::f64::consts::FRAC_PI_3;
+            s.push_str(&format!(
+                "HETATM C{} . DRG Z 500 {:.3} {:.3} 0.000 1.00 20.0 C 500 Z 1\n",
+                k + 1,
+                lig_shift_x + 1.40 * a.cos(),
+                1.40 * a.sin()
+            ));
+        }
+        s.push_str("#\n");
+        s
+    };
+
+    // Positive control: open druggable pocket + blind ligand recovery (DCC <= 4.0 A, coverage >= 0.70)
+    let pos = audit_binding_pockets(&build_cup_cif(false, false, false, false, 0.0), None, Some("DRG"), true)
+        .expect("positive cup pocket");
+    let pos_ok = pos.pocket_audit_passed
+        && pos.druggable_pockets >= 1
+        && pos.top_druggability_score >= 0.70
+        && pos.largest_sealed_void_a3 <= 50.0
+        && pos.best_ligand_dcc_a.unwrap_or(99.0) <= 4.0
+        && pos.best_ligand_coverage.unwrap_or(0.0) >= 0.70;
+
+    // M1: Occluded / collapsed active site -> blind ligand recovery & druggable gate fail closed
+    let m1 = audit_binding_pockets(&build_cup_cif(true, false, false, false, 0.0), None, Some("DRG"), true)
+        .expect("M1 occluded");
+    let m1_caught = !allow_cavity_void_fault
+        && !m1.pocket_audit_passed
+        && m1.best_ligand_coverage.unwrap_or(0.0) < 0.20;
+
+    // M2: Completely sealed hollow-shell core cavitation void (> 400 A^3) -> fails closed
+    let m2 = audit_binding_pockets(&build_cup_cif(false, true, false, false, 0.0), None, None, false)
+        .expect("M2 hollow void");
+    let m2_caught = !allow_cavity_void_fault
+        && !m2.pocket_audit_passed
+        && m2.sealed_void_count >= 1
+        && m2.largest_sealed_void_a3 > 350.0;
+
+    // M3: Unfolded flat extended ribbon (0 pockets) -> fails closed when druggable required
+    let m3 = audit_binding_pockets(&build_cup_cif(false, false, true, false, 0.0), None, None, true)
+        .expect("M3 flat ribbon");
+    let m3_caught = !allow_cavity_void_fault
+        && !m3.pocket_audit_passed
+        && m3.pockets_found == 0;
+
+    // M4: Pure-polar shallow depression -> low hydrophobic fraction (< 0.15) & undruggable (< 0.50)
+    let m4 = audit_binding_pockets(&build_cup_cif(false, false, false, true, 0.0), None, None, true)
+        .expect("M4 polar shallow");
+    let m4_caught = !allow_druggability_recovery_fault
+        && !m4.pocket_audit_passed
+        && m4.top_druggability_score < 0.50;
+
+    // M5: Off-target decoy ligand displaced +22 A outside cavity -> blind recovery fails closed
+    let m5 = audit_binding_pockets(&build_cup_cif(false, false, false, false, 22.0), None, Some("DRG"), true)
+        .expect("M5 decoy ligand");
+    let m5_caught = !allow_druggability_recovery_fault
+        && !m5.pocket_audit_passed
+        && m5.best_ligand_dcc_a.unwrap_or(0.0) > 15.0
+        && m5.best_ligand_coverage.unwrap_or(1.0) < 0.01;
+
+    let locked = !allow_cavity_void_fault && !allow_druggability_recovery_fault;
     let mutants_killed = [m1_caught, m2_caught, m3_caught, m4_caught, m5_caught]
         .iter()
         .filter(|&&b| b)
@@ -12920,5 +13963,25 @@ ATOM \"C3'\" . C R 2 5.0 0.5 0.0 92.0 C R 1
         assert_eq!(classify_gnm_flory_dynamics(0.85, 1.05, 0.15), 1);
         assert_eq!(classify_gnm_flory_dynamics(0.18, 1.25, 0.35), 2);
         assert_eq!(classify_gnm_flory_dynamics(f64::NAN, 1.0, 0.1), -1);
+    }
+
+    #[test]
+    fn test_wave72_binding_pocket_cavity_druggability_and_void_mutants() {
+        let ok = run_binding_pocket_severe_testing_battery(false, false);
+        assert!(ok.passed, "Wave 72 binding pocket battery must pass: {:?}", ok);
+        assert_eq!(ok.mutants_killed, 5);
+        assert!((ok.mayo_severity_power - 1.0).abs() < 1.0e-12);
+        assert!(!run_binding_pocket_severe_testing_battery(true, false).passed);
+        assert!(!run_binding_pocket_severe_testing_battery(false, true).passed);
+
+        // Druggability scoring calibration & fail-closed guards
+        let d_good = pocket_druggability_score(450.0, 0.78, 0.68);
+        let d_bad = pocket_druggability_score(90.0, 0.50, 0.20);
+        assert!(d_good > 0.85, "canonical druggable pocket must score >0.85: {}", d_good);
+        assert!(d_bad < 0.20, "shallow hydrophilic groove must score <0.20: {}", d_bad);
+        assert_eq!(pocket_druggability_score(0.0, 0.7, 0.6), 0.0);
+        assert!(pocket_druggability_score(-10.0, 0.7, 0.6) < 0.0);
+        assert!(pocket_druggability_score(300.0, 1.2, 0.6) < 0.0);
+        assert!(pocket_druggability_score(f64::NAN, 0.7, 0.6) < 0.0);
     }
 }
