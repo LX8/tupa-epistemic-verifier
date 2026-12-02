@@ -1790,6 +1790,26 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         + b19.mutants_killed) as i32
 }
 
+/// Runs the 12-mutant Clay Millennium statement-fidelity severe-testing battery across all
+/// 6 open Millennium problems (`arXiv:2610.08144` target surface).
+/// Returns `12` (`S_Mayo = 1.0000`, 6/6 canonical clean, 12/12 mutants killed), or `-1`
+/// fail-closed if sabotaged (`allow_faults != 0`) or if any mutant survives.
+#[no_mangle]
+pub extern "C" fn wasm_cmi_statement_fidelity_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_cmi_fidelity_severe_testing_battery();
+    if !rep.passed
+        || rep.canonical_clean_passed != rep.canonical_clean_total
+        || rep.mutants_killed != rep.total_mutants
+        || (rep.mayo_severity - 1.0).abs() >= 1e-12
+    {
+        return -1;
+    }
+    rep.mutants_killed as i32
+}
+
 /// Chennamsetty (2009) Spatial Aggregation Propensity (`SAP`), hydrophobic core inversion,
 /// Raybould (2019) TAP charge patches, and Felder (2007) macrodipole developability score
 /// in `[0.0, 1.0]` (`-1.0` if invalid).

@@ -3,6 +3,7 @@
 
 use tupa_epistemic_verifier::{
     audit_cmi_statement_fidelity, run_cmi_fidelity_severe_testing_battery,
+    wasm_cmi_statement_fidelity_selftest,
 };
 
 #[test]
@@ -35,4 +36,10 @@ fn cmi_statement_fidelity_rejects_sorry_axiom_and_elaborator_bypasses() {
     assert!(!rep_b.static_trust_boundary_ok);
     assert!(!rep_b.semantic_fidelity_ok);
     assert!(rep_b.detected_drift_flags.iter().any(|f| f.contains("elaborator_bypass")));
+}
+
+#[test]
+fn wasm_cmi_statement_fidelity_selftest_passes_and_fails_closed_on_sabotage() {
+    assert_eq!(wasm_cmi_statement_fidelity_selftest(0), 12);
+    assert!(wasm_cmi_statement_fidelity_selftest(1) < 0);
 }
