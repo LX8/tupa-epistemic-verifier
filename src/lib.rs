@@ -22,12 +22,14 @@
 //!    Tanimoto / Hodgkin fields, directional pharmacophores, and tetrahedral chirality guards.
 
 pub mod allostery;
+pub mod anm;
 pub mod electrostatics;
 pub mod membrane;
 pub mod ppi;
 pub mod stability;
 pub mod structural;
 pub use allostery::*;
+pub use anm::*;
 pub use electrostatics::*;
 pub use membrane::*;
 pub use ppi::*;
@@ -1434,8 +1436,8 @@ elab "kexactB" t:term : tactic => do
 
     #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
-        assert_eq!(wasm_verifier_version_hex(), 0x0010_0000);
-        assert_eq!(wasm_structural_severe_testing_selftest(0), 110);
+        assert_eq!(wasm_verifier_version_hex(), 0x0011_0000);
+        assert_eq!(wasm_structural_severe_testing_selftest(0), 115);
         assert!(wasm_structural_severe_testing_selftest(1) < 0);
         assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
         assert!((wasm_tm_score_d0(100) - tm_score_d0(100)).abs() < 1.0e-12);
@@ -1485,6 +1487,10 @@ elab "kexactB" t:term : tactic => do
         assert!(wasm_small_world_allostery_score(100, 9.0, 0.52, 3.4, 1) > 3.0);
         assert_eq!(wasm_small_world_allostery_score(100, 9.0, 0.52, 3.4, 2), 0.0);
         assert!(wasm_small_world_allostery_score(5, 9.0, 0.52, 3.4, 1) < 0.0);
+        assert!(wasm_anm_collectivity_overlap_score(214, 6, 0.55, 0.85) > 6.0);
+        assert_eq!(wasm_anm_collectivity_overlap_score(214, 12, 0.55, 0.85), 0.0);
+        assert_eq!(wasm_anm_collectivity_overlap_score(214, 6, 0.04, 0.85), 0.0);
+        assert!(wasm_anm_collectivity_overlap_score(5, 6, 0.55, 0.85) < 0.0);
         assert!((wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0).abs() < 1.0e-12);
         assert!(wasm_tsallis_two_class_bits(0.9, 2.0) < wasm_tsallis_two_class_bits(0.1, 2.0));
     }
@@ -1725,13 +1731,13 @@ pub fn build_ro_crate_metadata_json(
 // WebAssembly / C-ABI Stable Exports (`wasm32-unknown-unknown` & FFI)
 // =============================================================================
 
-/// Packed semantic version (`0x00MM_mmpp` -> `0x0010_0000` for `v0.16.0`).
+/// Packed semantic version (`0x00MM_mmpp` -> `0x0011_0000` for `v0.17.0`).
 #[no_mangle]
 pub extern "C" fn wasm_verifier_version_hex() -> u32 {
-    0x0010_0000
+    0x0011_0000
 }
 
-/// Runs all twenty-two biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
+/// Runs all twenty-three biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
 /// CAPRI/DockQ v2 multimer, RNA/DNA nucleic-acid, universal assembly, Engh-Huber/omega shard,
 /// PDB v3.3 / conformational ensemble, all-atom MolProbity/BVS, DSSP H-bond/SASA/BUNS,
 /// PLIF protein-ligand interaction / covalent warhead, structure quality / RCO / WCN /
@@ -1739,9 +1745,10 @@ pub extern "C" fn wasm_verifier_version_hex() -> u32 {
 /// binding-pocket / cavity / druggability, reference-free PPI shape complementarity /
 /// PDBePISA solvation / gap-index, protein electrostatics / pI / 3D macrodipole / SAP
 /// developability, thermodynamic folding-stability (`Delta-Delta-G`) / alanine-scanning,
-/// transmembrane bilayer positioning / snorkeling / positive-inside, and allosteric RIN
-/// small-world / DCCM / Brandes betweenness severe-testing batteries (Waves 56–77).
-/// Returns total mutants killed (`110`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
+/// transmembrane bilayer positioning / snorkeling / positive-inside, allosteric RIN
+/// small-world / DCCM / Brandes betweenness, and 3D ANM / pfANM collectivity / hinge /
+/// conformational-transition overlap severe-testing batteries (Waves 56–78).
+/// Returns total mutants killed (`115`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
 #[no_mangle]
 pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> i32 {
     let fault = allow_faults != 0;
@@ -1767,6 +1774,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
     let b20 = run_stability_severe_testing_battery(fault, false);
     let b21 = run_membrane_severe_testing_battery(fault, false);
     let b22 = run_allostery_severe_testing_battery(fault, false);
+    let b23 = run_anm_severe_testing_battery(fault, false);
     if fault
         || !b1.passed
         || !b2.passed
@@ -1790,6 +1798,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         || !b20.passed
         || !b21.passed
         || !b22.passed
+        || !b23.passed
     {
         return -1;
     }
@@ -1814,7 +1823,22 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         + b19.mutants_killed
         + b20.mutants_killed
         + b21.mutants_killed
-        + b22.mutants_killed) as i32
+        + b22.mutants_killed
+        + b23.mutants_killed) as i32
+}
+
+/// Dimensionless Brüschweiler (1995) collectivity & Tama–Sanejouand (2001) ANM cumulative
+/// overlap enrichment score relative to the $3N-6$ random-direction null.
+/// Returns `0.0` on excess rigid-body zero modes (`zero_modes > 6`) or localized tip-wag
+/// collapse (`max_collectivity_top3 < 0.10`), and `-1.0` fail-closed on invalid/non-finite inputs.
+#[no_mangle]
+pub extern "C" fn wasm_anm_collectivity_overlap_score(
+    n_residues: u32,
+    zero_modes: u32,
+    max_collectivity_top3: f64,
+    co_top10: f64,
+) -> f64 {
+    anm_collectivity_overlap_score_scalar(n_residues, zero_modes, max_collectivity_top3, co_top10)
 }
 
 /// Watts–Strogatz (1998) / Atilgan et al. (2004) small-worldness index `sigma` for a protein

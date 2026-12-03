@@ -11,7 +11,8 @@ use tupa_epistemic_verifier::{
     audit_lean4_statement_surface, audit_macromolecular_assembly, audit_membrane_topology,
     audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
     audit_mmcif_shard_stream_parallel, audit_nucleic_backbone, audit_peptide_omega_and_bonds,
-    audit_posebusters_validity, audit_ppi_biophysics, audit_protein_allostery, audit_protein_backbone, audit_protein_batch_parallel,
+    audit_posebusters_validity, audit_ppi_biophysics, audit_protein_allostery, audit_protein_anm,
+    audit_protein_backbone, audit_protein_batch_parallel,
     audit_protein_electrostatics, audit_protein_stability,
     audit_protein_ligand_clashes_spatial, audit_protein_ligand_interactions,
     audit_protein_nucleic_interface, audit_protein_protein_interface, audit_structure_quality,
@@ -25,7 +26,8 @@ use tupa_epistemic_verifier::{
     infer_covalent_bonds_cordero, inspect_mmcif_entities, jtms_grounded_closure,
     list_mmcif_polymer_chains, parse_mmcif_backbone_chain, parse_mmcif_chain_heavy_residues,
     parse_mmcif_hetatm_ligand_named, parse_mmcif_nucleic_chain, parse_mutation_spec, parse_residue_endpoint,
-    run_all_atom_chemistry_severe_testing_battery, run_allostery_severe_testing_battery, run_assembly_severe_testing_battery,
+    run_all_atom_chemistry_severe_testing_battery, run_allostery_severe_testing_battery,
+    run_anm_severe_testing_battery, run_assembly_severe_testing_battery,
     run_binding_pocket_severe_testing_battery, run_casp16_posebusters_severe_testing_battery,
     run_cmi_fidelity_severe_testing_battery, run_electrostatics_severe_testing_battery,
     run_gnm_dynamics_severe_testing_battery,
@@ -80,7 +82,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier audit-lean-statement <Statement.lean>  Audit Statement.lean definition surface & human-alignment obligations");
     println!("  tupa-epistemic-verifier audit-cmi-statement <problem> <Statement.lean> [--json]  Audit Clay Millennium statement fidelity (arXiv:2610.08144 traps)");
     println!("  tupa-epistemic-verifier cmi-fidelity-selftest [--json]  Offline 12-mutant CMI statement-fidelity severe-testing battery across 6 open CMI problems");
-    println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..77 severe-testing battery (110/110 mutants)");
+    println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..78 severe-testing battery (115/115 mutants)");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
     println!("  tupa-epistemic-verifier bench-parallel [--entries E] [--residues N] [--threads T]  Multi-core lock-free work-stealing batch benchmark");
     println!("  tupa-epistemic-verifier inspect-mmcif <file.cif|pdb> [--json]  Single-pass discovery of protein, RNA/DNA & ligand entities");
@@ -97,6 +99,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier audit-stability <model.cif|pdb> [--chain A] [--mutation L99A,I88A] [--gate-destabilizing] [--ro-crate <PATH>] [--json]  Delta-Delta-G folding stability & computational alanine scan");
     println!("  tupa-epistemic-verifier audit-membrane <model.cif|pdb> [--chain A] [--require-transmembrane] [--ro-crate <PATH>] [--json]  OPM/PPM bilayer positioning, Delta-G transfer, snorkeling & positive-inside");
     println!("  tupa-epistemic-verifier audit-allostery <model.cif|pdb> [--chain A] [--source A:12 --target A:35] [--ro-crate <PATH>] [--json]  RIN small-world topology, GNM DCCM/commute time, Brandes hubs & Sethi paths");
+    println!("  tupa-epistemic-verifier audit-anm <model.cif|pdb> [--chain A] [--cutoff 15.0] [--pfanm] [--mode auto|bfactor|plddt] [--target <holo.cif|pdb>] [--target-chain A] [--min-co10 0.50] [--ro-crate <PATH>] [--json]");
     println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A] [--spatial] [--json]");
     println!("  tupa-epistemic-verifier audit-ligand <complex.cif> --ligand <COMP_ID> [--chain A] [--clash-threshold 2.0] [--json]");
     println!("  tupa-epistemic-verifier audit-complex <model.cif> --ref <ref.cif> --ligand <COMP_ID> [--chain A] [--ref-chain A] [--json]");
@@ -140,6 +143,7 @@ fn main() {
         let stab = run_stability_severe_testing_battery(false, false);
         let mem = run_membrane_severe_testing_battery(false, false);
         let allo = run_allostery_severe_testing_battery(false, false);
+        let anm = run_anm_severe_testing_battery(false, false);
         let total_killed = prot.mutants_killed
             + lig.mutants_killed
             + hpc.mutants_killed
@@ -161,7 +165,8 @@ fn main() {
             + elec.mutants_killed
             + stab.mutants_killed
             + mem.mutants_killed
-            + allo.mutants_killed;
+            + allo.mutants_killed
+            + anm.mutants_killed;
         let total_mutants = prot.total_mutants
             + lig.total_mutants
             + hpc.total_mutants
@@ -183,7 +188,8 @@ fn main() {
             + elec.total_mutants
             + stab.total_mutants
             + mem.total_mutants
-            + allo.total_mutants;
+            + allo.total_mutants
+            + anm.total_mutants;
         let all_passed = prot.passed
             && lig.passed
             && hpc.passed
@@ -205,7 +211,8 @@ fn main() {
             && elec.passed
             && stab.passed
             && mem.passed
-            && allo.passed;
+            && allo.passed
+            && anm.passed;
         let s_mayo = total_killed as f64 / total_mutants as f64;
         if json_out {
             println!(
@@ -301,6 +308,10 @@ fn main() {
             println!(
                 " [22] Allosteric Communication, RIN Small-World, GNM DCCM/Commute-Time & Brandes/Sethi Hubs (Wave 77): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
                 allo.passed, allo.mutants_killed, allo.total_mutants, allo.mayo_severity_power, allo.epistemic_demarcation_locked
+            );
+            println!(
+                " [23] 3D Anisotropic Network Model (ANM/pfANM), Collectivity, Hinsen Hinges & Apo-Holo Overlap (Wave 78): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+                anm.passed, anm.mutants_killed, anm.total_mutants, anm.mayo_severity_power, anm.epistemic_demarcation_locked
             );
             println!(
                 "  Combined Severe-Testing Power: {}/{} mutants killed (S_Mayo = {:.4}) · Elapsed: {:.2} ms",
@@ -2888,6 +2899,235 @@ fn main() {
         return;
     }
 
+    if args.len() >= 3 && args[1] == "audit-anm" {
+        let model_path = &args[2];
+        let chain_opt = flag_value(&args, "--chain");
+        let cutoff: f64 = flag_value(&args, "--cutoff")
+            .and_then(|s| s.parse::<f64>().ok())
+            .unwrap_or(15.0);
+        let use_pfanm = has_flag(&args, "--pfanm");
+        let b_mode_opt = flag_value(&args, "--mode");
+        let target_path_opt = flag_value(&args, "--target");
+        let target_chain_opt = flag_value(&args, "--target-chain");
+        let min_co10_opt: Option<f64> = flag_value(&args, "--min-co10")
+            .and_then(|s| s.parse::<f64>().ok());
+        let ro_crate_out = flag_value(&args, "--ro-crate");
+        let json_out = has_flag(&args, "--json");
+
+        let model_bytes = match fs::read(model_path) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", model_path, e);
+                std::process::exit(1);
+            }
+        };
+        let model_src = String::from_utf8_lossy(&model_bytes);
+        let digest = sha256_hex(&model_bytes);
+
+        let target_src_owned = match target_path_opt {
+            Some(tp) => match fs::read(tp) {
+                Ok(b) => Some(String::from_utf8_lossy(&b).into_owned()),
+                Err(e) => {
+                    eprintln!("error: failed to read --target '{}': {}", tp, e);
+                    std::process::exit(1);
+                }
+            },
+            None => None,
+        };
+
+        let Some(rep) = audit_protein_anm(
+            &model_src,
+            chain_opt,
+            cutoff,
+            use_pfanm,
+            b_mode_opt,
+            target_src_owned.as_deref(),
+            target_chain_opt,
+            min_co10_opt,
+        ) else {
+            eprintln!(
+                "error: unable to run 3D ANM audit (>=12 CA residues, cutoff in [5, 50] A) on '{}'",
+                model_path
+            );
+            std::process::exit(2);
+        };
+
+        if let Some(rc_path) = ro_crate_out {
+            if rep.passed {
+                let tr_note = match &rep.transition {
+                    Some(t) => format!(
+                        ", transition_rmsd={:.2}A, CO3={:.3}, CO10={:.3} ({:.2}x)",
+                        t.transition_rmsd_angstrom, t.co_top3, t.co_top10, t.co10_enrichment
+                    ),
+                    None => String::new(),
+                };
+                let summary = format!(
+                    "Verified 3D ANM directional dynamics receipt for {} ({}, scope={}, res={}, zero_modes={}, max_kappa3={:.3}, mean_aniso={:.3}, rho_B={:+.3}{})",
+                    model_path, rep.model_kind, rep.chain_scope, rep.residues_audited,
+                    rep.zero_modes_count, rep.max_collectivity_top3, rep.mean_anisotropy,
+                    rep.spearman_anm_b, tr_note
+                );
+                let crate_name = std::path::Path::new(model_path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(model_path);
+                match build_ro_crate_metadata_json(
+                    crate_name,
+                    &model_bytes,
+                    "Alexei Lemos Cavalcante Ferreira",
+                    "0009-0009-0139-3700",
+                    &summary,
+                    "2026-12-03",
+                ) {
+                    Ok(rc_json) => {
+                        if let Err(e) = fs::write(rc_path, rc_json) {
+                            eprintln!("error: failed to write RO-Crate '{}': {}", rc_path, e);
+                            std::process::exit(1);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("error: RO-Crate gate rejected: {}", e);
+                        std::process::exit(2);
+                    }
+                }
+            }
+        }
+
+        if json_out {
+            let modes_json: Vec<String> = rep
+                .top_modes
+                .iter()
+                .map(|m| {
+                    let ov = match m.transition_overlap {
+                        Some(v) => format!("{:.4}", v),
+                        None => "null".to_string(),
+                    };
+                    format!(
+                        "{{\"rank\":{},\"eigenvalue\":{:.6},\"collectivity\":{:.4},\"overlap\":{}}}",
+                        m.mode_rank, m.eigenvalue, m.collectivity, ov
+                    )
+                })
+                .collect();
+            let hinges_json: Vec<String> = rep
+                .top_hinges
+                .iter()
+                .map(|h| {
+                    format!(
+                        "{{\"chain\":\"{}\",\"seq_id\":{},\"comp\":\"{}\",\"deformation_energy\":{:.5},\"deformation_z\":{:.2},\"anisotropy\":{:.3}}}",
+                        json_escape(&h.chain),
+                        h.seq_id,
+                        json_escape(&h.comp),
+                        h.deformation_energy,
+                        h.deformation_z,
+                        h.anisotropy
+                    )
+                })
+                .collect();
+            let tr_json = match &rep.transition {
+                Some(t) => format!(
+                    "{{\"matched_residues\":{},\"transition_rmsd_angstrom\":{:.3},\"det_rotation\":{:.6},\"top1_overlap\":{:.4},\"best_mode_rank_top20\":{},\"best_single_mode_overlap\":{:.4},\"co_top3\":{:.4},\"co_top10\":{:.4},\"co_top20\":{:.4},\"co_rand_10\":{:.4},\"co10_enrichment\":{:.2}}}",
+                    t.matched_residues,
+                    t.transition_rmsd_angstrom,
+                    t.det_rotation,
+                    t.top1_overlap,
+                    t.best_mode_rank_top20,
+                    t.best_single_mode_overlap,
+                    t.co_top3,
+                    t.co_top10,
+                    t.co_top20,
+                    t.co_rand_10,
+                    t.co10_enrichment
+                ),
+                None => "null".to_string(),
+            };
+            let terr_json = match &rep.transition_error {
+                Some(e) => format!("\"{}\"", json_escape(e)),
+                None => "null".to_string(),
+            };
+            println!(
+                "{{\"schema\":\"tupa.anm-receipt.v1\",\"command\":\"audit-anm\",\"version\":\"{}\",\"model\":\"{}\",\"sha256\":\"{}\",\"scope\":\"{}\",\"model_kind\":\"{}\",\"solver_mode\":\"{}\",\"cutoff_angstrom\":{:.2},\"residues\":{},\"springs\":{},\"mean_coordination\":{:.2},\"zero_modes\":{},\"excess_zero_modes\":{},\"lambda_first_nonzero\":{:.6},\"max_collectivity_top3\":{:.4},\"mean_collectivity_top3\":{:.4},\"max_collectivity_top10\":{:.4},\"mean_collectivity_top10\":{:.4},\"mean_anisotropy\":{:.4},\"min_anisotropy\":{:.4},\"max_anisotropy\":{:.4},\"b_channel_mode\":\"{}\",\"b_variance_present\":{},\"pearson_anm_b\":{:.4},\"spearman_anm_b\":{:.4},\"top_modes\":[{}],\"top_hinges\":[{}],\"transition\":{},\"transition_error\":{},\"mechanical_stability_ok\":{},\"collectivity_ok\":{},\"b_calibration_ok\":{},\"transition_overlap_ok\":{},\"passed\":{},\"elapsed_ms\":{:.3}}}",
+                VERSION,
+                json_escape(model_path),
+                digest,
+                json_escape(&rep.chain_scope),
+                json_escape(&rep.model_kind),
+                json_escape(&rep.solver_mode),
+                rep.cutoff_angstrom,
+                rep.residues_audited,
+                rep.spring_count,
+                rep.mean_coordination,
+                rep.zero_modes_count,
+                rep.excess_zero_modes,
+                rep.lambda_first_nonzero,
+                rep.max_collectivity_top3,
+                rep.mean_collectivity_top3,
+                rep.max_collectivity_top10,
+                rep.mean_collectivity_top10,
+                rep.mean_anisotropy,
+                rep.min_anisotropy,
+                rep.max_anisotropy,
+                json_escape(&rep.b_channel_mode),
+                rep.b_variance_present,
+                rep.pearson_anm_b,
+                rep.spearman_anm_b,
+                modes_json.join(","),
+                hinges_json.join(","),
+                tr_json,
+                terr_json,
+                rep.mechanical_stability_ok,
+                rep.collectivity_ok,
+                rep.b_calibration_ok,
+                rep.transition_overlap_ok,
+                rep.passed,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — 3D Anisotropic Network Model (ANM/pfANM), Collectivity & Transition Overlap Audit", VERSION);
+            println!(
+                "  Structure File  : {} ({}, solver={}, scope={}, {} res, {} springs, <z>={:.2})",
+                model_path, rep.model_kind, rep.solver_mode, rep.chain_scope, rep.residues_audited, rep.spring_count, rep.mean_coordination
+            );
+            println!("  Model SHA-256   : {}", digest);
+            println!(
+                "  Mechanics/Modes : zero_modes={} (excess={}) · lambda_1={:.5} · max_kappa3={:.3} · max_kappa10={:.3} · mean_kappa10={:.3}",
+                rep.zero_modes_count, rep.excess_zero_modes, rep.lambda_first_nonzero,
+                rep.max_collectivity_top3, rep.max_collectivity_top10, rep.mean_collectivity_top10
+            );
+            println!(
+                "  Anisotropy & B  : mean_A={:.3} [{:.3}..{:.3}] · channel={} (var={}) · Pearson r={:+.3} · Spearman rho={:+.3}",
+                rep.mean_anisotropy, rep.min_anisotropy, rep.max_anisotropy,
+                rep.b_channel_mode, rep.b_variance_present, rep.pearson_anm_b, rep.spearman_anm_b
+            );
+            println!("  Top Mechanical Hinges (Hinsen Deformation Energy):");
+            for h in rep.top_hinges.iter().take(5) {
+                println!(
+                    "    • {}:{:<4}{:<4} E_def={:.4} (Z={:+.2}) · A={:.3}",
+                    h.chain, h.comp, h.seq_id, h.deformation_energy, h.deformation_z, h.anisotropy
+                );
+            }
+            if let Some(ref t) = rep.transition {
+                println!(
+                    "  Apo-Holo Overlap: matched={} · RMSD={:.2} A (det={:+.6}) · I_1={:.3} · best(mode #{})={:.3} · CO(3)={:.3} · CO(10)={:.3} ({:.2}x null={:.3}) · CO(20)={:.3}",
+                    t.matched_residues, t.transition_rmsd_angstrom, t.det_rotation,
+                    t.top1_overlap, t.best_mode_rank_top20, t.best_single_mode_overlap,
+                    t.co_top3, t.co_top10, t.co10_enrichment, t.co_rand_10, t.co_top20
+                );
+            }
+            if let Some(ref e) = rep.transition_error {
+                println!("  Transition Error: {}", e);
+            }
+            println!(
+                "  ANM Gate        : mechanics={} · collectivity={} · b_cal={} · transition={} · passed={} · Elapsed: {:.2} ms",
+                rep.mechanical_stability_ok, rep.collectivity_ok, rep.b_calibration_ok,
+                rep.transition_overlap_ok, rep.passed, t0.elapsed().as_secs_f64() * 1e3
+            );
+        }
+        if !rep.passed {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "ro-crate" {
         let path = &args[2];
         let orcid = flag_value(&args, "--orcid").unwrap_or("0009-0009-0139-3700");
@@ -3371,9 +3611,10 @@ fn main() {
     let stab = run_stability_severe_testing_battery(false, false);
     let mem = run_membrane_severe_testing_battery(false, false);
     let allo = run_allostery_severe_testing_battery(false, false);
-    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed && ens.passed && chem.passed && hb.passed && plif.passed && qual.passed && gnm.passed && pkt.passed && ppi.passed && elec.passed && stab.passed && mem.passed && allo.passed;
-    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed + chem.mutants_killed + hb.mutants_killed + plif.mutants_killed + qual.mutants_killed + gnm.mutants_killed + pkt.mutants_killed + ppi.mutants_killed + elec.mutants_killed + stab.mutants_killed + mem.mutants_killed + allo.mutants_killed;
-    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants + chem.total_mutants + hb.total_mutants + plif.total_mutants + qual.total_mutants + gnm.total_mutants + pkt.total_mutants + ppi.total_mutants + elec.total_mutants + stab.total_mutants + mem.total_mutants + allo.total_mutants;
+    let anm = run_anm_severe_testing_battery(false, false);
+    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed && ens.passed && chem.passed && hb.passed && plif.passed && qual.passed && gnm.passed && pkt.passed && ppi.passed && elec.passed && stab.passed && mem.passed && allo.passed && anm.passed;
+    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed + chem.mutants_killed + hb.mutants_killed + plif.mutants_killed + qual.mutants_killed + gnm.mutants_killed + pkt.mutants_killed + ppi.mutants_killed + elec.mutants_killed + stab.mutants_killed + mem.mutants_killed + allo.mutants_killed + anm.mutants_killed;
+    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants + chem.total_mutants + hb.total_mutants + plif.total_mutants + qual.total_mutants + gnm.total_mutants + pkt.total_mutants + ppi.total_mutants + elec.total_mutants + stab.total_mutants + mem.total_mutants + allo.total_mutants + anm.total_mutants;
 
     let cmi = run_cmi_fidelity_severe_testing_battery();
 

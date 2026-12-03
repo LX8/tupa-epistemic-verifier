@@ -98,12 +98,12 @@ fn test_cli_help_selftest_and_benchmarks() {
     let st = Command::new(bin_path()).arg("structural-selftest").output().expect("selftest");
     assert!(st.status.success(), "stderr: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("110/110 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
+    assert!(st_out.contains("115/115 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
 
     let st_json = Command::new(bin_path()).args(["structural-selftest", "--json"]).output().expect("selftest json");
     assert!(st_json.status.success());
     let sj = String::from_utf8_lossy(&st_json.stdout);
-    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":110"), "got: {}", sj);
+    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":115"), "got: {}", sj);
 
     let bs = Command::new(bin_path())
         .args(["bench-spatial", "--residues", "128"])
@@ -1149,6 +1149,25 @@ fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
     let al_bad_out = String::from_utf8_lossy(&al_bad.stdout);
     assert_eq!(al_bad.status.code(), Some(2), "missing allosteric endpoint must fail closed exit 2: out={}", al_bad_out);
     assert!(al_bad_out.contains("\"passed\":false"), "got: {}", al_bad_out);
+
+    // Wave 78 audit-anm CLI positive (exact 6 zero modes + Brüschweiler collectivity + RO-Crate) + fail-closed --min-co10 self-identical zero-displacement gate (exit 2)
+    let anm_rc_p = dir.join("anm_ro_crate.json");
+    let anm_ok = Command::new(bin_path())
+        .args(["audit-anm", el_ok_p.to_str().unwrap(), "--chain", "A", "--ro-crate", anm_rc_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-anm ok");
+    let anm_ok_out = String::from_utf8_lossy(&anm_ok.stdout);
+    assert!(anm_ok.status.success(), "anm ok failed: out={} err={}", anm_ok_out, String::from_utf8_lossy(&anm_ok.stderr));
+    assert!(anm_ok_out.contains("\"schema\":\"tupa.anm-receipt.v1\"") && anm_ok_out.contains("\"zero_modes\":6") && anm_ok_out.contains("\"passed\":true"), "got: {}", anm_ok_out);
+    assert!(fs::read_to_string(&anm_rc_p).expect("read anm ro-crate").contains("https://w3id.org/ro/crate/1.1/context"));
+
+    let anm_bad = Command::new(bin_path())
+        .args(["audit-anm", el_ok_p.to_str().unwrap(), "--chain", "A", "--target", el_ok_p.to_str().unwrap(), "--min-co10", "0.50", "--json"])
+        .output()
+        .expect("audit-anm min-co10 fail");
+    let anm_bad_out = String::from_utf8_lossy(&anm_bad.stdout);
+    assert_eq!(anm_bad.status.code(), Some(2), "zero-displacement transition under --min-co10 0.50 must fail closed exit 2: out={}", anm_bad_out);
+    assert!(anm_bad_out.contains("\"transition_overlap_ok\":false") && anm_bad_out.contains("\"passed\":false"), "got: {}", anm_bad_out);
 
     let _ = fs::remove_dir_all(&dir);
 }

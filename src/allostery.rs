@@ -166,7 +166,7 @@ fn dist_sq(a: [f64; 3], b: [f64; 3]) -> f64 {
 }
 
 #[inline]
-fn query_grid<F: FnMut(usize)>(grid: &SpatialVoxelGrid3D, pt: [f64; 3], mut visit: F) {
+pub(crate) fn query_grid<F: FnMut(usize)>(grid: &SpatialVoxelGrid3D, pt: [f64; 3], mut visit: F) {
     let fx = ((pt[0] - grid.origin[0]) / grid.cell_size).floor() as i64;
     let fy = ((pt[1] - grid.origin[1]) / grid.cell_size).floor() as i64;
     let fz = ((pt[2] - grid.origin[2]) / grid.cell_size).floor() as i64;
@@ -221,7 +221,7 @@ fn is_standard_aa(comp: &str) -> bool {
     )
 }
 
-fn tokenize_cif_line(line: &str) -> Vec<&str> {
+pub(crate) fn tokenize_cif_line(line: &str) -> Vec<&str> {
     let bytes = line.as_bytes();
     let n = bytes.len();
     let mut out = Vec::with_capacity(20);
@@ -257,7 +257,7 @@ fn tokenize_cif_line(line: &str) -> Vec<&str> {
 
 /// Pure-Rust BLAS-2 Householder tridiagonalization + implicit QL symmetric eigensolver.
 /// Returns `(eigenvalues, eigenvectors_row_major)` where column `k` of `z` is eigenvector `k`.
-fn sym_eigen_householder_ql(a_in: &[f64], n: usize) -> (Vec<f64>, Vec<f64>) {
+pub(crate) fn sym_eigen_householder_ql(a_in: &[f64], n: usize) -> (Vec<f64>, Vec<f64>) {
     let mut z = a_in.to_vec();
     let mut d = vec![0.0f64; n];
     let mut e = vec![0.0f64; n];
@@ -349,7 +349,15 @@ fn sym_eigen_householder_ql(a_in: &[f64], n: usize) -> (Vec<f64>, Vec<f64>) {
         }
     }
 
-    // 2. Implicit QL with Wilkinson shift (TQL2)
+    // 2. Implicit QL with Wilkinson shift (TQL2) over row-contiguous transposed eigenvector matrix
+    // so every Givens rotation streams L1-contiguously and auto-vectorizes (exact same arithmetic).
+    let mut zt = vec![0.0f64; n * n];
+    for k in 0..n {
+        let base_k = k * n;
+        for i in 0..n {
+            zt[i * n + k] = z[base_k + i];
+        }
+    }
     for i in 1..n {
         e[i - 1] = e[i];
     }
@@ -395,15 +403,25 @@ fn sym_eigen_householder_ql(a_in: &[f64], n: usize) -> (Vec<f64>, Vec<f64>) {
                 p = s * t;
                 d[i + 1] = g + p;
                 g = c * t - b;
+                let (lo, hi) = zt.split_at_mut((i + 1) * n);
+                let row_i = &mut lo[i * n..(i + 1) * n];
+                let row_ip1 = &mut hi[..n];
                 for k in 0..n {
-                    let fz = z[k * n + i + 1];
-                    z[k * n + i + 1] = s * z[k * n + i] + c * fz;
-                    z[k * n + i] = c * z[k * n + i] - s * fz;
+                    let zi = row_i[k];
+                    let fz = row_ip1[k];
+                    row_ip1[k] = s * zi + c * fz;
+                    row_i[k] = c * zi - s * fz;
                 }
             }
             d[l] -= p;
             e[l] = g;
             e[m] = 0.0;
+        }
+    }
+    for i in 0..n {
+        let base_i = i * n;
+        for k in 0..n {
+            z[k * n + i] = zt[base_i + k];
         }
     }
     (d, z)

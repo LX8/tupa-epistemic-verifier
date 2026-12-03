@@ -8,6 +8,19 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 All notable changes to `tupa-epistemic-verifier` are documented in this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), FSFE [REUSE 3.3](https://reuse.software/), and Mayo severe-testing power $S_{\mathrm{Mayo}} = 1.0000$ across planted negative-control mutants.
 
+## [0.17.0] — 2026-12-03
+
+### Added
+- **Modular 3D Anisotropic Network Model (`ANM` / `pfANM`), Mode Collectivity, Hinsen Hinges & Apo↔Holo Conformational Transition Overlap Auditor (`src/anm.rs`, CLI `audit-anm`):**
+  - **Atilgan et al. (2001)** (`10.1016/S0006-3495(01)76033-X`) & **Eyal, Yang & Bahar (2006)** (`10.1093/bioinformatics/btl448`) 3D $3N \times 3N$ Anisotropic Network Model Hessian built in $O(N)$ via `SpatialVoxelGrid3D` ($r_c = 15.0\,\text{\AA}$ default, exact 6 rigid-body zero-mode nullity guard, exact $3 \times 3$ directional covariance tensors $\mathbf{C}_{ii} = (H^+)_{ii}$, thermal ellipsoid anisotropy $A_i = \lambda_{\min}/\lambda_{\max}$, and experimental B-factor/`pLDDT` correlation audit).
+  - **Yang, Song & Jernigan (2009)** (`10.1073/pnas.0902159106`) parameter-free distance-weighted `pfANM` ($\gamma_{ij} = r_{ij}^{-2}$, `--pfanm`).
+  - **Brüschweiler (1995)** (`10.1063/1.469213`) information-theoretic normal-mode collectivity $\kappa_k \in [1/N, 1]$ (`max_collectivity_top3`, `max_collectivity_top10`, `mean_collectivity_top10`) separating genuine collective domain/hinge motions (and real short flexible tails such as Ubiquitin `72-RLRGG-76`) from pathological localized whisker collapse.
+  - **Hinsen (1998)** (`10.1002/(SICI)1097-0134(19981115)33:3<417::AID-PROT10>3.0.CO;2-8`) per-residue elastic deformation energy $E_i$ pinpointing mechanical hinge pivots ($Z_E \ge 2.0$).
+  - **Tama & Sanejouand (2001)** (`10.1093/protein/14.1.1`) Horn-aligned (`det(R)=+1.0`) conformational transition overlap $I_k$ and cumulative overlap $\mathrm{CO}(3)/\mathrm{CO}(10)/\mathrm{CO}(20)$ + random-null enrichment (`--target <holo.cif|.pdb>`, `--min-co10`, `--ro-crate`).
+  - **Cache-Contiguous TQL2 Eigensolver Optimization (`src/allostery.rs`):** Transposed row-contiguous Givens rotations accelerated large $3N \times 3N$ diagonalizations by up to **4.6×** (`1OMP` `370` res `108.5 s → 23.5 s`, `1UBQ` `509.6 ms → 155.8 ms`) with bit-identical numerical eigenvalues.
+  - **Battery #23 (`115/115` structural + `12/12` CMI = `127/127` severe-testing mutants killed, $S_{\mathrm{Mayo}} = 1.0000$)** and **22nd live WebAssembly C-ABI export** (`wasm_anm_collectivity_overlap_score`, `wasm_verifier_version_hex() = 0x0011_0000`).
+  - **Live RCSB PDB Validation (`100%` `.cif`/`.pdb` bit-parity):** Adenylate Kinase `4AKE↔1AKE` (`214` res, `7.13 Å` RMSD, `I_1=0.799`, `CO(3)=0.852`, `CO(10)=0.966` `7.71×` null, `Pearson r=+0.809`, `Spearman ρ=+0.840`, `#1` hinge `A:GLY10` `Z=+8.48`; `--pfanm` `r=+0.767`/`ρ=+0.786`/`CO(10)=0.700`); Glutamine Binding Protein `1GGG↔1WDN` (`220` res, `5.34 Å` RMSD, `I_1=0.736`, `CO(3)=0.922`, `CO(10)=0.942` `7.62×` null in `4.56 s`); Maltodextrin Binding Protein `1OMP↔1ANF` (`370` res, `3.77 Å` RMSD, `best(mode #2)=0.829`, `CO(3)=0.939`, `CO(10)=0.957` `10.05×` null, `#1` hinge `A:TRP230` `Z=+8.00`); and Ubiquitin `1UBQ.cif`/`.pdb` (`76` res, `ρ=+0.701`, `max_kappa10=0.220`, `passed=true` in `155.8 ms`).
+
 ## [0.16.0] — 2026-12-03
 
 ### Added
