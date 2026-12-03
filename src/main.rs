@@ -11,7 +11,7 @@ use tupa_epistemic_verifier::{
     audit_lean4_statement_surface, audit_macromolecular_assembly, audit_membrane_topology,
     audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
     audit_mmcif_shard_stream_parallel, audit_nucleic_backbone, audit_peptide_omega_and_bonds,
-    audit_posebusters_validity, audit_ppi_biophysics, audit_protein_backbone, audit_protein_batch_parallel,
+    audit_posebusters_validity, audit_ppi_biophysics, audit_protein_allostery, audit_protein_backbone, audit_protein_batch_parallel,
     audit_protein_electrostatics, audit_protein_stability,
     audit_protein_ligand_clashes_spatial, audit_protein_ligand_interactions,
     audit_protein_nucleic_interface, audit_protein_protein_interface, audit_structure_quality,
@@ -24,8 +24,8 @@ use tupa_epistemic_verifier::{
     evaluate_zeta23_montgomery_taylor_bounds, fisher_rao_geodesic_rad, gaussian_shape_tanimoto,
     infer_covalent_bonds_cordero, inspect_mmcif_entities, jtms_grounded_closure,
     list_mmcif_polymer_chains, parse_mmcif_backbone_chain, parse_mmcif_chain_heavy_residues,
-    parse_mmcif_hetatm_ligand_named, parse_mmcif_nucleic_chain, parse_mutation_spec,
-    run_all_atom_chemistry_severe_testing_battery, run_assembly_severe_testing_battery,
+    parse_mmcif_hetatm_ligand_named, parse_mmcif_nucleic_chain, parse_mutation_spec, parse_residue_endpoint,
+    run_all_atom_chemistry_severe_testing_battery, run_allostery_severe_testing_battery, run_assembly_severe_testing_battery,
     run_binding_pocket_severe_testing_battery, run_casp16_posebusters_severe_testing_battery,
     run_cmi_fidelity_severe_testing_battery, run_electrostatics_severe_testing_battery,
     run_gnm_dynamics_severe_testing_battery,
@@ -80,7 +80,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier audit-lean-statement <Statement.lean>  Audit Statement.lean definition surface & human-alignment obligations");
     println!("  tupa-epistemic-verifier audit-cmi-statement <problem> <Statement.lean> [--json]  Audit Clay Millennium statement fidelity (arXiv:2610.08144 traps)");
     println!("  tupa-epistemic-verifier cmi-fidelity-selftest [--json]  Offline 12-mutant CMI statement-fidelity severe-testing battery across 6 open CMI problems");
-    println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..76 severe-testing battery (105/105 mutants)");
+    println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..77 severe-testing battery (110/110 mutants)");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
     println!("  tupa-epistemic-verifier bench-parallel [--entries E] [--residues N] [--threads T]  Multi-core lock-free work-stealing batch benchmark");
     println!("  tupa-epistemic-verifier inspect-mmcif <file.cif|pdb> [--json]  Single-pass discovery of protein, RNA/DNA & ligand entities");
@@ -96,6 +96,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier audit-electrostatics <model.cif|pdb> [--chain A] [--ph 7.4] [--ionic-strength 0.15] [--ro-crate <PATH>] [--json]    Debye-Huckel Phi, pI, 3D dipole, SAP aggregation & developability");
     println!("  tupa-epistemic-verifier audit-stability <model.cif|pdb> [--chain A] [--mutation L99A,I88A] [--gate-destabilizing] [--ro-crate <PATH>] [--json]  Delta-Delta-G folding stability & computational alanine scan");
     println!("  tupa-epistemic-verifier audit-membrane <model.cif|pdb> [--chain A] [--require-transmembrane] [--ro-crate <PATH>] [--json]  OPM/PPM bilayer positioning, Delta-G transfer, snorkeling & positive-inside");
+    println!("  tupa-epistemic-verifier audit-allostery <model.cif|pdb> [--chain A] [--source A:12 --target A:35] [--ro-crate <PATH>] [--json]  RIN small-world topology, GNM DCCM/commute time, Brandes hubs & Sethi paths");
     println!("  tupa-epistemic-verifier audit-protein <model.cif> [--chain A] [--ref <pdb.cif>] [--ref-chain A] [--spatial] [--json]");
     println!("  tupa-epistemic-verifier audit-ligand <complex.cif> --ligand <COMP_ID> [--chain A] [--clash-threshold 2.0] [--json]");
     println!("  tupa-epistemic-verifier audit-complex <model.cif> --ref <ref.cif> --ligand <COMP_ID> [--chain A] [--ref-chain A] [--json]");
@@ -138,6 +139,7 @@ fn main() {
         let elec = run_electrostatics_severe_testing_battery(false, false);
         let stab = run_stability_severe_testing_battery(false, false);
         let mem = run_membrane_severe_testing_battery(false, false);
+        let allo = run_allostery_severe_testing_battery(false, false);
         let total_killed = prot.mutants_killed
             + lig.mutants_killed
             + hpc.mutants_killed
@@ -158,7 +160,8 @@ fn main() {
             + ppi.mutants_killed
             + elec.mutants_killed
             + stab.mutants_killed
-            + mem.mutants_killed;
+            + mem.mutants_killed
+            + allo.mutants_killed;
         let total_mutants = prot.total_mutants
             + lig.total_mutants
             + hpc.total_mutants
@@ -179,7 +182,8 @@ fn main() {
             + ppi.total_mutants
             + elec.total_mutants
             + stab.total_mutants
-            + mem.total_mutants;
+            + mem.total_mutants
+            + allo.total_mutants;
         let all_passed = prot.passed
             && lig.passed
             && hpc.passed
@@ -200,7 +204,8 @@ fn main() {
             && ppi.passed
             && elec.passed
             && stab.passed
-            && mem.passed;
+            && mem.passed
+            && allo.passed;
         let s_mayo = total_killed as f64 / total_mutants as f64;
         if json_out {
             println!(
@@ -292,6 +297,10 @@ fn main() {
             println!(
                 " [21] Membrane Bilayer Positioning (OPM/PPM), Delta-G Transfer, Snorkeling & Positive-Inside (Wave 76): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
                 mem.passed, mem.mutants_killed, mem.total_mutants, mem.mayo_severity_power, mem.epistemic_demarcation_locked
+            );
+            println!(
+                " [22] Allosteric Communication, RIN Small-World, GNM DCCM/Commute-Time & Brandes/Sethi Hubs (Wave 77): passed={} · mutants_killed={}/{} · S_Mayo={:.4} · lock={}",
+                allo.passed, allo.mutants_killed, allo.total_mutants, allo.mayo_severity_power, allo.epistemic_demarcation_locked
             );
             println!(
                 "  Combined Severe-Testing Power: {}/{} mutants killed (S_Mayo = {:.4}) · Elapsed: {:.2} ms",
@@ -2714,6 +2723,171 @@ fn main() {
         return;
     }
 
+    if args.len() >= 3 && args[1] == "audit-allostery" {
+        let model_path = &args[2];
+        let chain_opt = flag_value(&args, "--chain");
+        let src_str = flag_value(&args, "--source");
+        let tgt_str = flag_value(&args, "--target");
+        let ro_crate_out = flag_value(&args, "--ro-crate");
+        let json_out = has_flag(&args, "--json");
+        let src_ep = match src_str {
+            Some(s) => match parse_residue_endpoint(s) {
+                Some(ep) => Some(ep),
+                None => {
+                    eprintln!("error: invalid --source spec '{}' (expected e.g. A:12 or 12)", s);
+                    std::process::exit(1);
+                }
+            },
+            None => None,
+        };
+        let tgt_ep = match tgt_str {
+            Some(s) => match parse_residue_endpoint(s) {
+                Some(ep) => Some(ep),
+                None => {
+                    eprintln!("error: invalid --target spec '{}' (expected e.g. A:35 or 35)", s);
+                    std::process::exit(1);
+                }
+            },
+            None => None,
+        };
+        let model_bytes = match fs::read(model_path) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", model_path, e);
+                std::process::exit(1);
+            }
+        };
+        let model_src = String::from_utf8_lossy(&model_bytes);
+        let digest = sha256_hex(&model_bytes);
+        let Some(rep) = audit_protein_allostery(&model_src, chain_opt, src_ep.as_ref(), tgt_ep.as_ref()) else {
+            eprintln!("error: unable to parse protein structure (>=12 residues) from '{}'", model_path);
+            std::process::exit(2);
+        };
+        if let Some(rc_path) = ro_crate_out {
+            if rep.passed {
+                let summary = format!(
+                    "Verified allosteric RIN communication receipt for {} (scope={}, res={}, edges={}, sigma={:.2}, C={:.3}, L={:.2}, hubs_z2={}, hub_dL={:+.1}%, min_dccm={:+.3})",
+                    model_path, rep.chain_scope, rep.residues_audited, rep.edges_count,
+                    rep.small_world_sigma, rep.clustering_coeff, rep.char_path_length,
+                    rep.bottleneck_hubs_count, rep.hub_removal_delta_l_pct, rep.min_dccm
+                );
+                let crate_name = std::path::Path::new(model_path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(model_path);
+                match build_ro_crate_metadata_json(
+                    crate_name,
+                    &model_bytes,
+                    "Alexei Lemos Cavalcante Ferreira",
+                    "0009-0009-0139-3700",
+                    &summary,
+                    "2026-12-03",
+                ) {
+                    Ok(rc_json) => {
+                        if let Err(e) = fs::write(rc_path, rc_json) {
+                            eprintln!("error: failed to write RO-Crate '{}': {}", rc_path, e);
+                            std::process::exit(1);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("error: RO-Crate gate rejected: {}", e);
+                        std::process::exit(2);
+                    }
+                }
+            }
+        }
+        if json_out {
+            let hubs_json: Vec<String> = rep.top_hubs.iter().map(|h| {
+                format!(
+                    "{{\"chain\":\"{}\",\"seq_id\":{},\"comp\":\"{}\",\"degree\":{},\"betweenness\":{:.4},\"betweenness_z\":{:.2}}}",
+                    json_escape(&h.chain), h.seq_id, json_escape(&h.comp), h.degree, h.betweenness, h.betweenness_z
+                )
+            }).collect();
+            let path_json = match &rep.pathway {
+                Some(p) => {
+                    let nodes_j: Vec<String> = p.path_residues.iter().map(|r| format!("\"{}\"", json_escape(r))).collect();
+                    format!(
+                        "{{\"source\":\"{}\",\"target\":\"{}\",\"hops\":{},\"sethi_cost\":{:.3},\"dccm\":{:.3},\"commute_time\":{:.2},\"path\":[{}]}}",
+                        json_escape(&p.source_label), json_escape(&p.target_label), p.hops, p.sethi_cost, p.dccm, p.commute_time, nodes_j.join(",")
+                    )
+                }
+                None => "null".to_string(),
+            };
+            let perr_json = match &rep.pathway_error {
+                Some(e) => format!("\"{}\"", json_escape(e)),
+                None => "null".to_string(),
+            };
+            println!(
+                "{{\"schema\":\"tupa.allostery-receipt.v1\",\"command\":\"audit-allostery\",\"version\":\"{}\",\"model\":\"{}\",\"sha256\":\"{}\",\"scope\":\"{}\",\"residues\":{},\"edges\":{},\"connected_components\":{},\"mean_degree\":{:.2},\"clustering_coeff\":{:.4},\"char_path_length\":{:.3},\"small_world_sigma\":{:.3},\"max_betweenness\":{:.4},\"max_betweenness_z\":{:.2},\"bottleneck_hubs\":{},\"hub_removal_delta_l_pct\":{:.2},\"mean_abs_dccm\":{:.4},\"min_dccm\":{:.4},\"mean_commute_time\":{:.2},\"top_hubs\":[{}],\"pathway\":{},\"pathway_error\":{},\"small_world_ok\":{},\"passed\":{},\"elapsed_ms\":{:.3}}}",
+                VERSION,
+                json_escape(model_path),
+                digest,
+                json_escape(&rep.chain_scope),
+                rep.residues_audited,
+                rep.edges_count,
+                rep.connected_components,
+                rep.mean_degree,
+                rep.clustering_coeff,
+                rep.char_path_length,
+                rep.small_world_sigma,
+                rep.max_betweenness,
+                rep.max_betweenness_z,
+                rep.bottleneck_hubs_count,
+                rep.hub_removal_delta_l_pct,
+                rep.mean_abs_dccm,
+                rep.min_dccm,
+                rep.mean_commute_time,
+                hubs_json.join(","),
+                path_json,
+                perr_json,
+                rep.small_world_ok,
+                rep.passed,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — Allosteric Communication, RIN Small-World & Brandes/Sethi Hub Audit", VERSION);
+            println!(
+                "  Structure File  : {} (scope={}, {} res, {} contact edges, {} comp)",
+                model_path, rep.chain_scope, rep.residues_audited, rep.edges_count, rep.connected_components
+            );
+            println!("  Model SHA-256   : {}", digest);
+            println!(
+                "  Small-World RIN : <k>={:.2} · C={:.3} · L={:.2} · sigma={:.2} · small_world_ok={}",
+                rep.mean_degree, rep.clustering_coeff, rep.char_path_length, rep.small_world_sigma, rep.small_world_ok
+            );
+            println!(
+                "  GNM & Hubs      : mean|DCCM|={:.3} · min_DCCM={:+.3} · mean_commute={:.1} · Z_B>=2 hubs={} · top3_knockout_dL={:+.1}%",
+                rep.mean_abs_dccm, rep.min_dccm, rep.mean_commute_time, rep.bottleneck_hubs_count, rep.hub_removal_delta_l_pct
+            );
+            println!("  Top Brandes Hubs:");
+            for h in rep.top_hubs.iter().take(5) {
+                println!(
+                    "    • {}:{:<4}{:<4} deg={:<2} · B={:.4} (Z={:+.2})",
+                    h.chain, h.comp, h.seq_id, h.degree, h.betweenness, h.betweenness_z
+                );
+            }
+            if let Some(ref p) = rep.pathway {
+                println!(
+                    "  Sethi Pathway   : {} -> {} ({} hops, cost={:.3}, DCCM={:+.3}, commute={:.1})",
+                    p.source_label, p.target_label, p.hops, p.sethi_cost, p.dccm, p.commute_time
+                );
+                println!("    Path          : {}", p.path_residues.join(" -> "));
+            }
+            if let Some(ref e) = rep.pathway_error {
+                println!("  Pathway Error   : {}", e);
+            }
+            println!(
+                "  Allostery Gate  : passed={} · Elapsed: {:.2} ms",
+                rep.passed,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        }
+        if !rep.passed {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "ro-crate" {
         let path = &args[2];
         let orcid = flag_value(&args, "--orcid").unwrap_or("0009-0009-0139-3700");
@@ -3196,9 +3370,10 @@ fn main() {
     let elec = run_electrostatics_severe_testing_battery(false, false);
     let stab = run_stability_severe_testing_battery(false, false);
     let mem = run_membrane_severe_testing_battery(false, false);
-    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed && ens.passed && chem.passed && hb.passed && plif.passed && qual.passed && gnm.passed && pkt.passed && ppi.passed && elec.passed && stab.passed && mem.passed;
-    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed + chem.mutants_killed + hb.mutants_killed + plif.mutants_killed + qual.mutants_killed + gnm.mutants_killed + pkt.mutants_killed + ppi.mutants_killed + elec.mutants_killed + stab.mutants_killed + mem.mutants_killed;
-    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants + chem.total_mutants + hb.total_mutants + plif.total_mutants + qual.total_mutants + gnm.total_mutants + pkt.total_mutants + ppi.total_mutants + elec.total_mutants + stab.total_mutants + mem.total_mutants;
+    let allo = run_allostery_severe_testing_battery(false, false);
+    let struct_ok = prot.passed && lig.passed && hpc.passed && par.passed && pb.passed && sym.passed && ifc.passed && na.passed && asm.passed && omg.passed && ens.passed && chem.passed && hb.passed && plif.passed && qual.passed && gnm.passed && pkt.passed && ppi.passed && elec.passed && stab.passed && mem.passed && allo.passed;
+    let total_killed = prot.mutants_killed + lig.mutants_killed + hpc.mutants_killed + par.mutants_killed + pb.mutants_killed + sym.mutants_killed + ifc.mutants_killed + na.mutants_killed + asm.mutants_killed + omg.mutants_killed + ens.mutants_killed + chem.mutants_killed + hb.mutants_killed + plif.mutants_killed + qual.mutants_killed + gnm.mutants_killed + pkt.mutants_killed + ppi.mutants_killed + elec.mutants_killed + stab.mutants_killed + mem.mutants_killed + allo.mutants_killed;
+    let total_mutants = prot.total_mutants + lig.total_mutants + hpc.total_mutants + par.total_mutants + pb.total_mutants + sym.total_mutants + ifc.total_mutants + na.total_mutants + asm.total_mutants + omg.total_mutants + ens.total_mutants + chem.total_mutants + hb.total_mutants + plif.total_mutants + qual.total_mutants + gnm.total_mutants + pkt.total_mutants + ppi.total_mutants + elec.total_mutants + stab.total_mutants + mem.total_mutants + allo.total_mutants;
 
     let cmi = run_cmi_fidelity_severe_testing_battery();
 

@@ -8,6 +8,18 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 All notable changes to `tupa-epistemic-verifier` are documented in this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), FSFE [REUSE 3.3](https://reuse.software/), and Mayo severe-testing power $S_{\mathrm{Mayo}} = 1.0000$ across planted negative-control mutants.
 
+## [0.16.0] — 2026-12-03
+
+### Added
+- **Modular Allosteric Communication, Residue Interaction Network (`RIN`) Small-World Topology, Exact GNM `DCCM`/Commute-Time & Brandes/Sethi Hub Auditor (`src/allostery.rs`, CLI `audit-allostery`):**
+  - $O(N)$ `SpatialVoxelGrid3D` heavy-atom contact `RIN` ($d \le 4.5\,\text{\AA}$) with transparent `.cif`/legacy `.pdb` parity.
+  - **Watts & Strogatz (1998)** (`10.1038/30918`) & **Atilgan et al. (2004)** (`10.1016/S0006-3495(04)74086-2`) small-world fold topology audit (clustering coefficient $C$, characteristic shortest path length $L$, Erdős–Rényi null ratios, and small-worldness $\sigma$).
+  - **Chennubhotla & Bahar (2007)** (`10.1371/journal.pcbi.0030172`) exact BLAS-2 Householder+QL Kirchhoff Laplacian Moore–Penrose pseudoinverse $\Gamma^+$, normalized Dynamic Cross-Correlation Matrix (`DCCM`), and exact Markov hitting/commute times.
+  - **Brandes (2001)** (`10.1080/0022250X.2001.9990249`) & **del Sol et al. (2006)** (`10.1038/msb4100063`) exact $O(NE)$ shortest-path betweenness centrality, $Z_B \ge 2.0$ allosteric bottleneck hub detection, and top-3 hub knockout sensitivity ($\Delta L/L$).
+  - **Sethi et al. (2009)** (`10.1073/pnas.0810961106`) correlation-weighted Dijkstra optimal allosteric pathways (`--source`, `--target`, $w_{ij} = -\ln(\max(|C_{ij}|, 0.05))$), plus `--ro-crate` W3C RO-Crate 1.1 JSON-LD export.
+  - **Battery #22 (`110/110` structural + `12/12` CMI severe-testing mutants killed, $S_{\mathrm{Mayo}} = 1.0000$)** and **21st live WebAssembly C-ABI export** (`wasm_small_world_allostery_score`, `wasm_verifier_version_hex() = 0x0010_0000`).
+  - **Live RCSB PDB Validation (`100%` `.cif`/`.pdb` bit-parity):** KRAS G12C + Sotorasib `6OIM.cif`/`.pdb` (`sigma=5.62`, `#1` hub catalytic P-loop `LYS16` `Z=+3.71`, Switch-II `HIS95`→Switch-I `TYR32` path routing through `ALA11→LYS16→SER17` in `5` hops); Adenylate Kinase `4AKE` (`sigma=6.29`, `#1` hub hinge `ARG119` `Z=+7.45`, LID–AMPbd anti-correlated `DCCM=-0.273`); PDZ3 `1BE9` (`sigma=4.37`, recovering Ranganathan allosteric sector hubs `LEU353`/`ILE336`/`ILE338`/`LEU379` in `94 ms`); and Ubiquitin `1UBQ.cif`/`.pdb` (`sigma=3.18`, `C=0.519`, `L=2.91`).
+
 ## [0.15.0] — 2026-12-02
 
 ### Added

@@ -21,11 +21,13 @@
 //!    Ramachandran & steric-clash auditing, Grant–Pickup Gaussian 3D shape & Coulombic ESP
 //!    Tanimoto / Hodgkin fields, directional pharmacophores, and tetrahedral chirality guards.
 
+pub mod allostery;
 pub mod electrostatics;
 pub mod membrane;
 pub mod ppi;
 pub mod stability;
 pub mod structural;
+pub use allostery::*;
 pub use electrostatics::*;
 pub use membrane::*;
 pub use ppi::*;
@@ -1432,8 +1434,8 @@ elab "kexactB" t:term : tactic => do
 
     #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
-        assert_eq!(wasm_verifier_version_hex(), 0x000F_0000);
-        assert_eq!(wasm_structural_severe_testing_selftest(0), 105);
+        assert_eq!(wasm_verifier_version_hex(), 0x0010_0000);
+        assert_eq!(wasm_structural_severe_testing_selftest(0), 110);
         assert!(wasm_structural_severe_testing_selftest(1) < 0);
         assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
         assert!((wasm_tm_score_d0(100) - tm_score_d0(100)).abs() < 1.0e-12);
@@ -1480,6 +1482,9 @@ elab "kexactB" t:term : tactic => do
         assert!(wasm_membrane_transfer_ddg_kcal(8, 0.0, 15.0, 0.8) > 4.5);
         assert!(wasm_membrane_transfer_ddg_kcal(18, 17.5, 15.0, 0.8) < -1.4);
         assert!(wasm_membrane_transfer_ddg_kcal(99, 0.0, 15.0, 0.8).is_nan());
+        assert!(wasm_small_world_allostery_score(100, 9.0, 0.52, 3.4, 1) > 3.0);
+        assert_eq!(wasm_small_world_allostery_score(100, 9.0, 0.52, 3.4, 2), 0.0);
+        assert!(wasm_small_world_allostery_score(5, 9.0, 0.52, 3.4, 1) < 0.0);
         assert!((wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0).abs() < 1.0e-12);
         assert!(wasm_tsallis_two_class_bits(0.9, 2.0) < wasm_tsallis_two_class_bits(0.1, 2.0));
     }
@@ -1720,13 +1725,13 @@ pub fn build_ro_crate_metadata_json(
 // WebAssembly / C-ABI Stable Exports (`wasm32-unknown-unknown` & FFI)
 // =============================================================================
 
-/// Packed semantic version (`0x00MM_mmpp` -> `0x000F_0000` for `v0.15.0`).
+/// Packed semantic version (`0x00MM_mmpp` -> `0x0010_0000` for `v0.16.0`).
 #[no_mangle]
 pub extern "C" fn wasm_verifier_version_hex() -> u32 {
-    0x000F_0000
+    0x0010_0000
 }
 
-/// Runs all twenty-one biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
+/// Runs all twenty-two biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,
 /// CAPRI/DockQ v2 multimer, RNA/DNA nucleic-acid, universal assembly, Engh-Huber/omega shard,
 /// PDB v3.3 / conformational ensemble, all-atom MolProbity/BVS, DSSP H-bond/SASA/BUNS,
 /// PLIF protein-ligand interaction / covalent warhead, structure quality / RCO / WCN /
@@ -1734,9 +1739,9 @@ pub extern "C" fn wasm_verifier_version_hex() -> u32 {
 /// binding-pocket / cavity / druggability, reference-free PPI shape complementarity /
 /// PDBePISA solvation / gap-index, protein electrostatics / pI / 3D macrodipole / SAP
 /// developability, thermodynamic folding-stability (`Delta-Delta-G`) / alanine-scanning,
-/// and transmembrane bilayer positioning / snorkeling / positive-inside severe-testing
-/// batteries (Waves 56–76).
-/// Returns total mutants killed (`105`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
+/// transmembrane bilayer positioning / snorkeling / positive-inside, and allosteric RIN
+/// small-world / DCCM / Brandes betweenness severe-testing batteries (Waves 56–77).
+/// Returns total mutants killed (`110`) on full `S_Mayo = 1.0000` pass, or negative fail-closed.
 #[no_mangle]
 pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> i32 {
     let fault = allow_faults != 0;
@@ -1761,6 +1766,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
     let b19 = run_electrostatics_severe_testing_battery(fault, false);
     let b20 = run_stability_severe_testing_battery(fault, false);
     let b21 = run_membrane_severe_testing_battery(fault, false);
+    let b22 = run_allostery_severe_testing_battery(fault, false);
     if fault
         || !b1.passed
         || !b2.passed
@@ -1783,6 +1789,7 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         || !b19.passed
         || !b20.passed
         || !b21.passed
+        || !b22.passed
     {
         return -1;
     }
@@ -1806,7 +1813,28 @@ pub extern "C" fn wasm_structural_severe_testing_selftest(allow_faults: i32) -> 
         + b18.mutants_killed
         + b19.mutants_killed
         + b20.mutants_killed
-        + b21.mutants_killed) as i32
+        + b21.mutants_killed
+        + b22.mutants_killed) as i32
+}
+
+/// Watts–Strogatz (1998) / Atilgan et al. (2004) small-worldness index `sigma` for a protein
+/// Residue Interaction Network (`RIN`): returns `0.0` if disconnected (`connected_components > 1`),
+/// or `-1.0` fail-closed on invalid/non-finite inputs.
+#[no_mangle]
+pub extern "C" fn wasm_small_world_allostery_score(
+    n_residues: u32,
+    mean_degree: f64,
+    clustering_coeff: f64,
+    char_path_length: f64,
+    connected_components: u32,
+) -> f64 {
+    small_world_allostery_score_scalar(
+        n_residues,
+        mean_degree,
+        clustering_coeff,
+        char_path_length,
+        connected_components,
+    )
 }
 
 /// First-principles Moon–Fleming (2011) / Hessa (2007) / Wimley–White (1996) water-to-bilayer

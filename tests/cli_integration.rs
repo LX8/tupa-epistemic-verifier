@@ -89,6 +89,7 @@ fn test_cli_help_selftest_and_benchmarks() {
     assert!(help_out.contains("audit-electrostatics"));
     assert!(help_out.contains("audit-stability"));
     assert!(help_out.contains("audit-membrane"));
+    assert!(help_out.contains("audit-allostery"));
     assert!(help_out.contains("ro-crate"));
     assert!(help_out.contains("audit-shard"));
     assert!(help_out.contains("bench-spatial"));
@@ -97,12 +98,12 @@ fn test_cli_help_selftest_and_benchmarks() {
     let st = Command::new(bin_path()).arg("structural-selftest").output().expect("selftest");
     assert!(st.status.success(), "stderr: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("105/105 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
+    assert!(st_out.contains("110/110 mutants killed (S_Mayo = 1.0000)"), "got: {}", st_out);
 
     let st_json = Command::new(bin_path()).args(["structural-selftest", "--json"]).output().expect("selftest json");
     assert!(st_json.status.success());
     let sj = String::from_utf8_lossy(&st_json.stdout);
-    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":105"), "got: {}", sj);
+    assert!(sj.contains("\"schema\":\"tupa.audit-receipt.v1\"") && sj.contains("\"mutants_killed\":110"), "got: {}", sj);
 
     let bs = Command::new(bin_path())
         .args(["bench-spatial", "--residues", "128"])
@@ -1129,6 +1130,25 @@ fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
     let mem_req_out = String::from_utf8_lossy(&mem_req.stdout);
     assert_eq!(mem_req.status.code(), Some(2), "soluble protein under --require-transmembrane must fail closed exit 2: out={}", mem_req_out);
     assert!(mem_req_out.contains("\"membrane_class\":\"SOLUBLE\"") && mem_req_out.contains("\"passed\":false"), "got: {}", mem_req_out);
+
+    // Wave 77 audit-allostery CLI positive (small-world RIN + Sethi pathway + RO-Crate) + fail-closed invalid target endpoint (exit 2)
+    let al_rc_p = dir.join("allo_ro_crate.json");
+    let al_ok = Command::new(bin_path())
+        .args(["audit-allostery", el_ok_p.to_str().unwrap(), "--chain", "A", "--source", "A:1", "--target", "A:40", "--ro-crate", al_rc_p.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-allostery ok");
+    let al_ok_out = String::from_utf8_lossy(&al_ok.stdout);
+    assert!(al_ok.status.success(), "allostery ok failed: out={} err={}", al_ok_out, String::from_utf8_lossy(&al_ok.stderr));
+    assert!(al_ok_out.contains("\"schema\":\"tupa.allostery-receipt.v1\"") && al_ok_out.contains("\"small_world_ok\":true") && al_ok_out.contains("\"passed\":true"), "got: {}", al_ok_out);
+    assert!(fs::read_to_string(&al_rc_p).expect("read allo ro-crate").contains("https://w3id.org/ro/crate/1.1/context"));
+
+    let al_bad = Command::new(bin_path())
+        .args(["audit-allostery", el_ok_p.to_str().unwrap(), "--chain", "A", "--source", "A:1", "--target", "A:999", "--json"])
+        .output()
+        .expect("audit-allostery bad target");
+    let al_bad_out = String::from_utf8_lossy(&al_bad.stdout);
+    assert_eq!(al_bad.status.code(), Some(2), "missing allosteric endpoint must fail closed exit 2: out={}", al_bad_out);
+    assert!(al_bad_out.contains("\"passed\":false"), "got: {}", al_bad_out);
 
     let _ = fs::remove_dir_all(&dir);
 }
