@@ -6,7 +6,7 @@ use std::fs;
 use std::time::Instant;
 use tupa_epistemic_verifier::{
     adjudicate_lean4_submission_trust_boundary, align_named_ligand_atoms,
-    audit_all_atom_chemistry, audit_binding_pockets, audit_cmi_statement_fidelity,
+    audit_all_atom_chemistry, audit_all_to_all_family_mesh_json, audit_binding_pockets, audit_cmi_statement_fidelity,
     audit_conformational_ensemble, audit_gnm_dynamics, audit_hbond_and_sasa,
     audit_lean4_statement_surface, audit_macromolecular_assembly, audit_membrane_topology,
     audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
@@ -3552,6 +3552,59 @@ fn main() {
             println!("  • {}", r);
         }
         if !verdict.accepted_as_machine_verified {
+            std::process::exit(2);
+        }
+        return;
+    }
+
+    if args.len() >= 2 && args[1] == "audit-family-mesh" {
+        let json_mode = args.iter().any(|a| a == "--json");
+        let explicit_path = args.iter().skip(2).find(|a| !a.starts_with("--")).cloned();
+        let target_path = explicit_path.unwrap_or_else(|| {
+            if let Ok(d) = env::var("TUPA_FAMILY_MESH_DIR") {
+                if !d.trim().is_empty() {
+                    return format!("{}/ALL_TO_ALL_MESH_INDEX.json", d.trim());
+                }
+            }
+            let home = env::var("HOME").unwrap_or_else(|_| ".".to_string());
+            format!("{}/.local/share/tupa-family/mesh/ALL_TO_ALL_MESH_INDEX.json", home)
+        });
+        let raw = match fs::read_to_string(&target_path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", target_path, e);
+                std::process::exit(1);
+            }
+        };
+        let rep = audit_all_to_all_family_mesh_json(&raw);
+        if json_mode {
+            println!(
+                "{{\"ok\":{},\"allInvariantsHold\":{},\"schemaOk\":{},\"zeroPiiDeclared\":{},\"outboundFalse\":{},\"epistemicLocksIntact\":{},\"completeGraphEdgesOk\":{},\"noSecretOrEmailLeak\":{},\"armsLive\":{},\"armsTotal\":{},\"directedLearningEdges\":{},\"collectiveLessonsCount\":{},\"payloadSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                rep.all_invariants_hold,
+                rep.all_invariants_hold,
+                rep.schema_ok,
+                rep.zero_pii_declared,
+                rep.outbound_false,
+                rep.epistemic_locks_intact,
+                rep.complete_graph_edges_ok,
+                rep.no_secret_or_email_leak,
+                rep.arms_live,
+                rep.arms_total,
+                rep.directed_learning_edges,
+                rep.collective_lessons_count,
+                rep.payload_sha256,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — All-to-All K_N Family Mesh Audit", VERSION);
+            println!("  Path                  : {}", target_path);
+            println!("  All Invariants Hold   : {}", rep.all_invariants_hold);
+            println!("  Arms Live / Edges     : {}/{} ({} directed edges, K_N ok={})", rep.arms_live, rep.arms_total, rep.directed_learning_edges, rep.complete_graph_edges_ok);
+            println!("  Collective Lessons    : {}", rep.collective_lessons_count);
+            println!("  Epistemic & PII Locks : locks_ok={} · zero_pii={} · outbound_false={} · no_leak={}", rep.epistemic_locks_intact, rep.zero_pii_declared, rep.outbound_false, rep.no_secret_or_email_leak);
+            println!("  Payload SHA-256       : {}", rep.payload_sha256);
+        }
+        if !rep.all_invariants_hold {
             std::process::exit(2);
         }
         return;

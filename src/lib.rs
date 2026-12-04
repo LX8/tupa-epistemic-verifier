@@ -2096,3 +2096,146 @@ pub extern "C" fn wasm_tsallis_two_class_bits(prob_true: f64, q: f64) -> f64 {
     let p = prob_true.clamp(0.0, 1.0);
     tsallis_proper_score_bits(&[p, 1.0 - p], 0, q)
 }
+
+/// Independent zero-dependency epistemic & security audit report for the shared
+/// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AllToAllMeshAuditReport {
+    pub schema_ok: bool,
+    pub zero_pii_declared: bool,
+    pub outbound_false: bool,
+    pub epistemic_locks_intact: bool,
+    pub complete_graph_edges_ok: bool,
+    pub no_secret_or_email_leak: bool,
+    pub arms_live: usize,
+    pub arms_total: usize,
+    pub directed_learning_edges: usize,
+    pub collective_lessons_count: usize,
+    pub payload_sha256: String,
+    pub all_invariants_hold: bool,
+}
+
+fn extract_json_usize(raw: &str, key: &str) -> Option<usize> {
+    let pat = format!("\"{}\"", key);
+    let idx = raw.find(&pat)?;
+    let rest = &raw[idx + pat.len()..];
+    let colon = rest.find(':')?;
+    let after = rest[colon + 1..].trim_start();
+    let digits: String = after.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if digits.is_empty() {
+        None
+    } else {
+        digits.parse::<usize>().ok()
+    }
+}
+
+fn extract_json_bool(raw: &str, key: &str) -> Option<bool> {
+    let pat = format!("\"{}\"", key);
+    let idx = raw.find(&pat)?;
+    let rest = &raw[idx + pat.len()..];
+    let colon = rest.find(':')?;
+    let after = rest[colon + 1..].trim_start();
+    if after.starts_with("true") {
+        Some(true)
+    } else if after.starts_with("false") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// Independently verifies the shared All-to-All (`K_N`) Tupã Family mesh JSON against
+/// algebraic `K_N` edge parity (`E = N*(N-1)`), strict epistemic locks (`openCmiSolvedByLx8=0`,
+/// `openQuestionsClosed=0`, `speculationFreeze="0.5/11"`), zero-outbound posture, and secret/PII hygiene.
+pub fn audit_all_to_all_family_mesh_json(raw: &str) -> AllToAllMeshAuditReport {
+    let schema_ok = raw.contains("\"lx8.tupa-family-all-to-all-mesh.v1\"");
+    let zero_pii_declared = extract_json_bool(raw, "zeroPii") == Some(true);
+    let outbound_false = extract_json_bool(raw, "outboundTransmitted") == Some(false);
+    let open_cmi_zero = extract_json_usize(raw, "openCmiSolvedByLx8") == Some(0);
+    let open_q_zero = extract_json_usize(raw, "openQuestionsClosed") == Some(0);
+    let freeze_ok = raw.contains("\"speculationFreeze\"") && raw.contains("\"0.5/11\"");
+    let epistemic_locks_intact = open_cmi_zero && open_q_zero && freeze_ok;
+
+    let arms_live = extract_json_usize(raw, "armsLive").unwrap_or(0);
+    let arms_total = extract_json_usize(raw, "armsTotal").unwrap_or(0);
+    let directed_learning_edges = extract_json_usize(raw, "directedLearningEdges").unwrap_or(0);
+    let collective_lessons_count = extract_json_usize(raw, "collectiveLessonsCount").unwrap_or(0);
+    let complete_graph_edges_ok =
+        arms_total >= 2 && directed_learning_edges == arms_total.saturating_mul(arms_total - 1);
+
+    let lower = raw.to_ascii_lowercase();
+    let forbidden_markers = [
+        "@gmail.com",
+        "@outlook.",
+        "@proton.",
+        "begin private key",
+        "ghp_",
+        "github_pat_",
+        "sk-ant-",
+        "sk-proj-",
+    ];
+    let no_secret_or_email_leak = !forbidden_markers.iter().any(|m| lower.contains(m));
+
+    let payload_sha256 = sha256_hex(raw.as_bytes());
+    let all_invariants_hold = schema_ok
+        && zero_pii_declared
+        && outbound_false
+        && epistemic_locks_intact
+        && complete_graph_edges_ok
+        && no_secret_or_email_leak;
+
+    AllToAllMeshAuditReport {
+        schema_ok,
+        zero_pii_declared,
+        outbound_false,
+        epistemic_locks_intact,
+        complete_graph_edges_ok,
+        no_secret_or_email_leak,
+        arms_live,
+        arms_total,
+        directed_learning_edges,
+        collective_lessons_count,
+        payload_sha256,
+        all_invariants_hold,
+    }
+}
+
+#[cfg(test)]
+mod family_mesh_audit_tests {
+    use super::*;
+
+    #[test]
+    fn test_audit_all_to_all_family_mesh_kills_epistemic_and_pii_mutants() {
+        let valid = r#"{
+            "schema": "lx8.tupa-family-all-to-all-mesh.v1",
+            "armsLive": 12,
+            "armsTotal": 12,
+            "directedLearningEdges": 132,
+            "collectiveLessonsCount": 13,
+            "zeroPii": true,
+            "outboundTransmitted": false,
+            "epistemicLocks": {
+                "openCmiSolvedByLx8": 0,
+                "openQuestionsClosed": 0,
+                "speculationFreeze": "0.5/11"
+            }
+        }"#;
+        let ok = audit_all_to_all_family_mesh_json(valid);
+        assert!(ok.all_invariants_hold);
+        assert_eq!(ok.arms_live, 12);
+        assert_eq!(ok.directed_learning_edges, 132);
+
+        // Mutant 1: forged CMI solve must fail closed
+        let m_cmi = valid.replace("\"openCmiSolvedByLx8\": 0", "\"openCmiSolvedByLx8\": 1");
+        assert!(!audit_all_to_all_family_mesh_json(&m_cmi).all_invariants_hold);
+
+        // Mutant 2: broken K_N directed edge count must fail closed
+        let m_edges = valid.replace("\"directedLearningEdges\": 132", "\"directedLearningEdges\": 99");
+        assert!(!audit_all_to_all_family_mesh_json(&m_edges).all_invariants_hold);
+
+        // Mutant 3: raw email or token leak must fail closed
+        let m_pii = valid.replace("\"0.5/11\"", "\"0.5/11\", \"leak\": \"ops@gmail.com\"");
+        assert!(!audit_all_to_all_family_mesh_json(&m_pii).no_secret_or_email_leak);
+        assert!(!audit_all_to_all_family_mesh_json(&m_pii).all_invariants_hold);
+    }
+}
