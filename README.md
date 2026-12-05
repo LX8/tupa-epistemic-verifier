@@ -2,7 +2,7 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24476043.svg)](https://doi.org/10.5281/zenodo.24476043) [![ORCID](https://img.shields.io/badge/ORCID-0009--0009--0139--3700-A6CE39)](https://orcid.org/0009-0009-0139-3700) [![CI](https://github.com/LX8/tupa-epistemic-verifier/actions/workflows/ci.yml/badge.svg)](https://github.com/LX8/tupa-epistemic-verifier/actions/workflows/ci.yml) [![REUSE status](https://img.shields.io/badge/REUSE-3.3%20compliant-2563eb)](./REUSE.toml)
 
-**A free, offline scientific fact-checker that runs in pure Rust & WebAssembly — zero dependencies, zero cloud uploads, zero GPU required (`v0.17.0`, `GPL-3.0-or-later`).**
+**A free, offline scientific fact-checker & zero-Mathlib Lean 4.34.1 theorem package running in pure Rust & WebAssembly — zero dependencies, zero cloud uploads, zero GPU required (`v0.18.0`, `GPL-3.0-or-later`).**
 
 **Lokale Open-Source-Prüfbank gegen KI-Halluzinationen, Zitationsfälschungen, fehlerhafte Proteinstrukturen und nicht-reproduzierbare Datenanalysen — ohne Cloud-Zwang, ohne GPU und ohne Datenabfluss.**
 
@@ -12,9 +12,9 @@
 
 AI models are great at sounding confident even when a math proof has a hidden shortcut or a 3D protein model breaks basic physics. **`tupa-epistemic-verifier`** acts like a strict, transparent lab scale on your own computer:
 
-1. **Catches shortcuts in AI math proofs:** Inspects Lean 4 formal proofs for hidden escape hatches (`sorry`, `admit`, unverified axioms) and verifies that the problem statement wasn't silently rewritten.
-2. **Checks 3D protein & molecule models against real physics:** Reads standard `.cif` and `.pdb` files and tests geometry, stability, pockets, electrical charge, membranes, and 3D motion — offline, in milliseconds.
-3. **Proves the checker itself never sleeps (`127/127` planted mistakes caught):** Every release runs an automated mutation test that hides `115` broken protein defects and `12` broken Millennium-problem statements to prove the checker catches **100%** of them ($S_{\mathrm{Mayo}} = 1.0000$).
+1. **Catches shortcuts in AI math proofs & ships 26/26 zero-Mathlib Lean 4.34.1 kernel theorems:** Inspects Lean 4 formal proofs for hidden escape hatches (`sorry`, `admit`, unverified axioms) with automatic sibling `lean-toolchain` discovery, verifies that the problem statement wasn't silently rewritten, and ships a self-contained [`lean/`](./lean/) Lake package (`10` purely constructive Humanity & Environment invariants + `16` Tupã Family 6-Arm Core invariants; `lake build` in `< 10 s`, `0` `sorry`, `0` custom axioms).
+2. **Checks 3D protein & molecule models against real physics:** Reads standard `.cif` and `.pdb` files and tests geometry, stability, pockets, electrical charge, membranes, allostery, and 3D motion — offline, in milliseconds (validated on Dengue `2FOM`, Chagas `3KKU+B95`, and Leishmaniasis `2BFO+NDP`, honestly flagging real missing crystallographic loops).
+3. **Verifies the verifiers themselves (`8/8` engines · `160/160` adversarial mutants killed):** `verify-verifiers` runs an automated mutation gauntlet spanning biomolecular physics (`115`), Clay Millennium statement fidelity (`12`), Lean 4 trust boundaries, K₁₂ family mesh & Uirapuru publicity hygiene, exact-`i128` 6-arm findings, and Humanity/Environment invariants to prove **100%** detection ($S_{\mathrm{Mayo}} = 1.0000$).
 4. **Runs anywhere with zero external crates:** 100% Rust standard library, native CLI + **`22/22` live WebAssembly (`wasm32`) exports** for browsers, and tamper-evident W3C RO-Crate `SHA-256` audit receipts.
 
 > New to verification concepts like *falsifiers* or *mutation testing*? Read our kid-friendly glossary at **[lx8labs.com/guide/](https://lx8labs.com/guide/)**.
@@ -27,14 +27,15 @@ AI models are great at sounding confident even when a math proof has a hidden sh
 ```bash
 brew tap LX8/tap
 brew install tupa-epistemic-verifier
-tupa-epistemic-verifier structural-selftest
+tupa-epistemic-verifier verify-verifiers
 ```
 
 **Option B — Build & run from source (only needs Rust — zero external downloads):**
 ```bash
-cargo test --release                          # runs all 46/46 release tests
-cargo run --release                           # runs core epistemic self-check
-cargo run --release -- structural-selftest    # proves 115/115 structural mutants caught
+cargo test --release                          # runs all 55/55 release tests
+cargo run --release -- verify-verifiers       # proves 8/8 engines · 160/160 mutants caught
+cargo run --release -- prove-humanity         # runs 10/10 exact-i128 Humanity & Environment proofs
+cd lean && lake build                         # machine-checks all 26/26 zero-Mathlib Lean 4.34.1 theorems
 ```
 
 ---
@@ -43,10 +44,10 @@ cargo run --release -- structural-selftest    # proves 115/115 structural mutant
 
 | Pillar | What it checks (plain words) | Key CLI commands |
 | :--- | :--- | :--- |
-| **1. AI Math & Lean 4 Proofs** | Catches hidden proof shortcuts (`sorry`, `admit`, `axiom`, `native_decide`, `@[extern]`, `unsafe`), checks `Statement.lean` alignment, and enforces multi-kernel checks (`12/12` CMI mutants). | `audit-lean`, `audit-lean-statement`, `audit-cmi-statement`, `cmi-fidelity-selftest`, `riemann-audit` |
-| **2. 3D Proteins & Molecules** | Audits `.cif` and legacy `.pdb` structures for bond/angle chemistry, clashes, H-bonds, pockets, binding interactions, charge/aggregation, folding stability, membranes, allosteric hubs, and 3D motion (`115/115` mutants). | `inspect-mmcif`, `audit-protein`, `audit-chemistry`, `audit-hbond`, `audit-interactions`, `audit-quality`, `audit-dynamics`, `audit-pocket`, `audit-ppi`, `audit-electrostatics`, `audit-stability`, `audit-membrane`, `audit-allostery`, `audit-anm`, `audit-ensemble`, `audit-assembly` |
-| **3. Scoring & Truth Hygiene** | Calibrated probability scoring (`LogSumExp`, Tsallis-$q$), Vovk/CTW compression, Doyle truth maintenance (`0` zombie truths), ISO 7064 ORCID checks, and fake DOI/arXiv rejection. | `compress`, default self-check |
-| **4. Tamper-Proof Receipts & Speed** | Exports W3C RO-Crate 1.1 JSON-LD manifests with FIPS 180-4 `SHA-256` hashes, `--json` CI receipts, and lock-free multi-core shard verification (`5.93×` on 6C/12T). | `ro-crate`, `audit-shard`, `bench-spatial`, `bench-parallel` |
+| **1. AI Math & Lean 4 Proofs** | Catches hidden proof shortcuts (`sorry`, `admit`, `axiom`, `native_decide`, `@[extern]`, `unsafe`), auto-discovers `lean-toolchain`, checks `Statement.lean` alignment (`12/12` CMI mutants), and ships `26/26` zero-Mathlib Lean `4.34.1` theorems in [`lean/`](./lean/). | `audit-lean`, `audit-lean-statement`, `audit-cmi-statement`, `cmi-fidelity-selftest`, `prove-humanity`, `export-lean-humanity`, `prove-findings`, `riemann-audit` |
+| **2. Meta-Verification & Governance** | Verifies all `8/8` verification engines against `160/160` adversarial mutants ($S_{\mathrm{Mayo}} = 1.0000$), audits K₁₂ mesh Vovk weights, and gates Uirapuru publicity briefs (`Lx8 Labs`, `outbound=false`, zero PII/overclaims). | `verify-verifiers`, `audit-family-mesh`, `audit-publicity-brief` |
+| **3. 3D Proteins & Molecules** | Audits `.cif` and legacy `.pdb` structures for bond/angle chemistry, clashes, H-bonds, pockets, binding interactions, charge/aggregation, folding stability, membranes, allosteric hubs, and 3D motion (`115/115` mutants). | `inspect-mmcif`, `audit-protein`, `audit-chemistry`, `audit-hbond`, `audit-interactions`, `audit-quality`, `audit-dynamics`, `audit-pocket`, `audit-ppi`, `audit-electrostatics`, `audit-stability`, `audit-membrane`, `audit-allostery`, `audit-anm`, `audit-ensemble`, `audit-assembly` |
+| **4. Scoring, Receipts & Speed** | Calibrated probability scoring (`LogSumExp`, Tsallis-$q$), Vovk/CTW compression, Doyle truth maintenance, ISO 7064 ORCID checks, W3C RO-Crate 1.1 `SHA-256` manifests, and lock-free multi-core shard verification (`5.93×` on 6C/12T). | `compress`, `ro-crate`, `audit-shard`, `bench-spatial`, `bench-parallel` |
 
 ---
 

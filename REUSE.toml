@@ -7,6 +7,8 @@ SPDX-PackageDownloadLocation = "https://github.com/LX8/tupa-epistemic-verifier"
 path = [
     "src/**",
     "tests/**",
+    "lean/*.lean",
+    "lean/lakefile.toml",
     "Cargo.toml",
     ".github/**",
 ]
@@ -30,6 +32,7 @@ path = [
     "SECURITY.md",
     "ETHICS.md",
     "docs/**",
+    "lean/README.md",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>"
@@ -43,6 +46,9 @@ path = [
     ".gitignore",
     "LICENSE",
     "REUSE.toml",
+    "lean/*.json",
+    "lean/lean-toolchain",
+    "lean/.gitignore",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>"

@@ -1,0 +1,38 @@
+{
+  "schema": "Lean4HumanityKernelReceiptV1",
+  "lean_version": "Lean (version 4.34.1, x86_64-apple-darwin24.6.0, commit 5045d0056413266e57c625dcd7c365b10e377c52, Release)",
+  "toolchain": "leanprover/lean4:v4.34.1",
+  "command": "lean HumanityEnvironmentInvariants.lean",
+  "exit_code": 0,
+  "errors": [],
+  "sorry_warnings": 0,
+  "custom_axioms": [],
+  "file": "HumanityEnvironmentInvariants.lean",
+  "file_sha256": "819c7001f1105ddb8a6c2111332fa5bd09e1973ac0fdf0a31c4d4129450269ae",
+  "declarations": [
+    "stefan_boltzmann_warming_strict",
+    "polar_albedo_drop_increases_absorbed_flux",
+    "carbon_budget_monotone_depletion",
+    "sustainable_harvest_preserves_stock",
+    "herd_immunity_reduces_reproduction_below_unity",
+    "bft_disaster_quorum_honest_overlap",
+    "brier_proper_scoring_nonneg",
+    "steric_clearance_sq_monotone",
+    "battery_roundtrip_conservation",
+    "solar_single_junction_ceiling"
+  ],
+  "axioms_report": [
+    "'TupaHumanityEnvironment.stefan_boltzmann_warming_strict' does not depend on any axioms",
+    "'TupaHumanityEnvironment.polar_albedo_drop_increases_absorbed_flux' depends on axioms: [propext, Quot.sound]",
+    "'TupaHumanityEnvironment.carbon_budget_monotone_depletion' depends on axioms: [propext, Quot.sound]",
+    "'TupaHumanityEnvironment.sustainable_harvest_preserves_stock' depends on axioms: [propext, Quot.sound]",
+    "'TupaHumanityEnvironment.herd_immunity_reduces_reproduction_below_unity' depends on axioms: [propext, Quot.sound]",
+    "'TupaHumanityEnvironment.bft_disaster_quorum_honest_overlap' depends on axioms: [propext, Quot.sound]",
+    "'TupaHumanityEnvironment.brier_proper_scoring_nonneg' depends on axioms: [propext]",
+    "'TupaHumanityEnvironment.steric_clearance_sq_monotone' depends on axioms: [propext, Quot.sound]",
+    "'TupaHumanityEnvironment.battery_roundtrip_conservation' depends on axioms: [propext]",
+    "'TupaHumanityEnvironment.solar_single_junction_ceiling' does not depend on any axioms"
+  ],
+  "built_at": "2026-12-05T15:29:49Z",
+  "scope": "Constructively machine-checked by official Lean 4.34.1 kernel with zero Mathlib, zero sorry, and zero custom axioms."
+}

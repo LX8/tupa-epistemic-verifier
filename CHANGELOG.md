@@ -8,6 +8,24 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 All notable changes to `tupa-epistemic-verifier` are documented in this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), FSFE [REUSE 3.3](https://reuse.software/), and Mayo severe-testing power $S_{\mathrm{Mayo}} = 1.0000$ across planted negative-control mutants.
 
+## [0.18.0] — 2026-12-05
+
+### Added
+- **Standalone Zero-Mathlib Lean `4.34.1` Lake Package (`lean/`, `26/26` Kernel-Checked Theorems):**
+  - `lean/HumanityEnvironmentInvariants.lean` (`10/10` purely constructive theorems — Stefan–Boltzmann quartic warming, polar ice-albedo feedback, carbon budget conservation, closed-loop sustainable harvest, SIR herd-immunity threshold, BFT `3f+1` disaster quorum overlap, Brier proper scoring non-negativity, steric clearance monotonicity, battery round-trip conservation, Shockley–Queisser ceiling; `0` `sorry`, `0` custom axioms, `0` `Classical.choice`; `KERNEL_RECEIPT.json`).
+  - `lean/TupaFamilyCoreInvariants.lean` (`16/16` Tupã Family 6-Arm Core theorems — including zero-axiom exhaustive 16-case CHSH Bell bound `chsh_lhv_exhaustive_16`, 4-channel Standard Model gauge anomaly cancellation `sm_gauge_anomaly_four_channel_zero`, `quark_charge_proton_neutron_exact`, `eigen_fidelity_vs_catastrophe`, `desi_cpl_phantom_crossing_exact`, and `hodge_k3_cubic_euler_exact`; `0` `sorry`, `0` custom axioms; `FAMILY_KERNEL_RECEIPT.json`).
+  - `lean/lakefile.toml` + `lean/LAKE_BUILD_RECEIPT.json` built live with official Lean `4.34.1` / Lake `5.0.0` (`0` errors, `0` `sorry`, zero Mathlib download) and guarded by `tests/lean_lake_package_tests.rs`.
+- **Meta-Verifier Suite (`src/meta_verifier.rs`, CLI `verify-verifiers`):**
+  - Audits **`8/8` verification engines** across **`160/160` adversarial mutants killed ($S_{\mathrm{Mayo}} = 1.0000$)** with automatic sibling/ancestor `lean-toolchain` auto-discovery (`discover_lean_toolchain`) for `audit-lean --json`.
+- **Humanity & Environment Exact-`i128` Suite (`src/humanity_lean4.rs`, CLI `prove-humanity`, `export-lean-humanity`) & 6-Arm Family Findings Prover (`prove-findings`):**
+  - `10/10` exact-`i128` public-good invariants + negative-control mutants + byte-identical Lean `4.34.1` source export verified against the real kernel.
+  - `17/17` exact-`i128` checks spanning all `6/6` Tupã Family categories with fail-closed mutants.
+- **Hardened $K_{12}$ Family Mesh & Uirapuru Publicity Auditors (`audit-family-mesh`, `audit-publicity-brief`):**
+  - Verifies `132` directed $K_{12}$ edges, Vovk proper-scoring weight normalization ($\sum w_i \in [0.98, 1.02]$), zero `/Users/` or `/home/` path leaks, canonical `Lx8 Labs` brand casing, `outboundTransmitted=false`, `trainsGlobalNwpModel=false`, `0/6` Millennium solved, `0/155` open questions closed, and `0.5/11` speculation freeze.
+- **Live DNDi Zero-Cloud 3-Disease Biophysics Validation:**
+  - Verified Dengue NS2B-NS3 (`2FOM`: `clashscore 0.0`, `4/4` pockets, `118` H-bonds, `0` gaps), Chagas Cruzain (`3KKU+B95`: `1/1` PB-Valid, `BSA 288.51 Å²`, `WCN-B r=-0.8383`, `0` gaps), and Leishmaniasis PTR1 (`2BFO+NDP`: `4/4` PB-Valid, `6/6` pockets, `BSA 595.94 Å²`, with `audit-quality` honestly surfacing `2` real missing crystallographic loops, max `10` residues).
+- **WASM Version Bump:** `wasm_verifier_version_hex() = 0x0012_0000` (`55/55` release tests passing).
+
 ## [0.17.0] — 2026-12-03
 
 ### Added

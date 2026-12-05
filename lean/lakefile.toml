@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Zero-Mathlib Lean 4.34.1 package for the 26 constructively machine-checked
+# Humanity/Environment (10) and Tupã Family 6-Arm Core (16) invariants.
+# Builds in seconds with official Lean 4.34.1 alone (no Mathlib download required).
+name = "tupa_humanity_family_lean"
+version = "0.18.0"
+defaultTargets = ["HumanityEnvironmentInvariants", "TupaFamilyCoreInvariants"]
+
+[[lean_lib]]
+name = "HumanityEnvironmentInvariants"
+
+[[lean_lib]]
+name = "TupaFamilyCoreInvariants"
