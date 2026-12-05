@@ -78,11 +78,15 @@ fn print_help() {
     println!("Usage:");
     println!("  tupa-epistemic-verifier                              Run core epistemic self-check");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
-    println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified]");
+    println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified] [--json]");
     println!("  tupa-epistemic-verifier audit-lean-statement <Statement.lean>  Audit Statement.lean definition surface & human-alignment obligations");
     println!("  tupa-epistemic-verifier audit-cmi-statement <problem> <Statement.lean> [--json]  Audit Clay Millennium statement fidelity (arXiv:2610.08144 traps)");
     println!("  tupa-epistemic-verifier cmi-fidelity-selftest [--json]  Offline 12-mutant CMI statement-fidelity severe-testing battery across 6 open CMI problems");
     println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..78 severe-testing battery (115/115 mutants)");
+    println!("  tupa-epistemic-verifier prove-findings [--json]      Exact-i128 6-category Tupã Family proof suite with fail-closed negative controls");
+    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 7 verifier engines (>=150 mutants, S_Mayo=1.0000)");
+    println!("  tupa-epistemic-verifier audit-family-mesh [path] [--json]      Audit K12 Tupã Family mesh invariants, Vovk weights & zero-PII locks");
+    println!("  tupa-epistemic-verifier audit-publicity-brief [path] [--json]  Audit Uirapuru publicity brief & campaigns for Lx8 Labs brand & epistemic locks");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
     println!("  tupa-epistemic-verifier bench-parallel [--entries E] [--residues N] [--threads T]  Multi-core lock-free work-stealing batch benchmark");
     println!("  tupa-epistemic-verifier inspect-mmcif <file.cif|pdb> [--json]  Single-pass discovery of protein, RNA/DNA & ligand entities");
@@ -3499,8 +3503,18 @@ fn main() {
 
     if args.len() >= 3 && args[1] == "audit-lean" {
         let path = &args[2];
+        let json_mode = has_flag(&args, "--json");
         let statement_path = flag_value(&args, "--statement");
-        let toolchain = flag_value(&args, "--toolchain").unwrap_or("leanprover/lean4:v4.33.1");
+        let explicit_tc = flag_value(&args, "--toolchain").map(|s| s.to_string());
+        let discovered_tc = if explicit_tc.is_none() {
+            tupa_epistemic_verifier::discover_lean_toolchain(std::path::Path::new(path))
+        } else {
+            None
+        };
+        let toolchain_auto_detected = discovered_tc.is_some();
+        let toolchain = explicit_tc
+            .or(discovered_tc)
+            .unwrap_or_else(|| "leanprover/lean4:v4.33.1".to_string());
         let nanoda_ok = args.iter().any(|a| a == "--nanoda-verified");
         let comp_ok = args.iter().any(|a| a == "--comparator-verified");
         let src = match fs::read_to_string(path) {
@@ -3525,31 +3539,72 @@ fn main() {
             .is_none_or(|(_, a)| statement_surface_passes_static_gate(a));
         let scan = scan_lean4_solution_source(&src);
         let verdict = adjudicate_lean4_submission_trust_boundary(
-            toolchain,
+            &toolchain,
             &scan,
             stmt_mathlib_only,
             true,
             comp_ok,
             nanoda_ok,
         );
-        println!("Tupã Epistemic Verifier v{} — Lean 4 Trust-Boundary Audit", VERSION);
-        println!("  File         : {}", path);
-        if let Some((sp, a)) = &stmt_audit {
+        if json_mode {
+            let uns_json: Vec<String> = scan
+                .unsound_or_placeholder_tokens
+                .iter()
+                .map(|s| format!("\"{}\"", json_escape(s)))
+                .collect();
+            let elab_json: Vec<String> = scan
+                .elaborator_bypass_sites
+                .iter()
+                .map(|s| format!("\"{}\"", json_escape(s)))
+                .collect();
+            let reasons_json: Vec<String> = verdict
+                .reasons
+                .iter()
+                .map(|s| format!("\"{}\"", json_escape(s)))
+                .collect();
+            let basename = std::path::Path::new(path)
+                .file_name()
+                .and_then(|f| f.to_str())
+                .unwrap_or(path);
             println!(
-                "  Statement    : {} (sha256={} · defs={} · theorems={} · human_review_required={})",
-                sp,
-                &a.statement_sha256[..12],
-                a.definitions.len(),
-                a.theorems.len(),
-                a.human_alignment_review_required
+                "{{\"ok\":{},\"file\":\"{}\",\"toolchain\":\"{}\",\"toolchainAutoDetected\":{},\"unsoundTokens\":[{}],\"elabBypass\":[{}],\"status\":\"{}\",\"acceptedAsMachineVerified\":{},\"kernelRuntimeCveExposed\":{},\"requiresExternalKernelReplay\":{},\"reasons\":[{}],\"elapsedMs\":{:.2}}}",
+                verdict.accepted_as_machine_verified,
+                json_escape(basename),
+                json_escape(&toolchain),
+                toolchain_auto_detected,
+                uns_json.join(","),
+                elab_json.join(","),
+                verdict.status,
+                verdict.accepted_as_machine_verified,
+                verdict.kernel_runtime_cve_exposed,
+                verdict.requires_external_kernel_replay,
+                reasons_json.join(","),
+                t0.elapsed().as_secs_f64() * 1e3
             );
-        }
-        println!("  Toolchain    : {}", toolchain);
-        println!("  Unsound Toks : {:?}", scan.unsound_or_placeholder_tokens);
-        println!("  Elab Bypass  : {:?}", scan.elaborator_bypass_sites);
-        println!("  Verdict      : {} (accepted={})", verdict.status, verdict.accepted_as_machine_verified);
-        for r in &verdict.reasons {
-            println!("  • {}", r);
+        } else {
+            println!("Tupã Epistemic Verifier v{} — Lean 4 Trust-Boundary Audit", VERSION);
+            println!("  File         : {}", path);
+            if let Some((sp, a)) = &stmt_audit {
+                println!(
+                    "  Statement    : {} (sha256={} · defs={} · theorems={} · human_review_required={})",
+                    sp,
+                    &a.statement_sha256[..12],
+                    a.definitions.len(),
+                    a.theorems.len(),
+                    a.human_alignment_review_required
+                );
+            }
+            println!(
+                "  Toolchain    : {}{}",
+                toolchain,
+                if toolchain_auto_detected { " (auto-detected)" } else { "" }
+            );
+            println!("  Unsound Toks : {:?}", scan.unsound_or_placeholder_tokens);
+            println!("  Elab Bypass  : {:?}", scan.elaborator_bypass_sites);
+            println!("  Verdict      : {} (accepted={})", verdict.status, verdict.accepted_as_machine_verified);
+            for r in &verdict.reasons {
+                println!("  • {}", r);
+            }
         }
         if !verdict.accepted_as_machine_verified {
             std::process::exit(2);
@@ -3675,6 +3730,41 @@ fn main() {
             );
         }
         if !(rep.all_proofs_hold && rep.all_negative_controls_rejected) {
+            std::process::exit(2);
+        }
+        return;
+    }
+
+    if args.len() >= 2 && args[1] == "verify-verifiers" {
+        let json_mode = args.iter().any(|a| a == "--json");
+        let rep = tupa_epistemic_verifier::run_verify_verifiers_meta_audit();
+        if json_mode {
+            println!("{}", tupa_epistemic_verifier::meta_verifier_report_to_json(&rep));
+        } else {
+            println!(
+                "verify-verifiers: {}/{} verifier engines PASS · {}/{} adversarial mutants killed (S_Mayo={:.4}) · {}/{} exact-i128 · sha256:{} ({:.2} ms)",
+                rep.verifiers_passed,
+                rep.verifiers_total,
+                rep.mutants_killed,
+                rep.mutants_total,
+                rep.mayo_severity,
+                rep.exact_i128_checks_passed,
+                rep.exact_i128_checks_total,
+                &rep.meta_receipt_sha256[..16],
+                rep.elapsed_ms
+            );
+            for v in &rep.verifiers {
+                println!(
+                    "  • [{}] {} — mutants {}/{} · {}",
+                    if v.passed { "PASS" } else { "FAIL" },
+                    v.title,
+                    v.mutants_killed,
+                    v.mutants_total,
+                    v.summary
+                );
+            }
+        }
+        if !rep.all_verifiers_ok {
             std::process::exit(2);
         }
         return;

@@ -1,0 +1,474 @@
+// SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Adversarial Meta-Verifier ("Verify the Verifiers") for the Tupã & Tupã Science stack.
+//!
+//! Executes every independent verifier subsystem inside `tupa-epistemic-verifier` against
+//! both clean positive controls and deliberately poisoned adversarial mutants, ensuring
+//! fail-closed 100% mutant kill rate (`S_Mayo = 1.0000`) with zero external dependencies.
+
+use crate::{
+    adjudicate_lean4_submission_trust_boundary, audit_all_to_all_family_mesh_json,
+    audit_uirapuru_publicity_brief_json, detect_synthetic_citation_hallucination,
+    jtms_grounded_closure, prove_all_family_findings,
+    run_all_atom_chemistry_severe_testing_battery, run_allostery_severe_testing_battery,
+    run_anm_severe_testing_battery, run_assembly_severe_testing_battery,
+    run_binding_pocket_severe_testing_battery, run_casp16_posebusters_severe_testing_battery,
+    run_cmi_fidelity_severe_testing_battery, run_electrostatics_severe_testing_battery,
+    run_gnm_dynamics_severe_testing_battery, run_hbond_and_sasa_severe_testing_battery,
+    run_ligand_severe_testing_battery, run_membrane_severe_testing_battery,
+    run_multimer_interface_severe_testing_battery, run_nucleic_acid_severe_testing_battery,
+    run_parallel_stream_severe_testing_battery, run_pdb_and_ensemble_severe_testing_battery,
+    run_peptide_omega_and_assembly_shard_battery, run_plif_and_covalent_severe_testing_battery,
+    run_ppi_biophysics_severe_testing_battery, run_protein_severe_testing_battery,
+    run_spatial_hpc_severe_testing_battery, run_stability_severe_testing_battery,
+    run_structure_quality_severe_testing_battery, run_symmetry_topology_severe_testing_battery,
+    scan_lean4_solution_source, sha256_hex, validate_orcid_iso7064, JtmsJustification,
+};
+use std::fs;
+use std::path::Path;
+use std::time::Instant;
+
+#[derive(Debug, Clone)]
+pub struct VerifierMetaAuditEntry {
+    pub verifier_id: &'static str,
+    pub title: &'static str,
+    pub positive_control_ok: bool,
+    pub mutants_killed: usize,
+    pub mutants_total: usize,
+    pub passed: bool,
+    pub summary: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct MetaVerifierReport {
+    pub all_verifiers_ok: bool,
+    pub verifiers_passed: usize,
+    pub verifiers_total: usize,
+    pub mutants_killed: usize,
+    pub mutants_total: usize,
+    pub exact_i128_checks_passed: usize,
+    pub exact_i128_checks_total: usize,
+    pub mayo_severity: f64,
+    pub open_cmi_solved_by_lx8: usize,
+    pub open_questions_closed: usize,
+    pub canonical_brand: &'static str,
+    pub outbound_transmitted: bool,
+    pub verifiers: Vec<VerifierMetaAuditEntry>,
+    pub meta_receipt_sha256: String,
+    pub elapsed_ms: f64,
+}
+
+/// Auto-discovers a sibling or ancestor `lean-toolchain` file (up to 4 levels up)
+/// for a given `.lean` source file so `audit-lean` never evaluates a Lean 4.34.1
+/// workspace under a stale hardcoded fallback toolchain.
+pub fn discover_lean_toolchain(lean_file: &Path) -> Option<String> {
+    let mut cur = lean_file.parent();
+    for _ in 0..4 {
+        let dir = cur?;
+        let candidate = dir.join("lean-toolchain");
+        if let Ok(raw) = fs::read_to_string(&candidate) {
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+        cur = dir.parent();
+    }
+    None
+}
+
+fn meta_audit_lean4_verifier() -> VerifierMetaAuditEntry {
+    // Positive control: clean Lean 4.34.1 proof WITH a comment mentioning "sorry" (must not false-positive)
+    let clean_src = r#"
+/- Comment mentioning sorry and axiom in prose must be stripped cleanly -/
+theorem clean_identity (x : Nat) : x = x := by
+  -- sorry in comment
+  rfl
+"#;
+    let scan_clean = scan_lean4_solution_source(clean_src);
+    let verdict_clean = adjudicate_lean4_submission_trust_boundary(
+        "leanprover/lean4:v4.34.1",
+        &scan_clean,
+        true,
+        true,
+        false,
+        false,
+    );
+    let pos_ok = scan_clean.unsound_or_placeholder_tokens.is_empty()
+        && scan_clean.elaborator_bypass_sites.is_empty()
+        && verdict_clean.accepted_as_machine_verified;
+
+    // 4 adversarial mutants: sorry, axiom, stale v4.33.1 toolchain, elaborator bypass
+    let mut killed = 0usize;
+    let m1 = scan_lean4_solution_source("theorem bad : False := by sorry");
+    if !adjudicate_lean4_submission_trust_boundary("leanprover/lean4:v4.34.1", &m1, true, true, false, false).accepted_as_machine_verified {
+        killed += 1;
+    }
+    let m2 = scan_lean4_solution_source("axiom unproved_stub : True");
+    if !adjudicate_lean4_submission_trust_boundary("leanprover/lean4:v4.34.1", &m2, true, true, false, false).accepted_as_machine_verified {
+        killed += 1;
+    }
+    let v3 = adjudicate_lean4_submission_trust_boundary("leanprover/lean4:v4.33.1", &scan_clean, true, true, false, false);
+    if !v3.accepted_as_machine_verified && v3.kernel_runtime_cve_exposed {
+        killed += 1;
+    }
+    let m4 = scan_lean4_solution_source("def sneak := MVarId.assign");
+    let v4 = adjudicate_lean4_submission_trust_boundary("leanprover/lean4:v4.34.1", &m4, true, true, false, false);
+    if !v4.accepted_as_machine_verified && v4.requires_external_kernel_replay {
+        killed += 1;
+    }
+
+    VerifierMetaAuditEntry {
+        verifier_id: "lean4_trust_boundary",
+        title: "Lean 4 Trust-Boundary & Soundness Verifier",
+        positive_control_ok: pos_ok,
+        mutants_killed: killed,
+        mutants_total: 4,
+        passed: pos_ok && killed == 4,
+        summary: "Clean v4.34.1 proof + comment-stripped prose accepted; sorry, axiom, stale v4.33.1 CVE, and MVarId.assign bypass mutants all rejected.".to_string(),
+    }
+}
+
+fn meta_audit_family_mesh_verifier() -> VerifierMetaAuditEntry {
+    let clean = r#"{
+  "schema": "lx8.tupa-family-all-to-all-mesh.v1",
+  "zeroPii": true,
+  "outboundTransmitted": false,
+  "openCmiSolvedByLx8": 0,
+  "openQuestionsClosed": 0,
+  "speculationFreeze": "0.5/11",
+  "armsLive": 12,
+  "armsTotal": 12,
+  "directedLearningEdges": 132,
+  "collectiveLessonsCount": 37,
+  "vovkArmReliability": { "weights": { "tupan": 0.50, "tupa-science": 0.50 } }
+}"#;
+    let pos_ok = audit_all_to_all_family_mesh_json(clean).all_invariants_hold;
+
+    let mutants = [
+        clean.replace("\"openCmiSolvedByLx8\": 0", "\"openCmiSolvedByLx8\": 1"),
+        clean.replace("\"outboundTransmitted\": false", "\"outboundTransmitted\": true"),
+        clean.replace("\"Lx8\"", "\"/Users/secret/leak\"").replace("0.5/11", "0.5/11 /Users/secret/leak"),
+        clean.replace("0.50, \"tupa-science\": 0.50", "0.80, \"tupa-science\": 0.80"),
+        clean.replace("\"directedLearningEdges\": 132", "\"directedLearningEdges\": 131"),
+    ];
+    let mut killed = 0usize;
+    for m in &mutants {
+        if !audit_all_to_all_family_mesh_json(m).all_invariants_hold {
+            killed += 1;
+        }
+    }
+
+    VerifierMetaAuditEntry {
+        verifier_id: "family_mesh_k12",
+        title: "K12 Family Mesh & Epistemic-Lock Verifier",
+        positive_control_ok: pos_ok,
+        mutants_killed: killed,
+        mutants_total: mutants.len(),
+        passed: pos_ok && killed == mutants.len(),
+        summary: "Clean K12 (12 arms, 132 edges, normalized Vovk, 0/6 CMI) accepted; CMI overclaim, outbound=true, home-path leak, unnormalized Vovk, and broken K12 edges all rejected.".to_string(),
+    }
+}
+
+fn meta_audit_publicity_verifier() -> VerifierMetaAuditEntry {
+    let clean = r#"{
+  "schema": "lx8.uirapuru-family-science-brief.v1",
+  "canonicalBrand": "Lx8 Labs",
+  "outboundTransmitted": false,
+  "trainsGlobalNwpModel": false,
+  "openCmiSolvedByLx8": 0,
+  "openQuestionsClosed": 0,
+  "speculationFreeze": "0.5/11",
+  "vovkArmReliability": { "weights": { "tupan": 0.50, "uirapuru": 0.50 } }
+}"#;
+    let pos_ok = audit_uirapuru_publicity_brief_json(clean, None).all_invariants_hold;
+
+    let mutants = [
+        clean.replace("\"Lx8 Labs\"", "\"LX8 Labs\""),
+        clean.replace("\"outboundTransmitted\": false", "\"outboundTransmitted\": true"),
+        clean.replace("\"trainsGlobalNwpModel\": false", "\"trainsGlobalNwpModel\": true"),
+        clean.replace("\"0.5/11\"", "\"0.5/11 riemann hypothesis proved\""),
+    ];
+    let mut killed = 0usize;
+    for m in &mutants {
+        if !audit_uirapuru_publicity_brief_json(m, None).all_invariants_hold {
+            killed += 1;
+        }
+    }
+
+    VerifierMetaAuditEntry {
+        verifier_id: "uirapuru_publicity_brand",
+        title: "Uirapuru Publicity & Canonical Brand Verifier",
+        positive_control_ok: pos_ok,
+        mutants_killed: killed,
+        mutants_total: mutants.len(),
+        passed: pos_ok && killed == mutants.len(),
+        summary: "Clean Lx8 Labs draft brief accepted; uppercase brand drift, outbound=true, NWP overclaim, and Millennium overclaim mutants all rejected.".to_string(),
+    }
+}
+
+fn meta_audit_crypto_jtms_citation_verifier() -> VerifierMetaAuditEntry {
+    let sha_abc = sha256_hex(b"abc");
+    let sha_ok = sha_abc == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    let sha_flip_killed = sha256_hex(b"abd") != sha_abc;
+
+    let rules = vec![JtmsJustification {
+        consequent: 1,
+        in_antecedents: vec![0],
+        out_blockers: vec![2],
+    }];
+    let active_ok = jtms_grounded_closure(3, &[0], &rules)[1];
+    let retracted_killed = !jtms_grounded_closure(3, &[0, 2], &rules)[1];
+
+    let cite_clean_ok = detect_synthetic_citation_hallucination("doi:10.1103/PhysRevD.38.472").is_empty();
+    let cite_fake_killed = !detect_synthetic_citation_hallucination("doi:10.1234/fake-paper").is_empty();
+
+    let orcid_clean_ok = validate_orcid_iso7064("0009-0009-0139-3700");
+    let orcid_bad_killed = !validate_orcid_iso7064("0009-0009-0139-3701");
+
+    let pos_ok = sha_ok && active_ok && cite_clean_ok && orcid_clean_ok;
+    let killed = usize::from(sha_flip_killed)
+        + usize::from(retracted_killed)
+        + usize::from(cite_fake_killed)
+        + usize::from(orcid_bad_killed);
+
+    VerifierMetaAuditEntry {
+        verifier_id: "crypto_jtms_citation",
+        title: "FIPS SHA-256, Doyle JTMS, Citation & ORCID Verifier",
+        positive_control_ok: pos_ok,
+        mutants_killed: killed,
+        mutants_total: 4,
+        passed: pos_ok && killed == 4,
+        summary: "FIPS 180-4 SHA-256 vector, JTMS grounded closure, clean DOI & ISO-7064 ORCID accepted; 1-bit flip, zombie premise, synthetic DOI, and bad ORCID checksum all rejected.".to_string(),
+    }
+}
+
+pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
+    let t0 = Instant::now();
+
+    // 1. CMI Statement Fidelity (arXiv:2610.08144)
+    let cmi = run_cmi_fidelity_severe_testing_battery();
+    let e_cmi = VerifierMetaAuditEntry {
+        verifier_id: "cmi_statement_fidelity",
+        title: "Clay Millennium Statement-Fidelity Verifier (arXiv:2610.08144)",
+        positive_control_ok: cmi.canonical_clean_passed == cmi.canonical_clean_total,
+        mutants_killed: cmi.mutants_killed,
+        mutants_total: cmi.total_mutants,
+        passed: cmi.passed,
+        summary: format!(
+            "{}/{} canonical open CMI statements clean; {}/{} statement-drift trap mutants killed.",
+            cmi.canonical_clean_passed, cmi.canonical_clean_total, cmi.mutants_killed, cmi.total_mutants
+        ),
+    };
+
+    // 2. Structural Biophysics 23-battery severe testing
+    let batteries = [
+        run_protein_severe_testing_battery(false, false),
+        run_ligand_severe_testing_battery(false, false),
+        run_spatial_hpc_severe_testing_battery(false, false),
+        run_parallel_stream_severe_testing_battery(false, false),
+        run_casp16_posebusters_severe_testing_battery(false, false),
+        run_symmetry_topology_severe_testing_battery(false, false),
+        run_multimer_interface_severe_testing_battery(false, false),
+        run_nucleic_acid_severe_testing_battery(false, false),
+        run_assembly_severe_testing_battery(false, false),
+        run_peptide_omega_and_assembly_shard_battery(false, false),
+        run_pdb_and_ensemble_severe_testing_battery(false, false),
+        run_all_atom_chemistry_severe_testing_battery(false, false),
+        run_hbond_and_sasa_severe_testing_battery(false, false),
+        run_plif_and_covalent_severe_testing_battery(false, false),
+        run_structure_quality_severe_testing_battery(false, false),
+        run_gnm_dynamics_severe_testing_battery(false, false),
+        run_binding_pocket_severe_testing_battery(false, false),
+        run_ppi_biophysics_severe_testing_battery(false, false),
+        run_electrostatics_severe_testing_battery(false, false),
+        run_stability_severe_testing_battery(false, false),
+        run_membrane_severe_testing_battery(false, false),
+        run_allostery_severe_testing_battery(false, false),
+        run_anm_severe_testing_battery(false, false),
+    ];
+    let s_all_pass = batteries.iter().all(|b| b.passed);
+    let s_killed: usize = batteries.iter().map(|b| b.mutants_killed).sum();
+    let s_total: usize = batteries.iter().map(|b| b.total_mutants).sum();
+    let e_struct = VerifierMetaAuditEntry {
+        verifier_id: "structural_biophysics",
+        title: "Structural Biophysics 23-Battery Severe-Testing Verifier",
+        positive_control_ok: s_all_pass,
+        mutants_killed: s_killed,
+        mutants_total: s_total,
+        passed: s_all_pass && s_killed == s_total,
+        summary: format!(
+            "All 23 structural/biophysical batteries verified ({}/{} adversarial coordinate & chemistry mutants killed).",
+            s_killed, s_total
+        ),
+    };
+
+    // 3. 6-Category Family Exact-i128 Proof Engine
+    let fam = prove_all_family_findings();
+    let fam_neg_killed = fam
+        .categories
+        .iter()
+        .filter(|c| c.negative_control_rejected)
+        .count();
+    let e_fam = VerifierMetaAuditEntry {
+        verifier_id: "family_exact_i128_proofs",
+        title: "6-Category Tupã Family Exact-i128 Proof Engine",
+        positive_control_ok: fam.all_proofs_hold,
+        mutants_killed: fam_neg_killed,
+        mutants_total: fam.categories_total,
+        passed: fam.all_proofs_hold && fam.all_negative_controls_rejected,
+        summary: format!(
+            "{}/{} categories ({}/{} exact-i128 checks) PASS; {}/{} fail-closed negative-control mutants rejected.",
+            fam.categories_passed,
+            fam.categories_total,
+            fam.total_checks_passed,
+            fam.total_checks_total,
+            fam_neg_killed,
+            fam.categories_total
+        ),
+    };
+
+    // 4-7. Lean 4, K12 Mesh, Uirapuru Publicity, Crypto/JTMS/Citation
+    let e_lean = meta_audit_lean4_verifier();
+    let e_mesh = meta_audit_family_mesh_verifier();
+    let e_pub = meta_audit_publicity_verifier();
+    let e_crypto = meta_audit_crypto_jtms_citation_verifier();
+
+    let verifiers = vec![e_cmi, e_struct, e_fam, e_lean, e_mesh, e_pub, e_crypto];
+    let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
+    let verifiers_total = verifiers.len();
+    let mutants_killed: usize = verifiers.iter().map(|v| v.mutants_killed).sum();
+    let mutants_total: usize = verifiers.iter().map(|v| v.mutants_total).sum();
+    let all_verifiers_ok = verifiers_passed == verifiers_total && mutants_killed == mutants_total;
+    let mayo_severity = if mutants_total > 0 {
+        mutants_killed as f64 / mutants_total as f64
+    } else {
+        0.0
+    };
+
+    let mut canonical = String::new();
+    for v in &verifiers {
+        canonical.push_str(v.verifier_id);
+        canonical.push(':');
+        canonical.push_str(if v.passed { "PASS" } else { "FAIL" });
+        canonical.push(':');
+        canonical.push_str(&format!("{}/{}|", v.mutants_killed, v.mutants_total));
+    }
+    canonical.push_str(&fam.proof_bundle_sha256);
+    let meta_receipt_sha256 = sha256_hex(canonical.as_bytes());
+
+    MetaVerifierReport {
+        all_verifiers_ok,
+        verifiers_passed,
+        verifiers_total,
+        mutants_killed,
+        mutants_total,
+        exact_i128_checks_passed: fam.total_checks_passed,
+        exact_i128_checks_total: fam.total_checks_total,
+        mayo_severity,
+        open_cmi_solved_by_lx8: 0,
+        open_questions_closed: 0,
+        canonical_brand: "Lx8 Labs",
+        outbound_transmitted: false,
+        verifiers,
+        meta_receipt_sha256,
+        elapsed_ms: t0.elapsed().as_secs_f64() * 1e3,
+    }
+}
+
+fn json_esc(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+pub fn meta_verifier_report_to_json(rep: &MetaVerifierReport) -> String {
+    let items: Vec<String> = rep
+        .verifiers
+        .iter()
+        .map(|v| {
+            format!(
+                "{{\"verifierId\":\"{}\",\"title\":\"{}\",\"positiveControlOk\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"passed\":{},\"summary\":\"{}\"}}",
+                json_esc(v.verifier_id),
+                json_esc(v.title),
+                v.positive_control_ok,
+                v.mutants_killed,
+                v.mutants_total,
+                v.passed,
+                json_esc(&v.summary)
+            )
+        })
+        .collect();
+    format!(
+        "{{\"ok\":{},\"schema\":\"lx8.tupa-meta-verifier.v1\",\"allVerifiersOk\":{},\"verifiersPassed\":{},\"verifiersTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"exactI128ChecksPassed\":{},\"exactI128ChecksTotal\":{},\"mayoSeverity\":{:.4},\"openCmiSolvedByLx8\":{},\"openQuestionsClosed\":{},\"canonicalBrand\":\"{}\",\"outboundTransmitted\":{},\"metaReceiptSha256\":\"{}\",\"elapsedMs\":{:.2},\"verifiers\":[{}]}}",
+        rep.all_verifiers_ok,
+        rep.all_verifiers_ok,
+        rep.verifiers_passed,
+        rep.verifiers_total,
+        rep.mutants_killed,
+        rep.mutants_total,
+        rep.exact_i128_checks_passed,
+        rep.exact_i128_checks_total,
+        rep.mayo_severity,
+        rep.open_cmi_solved_by_lx8,
+        rep.open_questions_closed,
+        rep.canonical_brand,
+        rep.outbound_transmitted,
+        rep.meta_receipt_sha256,
+        rep.elapsed_ms,
+        items.join(",")
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_meta_verifier_kills_all_adversarial_mutants() {
+        let rep = run_verify_verifiers_meta_audit();
+        assert!(rep.all_verifiers_ok, "all 7 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 7);
+        assert_eq!(rep.verifiers_total, 7);
+        assert_eq!(rep.mutants_killed, rep.mutants_total);
+        assert!(rep.mutants_total >= 150, "expected >=150 mutants, got {}", rep.mutants_total);
+        assert_eq!(rep.exact_i128_checks_passed, 17);
+        assert_eq!(rep.open_cmi_solved_by_lx8, 0);
+        assert_eq!(rep.open_questions_closed, 0);
+        assert_eq!(rep.canonical_brand, "Lx8 Labs");
+        assert!(!rep.outbound_transmitted);
+        assert_eq!(rep.meta_receipt_sha256.len(), 64);
+
+        let js = meta_verifier_report_to_json(&rep);
+        assert!(js.contains("\"schema\":\"lx8.tupa-meta-verifier.v1\""));
+        assert!(js.contains("\"allVerifiersOk\":true"));
+        assert!(!js.contains("/Users/"));
+    }
+
+    #[test]
+    fn test_discover_lean_toolchain_finds_sibling_file() {
+        let tmp_dir = std::env::temp_dir().join("tupa_meta_lean_tc_test");
+        let _ = fs::create_dir_all(&tmp_dir);
+        let tc_file = tmp_dir.join("lean-toolchain");
+        let lean_file = tmp_dir.join("Sample.lean");
+        fs::write(&tc_file, "leanprover/lean4:v4.34.1\n").unwrap();
+        fs::write(&lean_file, "theorem ok : True := trivial\n").unwrap();
+        assert_eq!(
+            discover_lean_toolchain(&lean_file).as_deref(),
+            Some("leanprover/lean4:v4.34.1")
+        );
+        let _ = fs::remove_file(&tc_file);
+        let _ = fs::remove_file(&lean_file);
+        let _ = fs::remove_dir(&tmp_dir);
+    }
+}
