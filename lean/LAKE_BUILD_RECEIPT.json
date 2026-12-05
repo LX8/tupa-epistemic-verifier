@@ -11,11 +11,11 @@
   "errors": [],
   "sorry_warnings": 0,
   "custom_axioms": [],
-  "total_declarations": 26,
+  "total_declarations": 30,
   "files": {
     "lakefile.toml": "78277d82ddb1c37c1b20a5d3c872e1957fe3e7af1448c4ea2c3ac47e722eb4ce",
     "lean-toolchain": "d5edba4e4b8faad9c1baeadb265716d20d03be4d1a2647dc5e35b0c0325bea7b",
-    "HumanityEnvironmentInvariants.lean": "819c7001f1105ddb8a6c2111332fa5bd09e1973ac0fdf0a31c4d4129450269ae",
+    "HumanityEnvironmentInvariants.lean": "74ea32ae21463ebe2937dc604e0acb58ac629babb84b343d71ad41e83ac67ab6",
     "TupaFamilyCoreInvariants.lean": "5418ae65a8117d99884cec060439c47c1a6ebb4bb32191f1fad46c8b25923c5c"
   },
   "declarations": {
@@ -29,7 +29,11 @@
       "brier_proper_scoring_nonneg",
       "steric_clearance_sq_monotone",
       "battery_roundtrip_conservation",
-      "solar_single_junction_ceiling"
+      "solar_single_junction_ceiling",
+      "pharos_brier_skill_beats_climatology",
+      "flora_box_hadamard_h12_orthogonal_norm",
+      "dndi_lipinski_ro5_screening_monotone",
+      "clausius_clapeyron_moisture_amplification_strict"
     ],
     "TupaFamilyCoreInvariants.lean": [
       "bft_quorum_overlap_exact",
@@ -50,6 +54,6 @@
       "hodge_k3_cubic_euler_exact"
     ]
   },
-  "built_at": "2026-12-05T17:05:33Z",
-  "scope": "Real `lake build` (zero Mathlib, 0 errors, 0 sorry, 0 custom axioms) over 26 declarations (10 Humanity/Environment + 16 Tup\u00e3 Family Core). Open Clay Millennium Problems remain 0/6 solved; 0/155 open questions closed; 0.5/11 freeze intact."
+  "built_at": "2026-12-05T18:10:46Z",
+  "scope": "Real `lake build` (zero Mathlib, 0 errors, 0 sorry, 0 custom axioms) over 30 declarations (14 purely constructive Humanity/Environment + 16 Tup\u00e3 Family Core). Open Clay Millennium Problems remain 0/6 solved; 0/155 open questions closed; 0.5/11 freeze intact."
 }

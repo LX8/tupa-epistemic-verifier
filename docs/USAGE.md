@@ -1,21 +1,30 @@
-# Usage & API Guide (`tupa-epistemic-verifier v0.17.0`)
+# Usage & API Guide (`tupa-epistemic-verifier v0.18.0`)
 
-`tupa-epistemic-verifier` builds cleanly with zero external crates (`[dependencies]` is empty) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (with stable `extern "C"` WebAssembly exports), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`).
+`tupa-epistemic-verifier` builds cleanly with zero external crates (`[dependencies]` is empty) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (with stable `extern "C"` WebAssembly exports), ships a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `30/30` kernel-checked theorems, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`).
 
 ## 1. CLI Quickstart
 
 ```bash
-# Run full deterministic release test suite (unit + WASM exports + CLI integration)
+# Run full deterministic release test suite (55/55 unit + WASM + CLI + Lean Lake receipt tests)
 cargo test --release
 
-# Self-check core epistemic scoring, JTMS retraction, citation & ORCID guards
-cargo run --release
+# Run the 8-engine adversarial meta-verifier (164/164 mutants killed, S_Mayo = 1.0000)
+cargo run --release -- verify-verifiers --json
 
-# Offline Lean 4 / Riemann benchmark trust-boundary audit
-cargo run --release -- riemann-audit
+# Run 14/14 exact-i128 Humanity & Environment proofs + export byte-identical Lean 4.34.1 spec
+cargo run --release -- prove-humanity --json
+cargo run --release -- export-lean-humanity lean/HumanityEnvironmentInvariants.lean
 
-# Audit an untrusted Lean 4 file against soundness holes & toolchain advisories
-cargo run --release -- audit-lean path/to/Solution.lean --toolchain leanprover/lean4:v4.33.1
+# Machine-check all 30/30 zero-Mathlib Lean 4.34.1 theorems offline (< 10 s, zero Mathlib download)
+(cd lean && lake build)
+
+# Run 6-category exact-i128 Tupã Family findings suite, K12 mesh & Uirapuru publicity gates
+cargo run --release -- prove-findings --json
+cargo run --release -- audit-family-mesh --json
+cargo run --release -- audit-publicity-brief --json
+
+# Audit an untrusted Lean 4 file (auto-discovers sibling lean-toolchain)
+cargo run --release -- audit-lean lean/HumanityEnvironmentInvariants.lean --json
 
 # Offline biomolecular, HPC, CASP16, CAPRI, RNA/DNA, assembly, Engh-Huber/omega, PDB/ensemble, chemistry, DSSP/SASA, PLIF, quality, GNM dynamics, pocket, PPI, electrostatics/SAP, folding-stability, transmembrane bilayer, allosteric RIN & 3D ANM/pfANM battery (115/115 mutants, S_Mayo = 1.0000)
 cargo run --release -- structural-selftest

@@ -84,9 +84,9 @@ fn print_help() {
     println!("  tupa-epistemic-verifier cmi-fidelity-selftest [--json]  Offline 12-mutant CMI statement-fidelity severe-testing battery across 6 open CMI problems");
     println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..78 severe-testing battery (115/115 mutants)");
     println!("  tupa-epistemic-verifier prove-findings [--json]      Exact-i128 6-category Tupã Family proof suite with fail-closed negative controls");
-    println!("  tupa-epistemic-verifier prove-humanity [--json]      Exact-i128 8-invariant Humanity & Environment proof suite + Lean 4.34.1 static audit");
-    println!("  tupa-epistemic-verifier export-lean-humanity <file>  Export pure Lean 4.34.1 HumanityEnvironmentTheorems.lean (0 sorry, 0 axiom, zero Mathlib)");
-    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 8 verifier engines (>=158 mutants, S_Mayo=1.0000)");
+    println!("  tupa-epistemic-verifier prove-humanity [--json]      Exact-i128 14-invariant Humanity & Environment proof suite + Lean 4.34.1 static audit");
+    println!("  tupa-epistemic-verifier export-lean-humanity <file>  Export pure Lean 4.34.1 HumanityEnvironmentInvariants.lean (0 sorry, 0 axiom, zero Mathlib)");
+    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 8 verifier engines (164/164 mutants, S_Mayo=1.0000)");
     println!("  tupa-epistemic-verifier audit-family-mesh [path] [--json]      Audit K12 Tupã Family mesh invariants, Vovk weights & zero-PII locks");
     println!("  tupa-epistemic-verifier audit-publicity-brief [path] [--json]  Audit Uirapuru publicity brief & campaigns for Lx8 Labs brand & epistemic locks");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");

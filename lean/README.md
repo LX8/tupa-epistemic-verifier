@@ -5,28 +5,20 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Tupã Humanity, Environment & 6-Arm Family Core — Zero-Mathlib Lean `4.34.1` Package
 
-A self-contained, **zero-Mathlib** Lean `4.34.1` Lake package constructively machine-checking **26/26** exact algebraic and finite-enumeration invariants (`0` errors, `0` `sorry`, `0` custom axioms) — mirrored identically in `LX8/tupa-epistemic-verifier/lean/`.
+A self-contained, **zero-Mathlib** Lean `4.34.1` Lake package constructively machine-checking **30/30** exact algebraic and finite-enumeration invariants (`0` errors, `0` `sorry`, `0` custom axioms) — mirrored identically in `LX8/tupa-epistemic-verifier/lean/` and `docs/lean4-humanity/`.
 
 | Module | Declarations | Axioms | SHA-256 | Receipt |
 | :--- | ---: | :--- | :--- | :--- |
-| `HumanityEnvironmentInvariants.lean` | 10 | 0 custom (`0` Classical.choice; purely constructive) | `819c7001f1105ddb…` | `KERNEL_RECEIPT.json` |
+| `HumanityEnvironmentInvariants.lean` | 14 | 0 custom (`0` Classical.choice; purely constructive) | `74ea32ae21463ebe…` | `KERNEL_RECEIPT.json` |
 | `TupaFamilyCoreInvariants.lean` | 16 | 0 custom (`10/16` depend on **0 axioms at all**) | `5418ae65a8117d99…` | `FAMILY_KERNEL_RECEIPT.json` |
-| **Package Total (`lake build`)** | **26** | **0 `sorry`, 0 custom axioms** | — | `LAKE_BUILD_RECEIPT.json` |
+| **Package Total (`lake build`)** | **30** | **0 `sorry`, 0 custom axioms** | — | `LAKE_BUILD_RECEIPT.json` |
 
-Together with the 34 Mathlib `v4.34.1` declarations recorded in `verification/lean4/BUILD_RECEIPT.json` (`26` in `Lx8Equilibrium.lean` + `8` theorems / `2` explicit axioms in `BipartiteTheorems.lean`), the corpus now carries **60** Lean `4.34.1` kernel-checked declarations.
+Together with the 34 Mathlib `v4.34.1` declarations recorded in `verification/lean4/BUILD_RECEIPT.json`, the corpus now carries **64** Lean `4.34.1` kernel-checked declarations.
 
-## Reproduce in `< 5 s` (No Mathlib Download Required)
+## Reproduce in `< 10 s` (No Mathlib Download Required)
 
 ```bash
-cd docs/lean4-humanity
 lake build
-```
-
-Or audit trust boundaries with `tupa-epistemic-verifier`:
-
-```bash
-tupa-epistemic-verifier audit-lean HumanityEnvironmentInvariants.lean --json
-tupa-epistemic-verifier audit-lean TupaFamilyCoreInvariants.lean --json
 ```
 
 ## Epistemic Scope

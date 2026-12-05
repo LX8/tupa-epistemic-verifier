@@ -8,7 +8,7 @@
   "sorry_warnings": 0,
   "custom_axioms": [],
   "file": "HumanityEnvironmentInvariants.lean",
-  "file_sha256": "819c7001f1105ddb8a6c2111332fa5bd09e1973ac0fdf0a31c4d4129450269ae",
+  "file_sha256": "74ea32ae21463ebe2937dc604e0acb58ac629babb84b343d71ad41e83ac67ab6",
   "declarations": [
     "stefan_boltzmann_warming_strict",
     "polar_albedo_drop_increases_absorbed_flux",
@@ -19,7 +19,11 @@
     "brier_proper_scoring_nonneg",
     "steric_clearance_sq_monotone",
     "battery_roundtrip_conservation",
-    "solar_single_junction_ceiling"
+    "solar_single_junction_ceiling",
+    "pharos_brier_skill_beats_climatology",
+    "flora_box_hadamard_h12_orthogonal_norm",
+    "dndi_lipinski_ro5_screening_monotone",
+    "clausius_clapeyron_moisture_amplification_strict"
   ],
   "axioms_report": [
     "'TupaHumanityEnvironment.stefan_boltzmann_warming_strict' does not depend on any axioms",
@@ -31,8 +35,12 @@
     "'TupaHumanityEnvironment.brier_proper_scoring_nonneg' depends on axioms: [propext]",
     "'TupaHumanityEnvironment.steric_clearance_sq_monotone' depends on axioms: [propext, Quot.sound]",
     "'TupaHumanityEnvironment.battery_roundtrip_conservation' depends on axioms: [propext]",
-    "'TupaHumanityEnvironment.solar_single_junction_ceiling' does not depend on any axioms"
+    "'TupaHumanityEnvironment.solar_single_junction_ceiling' does not depend on any axioms",
+    "'TupaHumanityEnvironment.pharos_brier_skill_beats_climatology' depends on axioms: [propext, Quot.sound]",
+    "'TupaHumanityEnvironment.flora_box_hadamard_h12_orthogonal_norm' does not depend on any axioms",
+    "'TupaHumanityEnvironment.dndi_lipinski_ro5_screening_monotone' depends on axioms: [propext, Quot.sound]",
+    "'TupaHumanityEnvironment.clausius_clapeyron_moisture_amplification_strict' depends on axioms: [propext, Quot.sound]"
   ],
-  "built_at": "2026-12-05T15:29:49Z",
-  "scope": "Constructively machine-checked by official Lean 4.34.1 kernel with zero Mathlib, zero sorry, and zero custom axioms."
+  "built_at": "2026-12-05T18:10:46Z",
+  "scope": "All 14 Humanity & Environment invariants constructively machine-checked by official Lean 4.34.1 kernel with zero Mathlib, zero sorry, zero custom axioms, and zero Classical.choice."
 }

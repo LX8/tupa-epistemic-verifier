@@ -30,7 +30,7 @@ fn test_lean4_lake_package_files_receipts_and_trust_boundaries() {
     assert_eq!(parse_lean_toolchain_semver(&toolchain), Some((4, 34, 1)));
     assert!(lake_receipt.contains("\"exit_code\": 0"));
     assert!(lake_receipt.contains("\"sorry_warnings\": 0"));
-    assert!(lake_receipt.contains("\"total_declarations\": 26"));
+    assert!(lake_receipt.contains("\"total_declarations\": 30"));
     assert!(lake_receipt.contains("\"mathlib_dependency\": false"));
 
     for file in [
