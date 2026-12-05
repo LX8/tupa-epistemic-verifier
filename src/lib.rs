@@ -24,6 +24,7 @@
 pub mod allostery;
 pub mod anm;
 pub mod electrostatics;
+pub mod family_proofs;
 pub mod membrane;
 pub mod ppi;
 pub mod stability;
@@ -31,6 +32,7 @@ pub mod structural;
 pub use allostery::*;
 pub use anm::*;
 pub use electrostatics::*;
+pub use family_proofs::*;
 pub use membrane::*;
 pub use ppi::*;
 pub use stability::*;

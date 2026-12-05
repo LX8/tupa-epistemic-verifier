@@ -3657,6 +3657,29 @@ fn main() {
         return;
     }
 
+    if args.len() >= 2 && args[1] == "prove-findings" {
+        let json_mode = args.iter().any(|a| a == "--json");
+        let rep = tupa_epistemic_verifier::prove_all_family_findings();
+        if json_mode {
+            println!("{}", tupa_epistemic_verifier::family_findings_proof_to_json(&rep));
+        } else {
+            println!(
+                "prove-findings: {}/{} categories PASS · {}/{} exact checks · neg_ctrl={} · sha256:{} · 0/6 Millennium solved ({:.2} ms)",
+                rep.categories_passed,
+                rep.categories_total,
+                rep.total_checks_passed,
+                rep.total_checks_total,
+                rep.all_negative_controls_rejected,
+                &rep.proof_bundle_sha256[..16],
+                rep.elapsed_ms
+            );
+        }
+        if !(rep.all_proofs_hold && rep.all_negative_controls_rejected) {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 2 && args[1] == "audit-publicity-brief" {
         let json_mode = args.iter().any(|a| a == "--json");
         let positional: Vec<String> = args
