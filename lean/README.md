@@ -9,7 +9,7 @@ A self-contained, **zero-Mathlib** Lean `4.34.1` Lake package constructively mac
 
 | Module | Declarations | Axioms | SHA-256 | Receipt |
 | :--- | ---: | :--- | :--- | :--- |
-| `HumanityEnvironmentInvariants.lean` | 14 | 0 custom (`0` Classical.choice; purely constructive) | `74ea32ae21463ebe…` | `KERNEL_RECEIPT.json` |
+| `HumanityEnvironmentInvariants.lean` | 14 | 0 custom (`0` Classical.choice; purely constructive) | `06a52f285db4ebea…` | `KERNEL_RECEIPT.json` |
 | `TupaFamilyCoreInvariants.lean` | 16 | 0 custom (`10/16` depend on **0 axioms at all**) | `5418ae65a8117d99…` | `FAMILY_KERNEL_RECEIPT.json` |
 | **Package Total (`lake build`)** | **30** | **0 `sorry`, 0 custom axioms** | — | `LAKE_BUILD_RECEIPT.json` |
 

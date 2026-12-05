@@ -344,7 +344,7 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         mutants_total: hum.invariants_total,
         passed: hum.all_invariants_hold && hum.all_negative_controls_rejected && hum.lean_static_trust_boundary_ok,
         summary: format!(
-            "{}/{} climate/water/health/BFT/Pharos/DNDi exact-i128 invariants PASS + pure Lean 4.34.1 spec clean (0 unsound); {}/{} negative controls rejected.",
+            "{}/{} climate/water/health/BFT/civic/DNDi exact-i128 invariants PASS + pure Lean 4.34.1 spec clean (0 unsound); {}/{} negative controls rejected.",
             hum.invariants_passed, hum.invariants_total, hum_neg_killed, hum.invariants_total
         ),
     };

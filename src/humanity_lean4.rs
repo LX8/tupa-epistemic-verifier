@@ -7,7 +7,7 @@
 //! high-impact public-good domains: climate radiative physics, clean energy carbon
 //! budgets, Tupã Flora-Box M3 closed-loop urban farming & water conservation,
 //! DNDi open neglected-disease drug discovery & public health, BFT disaster early
-//! warning, and Pharos anti-disinformation epistemic integrity.
+//! warning, and open civic-epistemic anti-disinformation verification.
 
 use crate::{
     adjudicate_lean4_submission_trust_boundary, jtms_grounded_closure, scan_lean4_solution_source,
@@ -59,7 +59,7 @@ Tupã × Tupã Science — Humanity & Environment Core Invariants (Pure Lean 4.3
 Scope: Machine-checkable mathematical invariants supporting climate radiative physics,
 clean-energy carbon budgets, closed-loop urban agriculture (Tupã Flora-Box M3),
 public-health herd-immunity thresholds, BFT disaster early warning, open-science
-epistemic integrity (Pharos), and structural biophysics steric clearance (DNDi).
+epistemic integrity (open civic forecasting), and structural biophysics steric clearance (DNDi).
 Status: Pure core syntax, 0 placeholders, 0 custom axioms; requires local Lean 4.34.1
 kernel replay (`lean` / `lake build`) for full kernel certification.
 -/
@@ -131,8 +131,8 @@ theorem solar_single_junction_ceiling (pIn pOut eta : Nat)
   have hmul : eta * pIn <= 33 * pIn := Nat.mul_le_mul_right pIn hSq
   exact Nat.le_trans hEff hmul
 
-/-- 11. Pharos Empirical Forecast Skill Positivity: B_model < B_clim implies positive skill numerator B_clim - B_model > 0. -/
-theorem pharos_brier_skill_beats_climatology (bModel bClim : Nat) (hBetter : bModel < bClim) :
+/-- 11. Empirical Forecast Skill Positivity: B_model < B_clim implies positive skill numerator B_clim - B_model > 0. -/
+theorem brier_skill_beats_climatology (bModel bClim : Nat) (hBetter : bModel < bClim) :
     0 < bClim - bModel := by
   omega
 
@@ -259,7 +259,7 @@ pub fn prove_humanity_environment_suite() -> HumanityEnvironmentReport {
     }
     let c6_neg = (2 * (2 * 3i128) - (3 * 3i128)) <= 3; // n=3f split-brain caught
 
-    // 7. Democratic Epistemic Integrity (Pharos JTMS zero-zombie retraction)
+    // 7. Democratic Epistemic Integrity (JTMS zero-zombie retraction)
     let rules = vec![
         JtmsJustification { consequent: 1, in_antecedents: vec![0], out_blockers: vec![3] },
         JtmsJustification { consequent: 2, in_antecedents: vec![1], out_blockers: vec![] },
@@ -305,7 +305,7 @@ pub fn prove_humanity_environment_suite() -> HumanityEnvironmentReport {
     }
     let c10_neg = (40i128 * 1_000) > (33i128 * 1_000); // impossible 40% single-junction mutant caught
 
-    // 11. Pharos Empirical Forecast Skill Positivity (scaled x100000: B_model = 8592 < B_clim = 8708)
+    // 11. Empirical Forecast Skill Positivity (scaled x100000: B_model = 8592 < B_clim = 8708)
     let c11_ok = (8592i128 < 8708i128) && ((8708i128 - 8592i128) > 0);
     let c11_neg = 9200i128 >= 8708i128; // worse-than-climatology mutant rejected
 
@@ -400,15 +400,15 @@ pub fn prove_humanity_environment_suite() -> HumanityEnvironmentReport {
             real_world_impact: "Protects flood/storm/grid alert networks against silent false-clear suppression and Gray-Swan drift.",
         },
         HumanityInvariantRecord {
-            invariant_id: "pharos_epistemic_integrity",
+            invariant_id: "civic_epistemic_integrity",
             domain: "Democratic Epistemics",
             title: "Zero-Zombie Disinformation Retraction (Doyle JTMS)",
             lean_decl_name: "brier_proper_scoring_nonneg",
-            target_project: "Pharos (Zenodo DOI 24502868)",
+            target_project: "Open Civic Anti-Disinformation Verification",
             exact_i128_ok: c7_ok,
             negative_control_rejected: c7_neg,
             summary: "Grounded JTMS closure retracts downstream derived claims immediately when a source premise is refuted.",
-            real_world_impact: "Directly reinforces Pharos ('Science Against Authoritarianism') anti-disinformation verification.",
+            real_world_impact: "Directly reinforces open anti-disinformation and evidence-ledger integrity verification.",
         },
         HumanityInvariantRecord {
             invariant_id: "open_drug_discovery_steric_valence",
@@ -444,15 +444,15 @@ pub fn prove_humanity_environment_suite() -> HumanityEnvironmentReport {
             real_world_impact: "Guards open-materials solar specs and off-grid community power budgets against inflated claims.",
         },
         HumanityInvariantRecord {
-            invariant_id: "pharos_brier_skill_positivity",
-            domain: "Democratic Epistemics",
-            title: "Pharos Empirical Forecast Skill Beats Climatology",
-            lean_decl_name: "pharos_brier_skill_beats_climatology",
-            target_project: "Pharos (DOI 10.5281/zenodo.24502868 · 174 Nations)",
+            invariant_id: "civic_brier_skill_positivity",
+            domain: "Empirical Forecasting",
+            title: "Empirical Forecast Skill Beats Climatology",
+            lean_decl_name: "brier_skill_beats_climatology",
+            target_project: "Open Empirical Forecasting & Proper Scoring",
             exact_i128_ok: c11_ok,
             negative_control_rejected: c11_neg,
             summary: "Exact i128 B_model < B_clim => B_clim - B_model > 0 (0.08592 vs 0.08708) vs worse-than-climatology mutant.",
-            real_world_impact: "Certifies positive forecast skill reporting across 174 V-Dem countries without silent baseline inflation.",
+            real_world_impact: "Certifies positive forecast skill reporting across multi-region baselines without silent baseline inflation.",
         },
         HumanityInvariantRecord {
             invariant_id: "flora_box_hadamard_h12_provenance",

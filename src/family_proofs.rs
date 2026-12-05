@@ -311,7 +311,7 @@ pub fn prove_memory_provenance_hadamard_eigen() -> CategoryProofRecord {
     }
 }
 
-/// Category 4: Quantum Bounds, Gauge Anomaly Cancellation & Security Conservation -> Nhamandu / Curupira
+/// Category 4: Quantum Bounds, Gauge Anomaly Cancellation & Security Conservation -> Curupira & Verifier
 pub fn prove_security_gauge_chsh_invariants() -> CategoryProofRecord {
     // 1. Exhaustive 16-assignment exact-i128 CHSH Bell LHV bound: |a0(b0+b1) + a1(b0-b1)| <= 2
     let mut max_abs_s = 0i128;
@@ -356,14 +356,14 @@ pub fn prove_security_gauge_chsh_invariants() -> CategoryProofRecord {
     CategoryProofRecord {
         category_id: "security_gauge_chsh_invariants",
         category_title: "Quantum Correlation Bounds & 4-Channel Conservation Invariants",
-        target_arm: "Ñamandu & Curupira (Rust)",
-        target_module: "nhamandu/crates/tupa-science/src/invariant_proofs.rs",
+        target_arm: "Curupira & Epistemic Verifier (Rust)",
+        target_module: "tupa-epistemic-verifier/src/family_proofs.rs",
         exact_proof_ok: passed == checks.len(),
         negative_control_rejected: tsirelson_exceeds_lhv && sm_mutant_caught,
         checks_passed: passed,
         checks_total: checks.len(),
         theorem_summary: "Exhaustive 16-assignment CHSH LHV |S|<=2 (Tsirelson 8>4); SM 4-channel gauge anomaly sum Y = sum Y^3 = SU(3)^2U(1) = SU(2)^2U(1) = 0 vs missing-lepton mutant; quark 2u+d=+1, u+2d=0.",
-        application_note: "Provides fail-closed multi-channel zero-sum conservation checks and correlation-bound anomaly detection inside Ñamandu's science crate.",
+        application_note: "Provides fail-closed multi-channel zero-sum conservation checks and correlation-bound anomaly detection inside the core Rust verification engine.",
     }
 }
 
@@ -620,7 +620,7 @@ mod tests {
         assert!(js.contains("Tupan/pkg/vovkbft/vovk_bft.go"));
         assert!(js.contains("Events/lx8_social_choice_proofs.py"));
         assert!(js.contains("mattermem/src/provenance_proofs.rs"));
-        assert!(js.contains("nhamandu/crates/tupa-science/src/invariant_proofs.rs"));
+        assert!(js.contains("tupa-epistemic-verifier/src/family_proofs.rs"));
     }
 
     #[test]

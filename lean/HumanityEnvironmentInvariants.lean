@@ -6,7 +6,7 @@ Tupã × Tupã Science — Humanity & Environment Core Invariants (Pure Lean 4.3
 Scope: Machine-checkable mathematical invariants supporting climate radiative physics,
 clean-energy carbon budgets, closed-loop urban agriculture (Tupã Flora-Box M3),
 public-health herd-immunity thresholds, BFT disaster early warning, open-science
-epistemic integrity (Pharos), and structural biophysics steric clearance (DNDi).
+epistemic integrity (open civic forecasting), and structural biophysics steric clearance (DNDi).
 Status: Pure core syntax, 0 placeholders, 0 custom axioms; requires local Lean 4.34.1
 kernel replay (`lean` / `lake build`) for full kernel certification.
 -/
@@ -78,8 +78,8 @@ theorem solar_single_junction_ceiling (pIn pOut eta : Nat)
   have hmul : eta * pIn <= 33 * pIn := Nat.mul_le_mul_right pIn hSq
   exact Nat.le_trans hEff hmul
 
-/-- 11. Pharos Empirical Forecast Skill Positivity: B_model < B_clim implies positive skill numerator B_clim - B_model > 0. -/
-theorem pharos_brier_skill_beats_climatology (bModel bClim : Nat) (hBetter : bModel < bClim) :
+/-- 11. Empirical Forecast Skill Positivity: B_model < B_clim implies positive skill numerator B_clim - B_model > 0. -/
+theorem brier_skill_beats_climatology (bModel bClim : Nat) (hBetter : bModel < bClim) :
     0 < bClim - bModel := by
   omega
 
