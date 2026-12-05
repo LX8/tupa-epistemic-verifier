@@ -8,7 +8,7 @@
   "sorry_warnings": 0,
   "custom_axioms": [],
   "file": "HumanityEnvironmentInvariants.lean",
-  "file_sha256": "06a52f285db4ebea5c32c87f482184c073f0cf5c98f0bb0a318d396c815c7eed",
+  "file_sha256": "00875c91d50952214d98c9e4167652bd37a8cd717ddd3ef16a66a85d0e4009bc",
   "declarations": [
     "stefan_boltzmann_warming_strict",
     "polar_albedo_drop_increases_absorbed_flux",
@@ -23,7 +23,11 @@
     "brier_skill_beats_climatology",
     "flora_box_hadamard_h12_orthogonal_norm",
     "dndi_lipinski_ro5_screening_monotone",
-    "clausius_clapeyron_moisture_amplification_strict"
+    "clausius_clapeyron_moisture_amplification_strict",
+    "aquifer_recharge_prevents_depletion",
+    "renewable_grid_reserve_covers_contingency",
+    "therapeutic_index_safety_window_holds",
+    "reforestation_additionality_strictly_increases_removal"
   ],
   "axioms_report": [
     "'TupaHumanityEnvironment.stefan_boltzmann_warming_strict' does not depend on any axioms",
@@ -42,5 +46,6 @@
     "'TupaHumanityEnvironment.clausius_clapeyron_moisture_amplification_strict' depends on axioms: [propext, Quot.sound]"
   ],
   "built_at": "2026-12-05T18:20:27Z",
-  "scope": "All 14 Humanity & Environment invariants constructively machine-checked by official Lean 4.34.1 kernel with zero Mathlib, zero sorry, zero custom axioms, and zero Classical.choice."
+  "scope": "All 14 Humanity & Environment invariants constructively machine-checked by official Lean 4.34.1 kernel with zero Mathlib, zero sorry, zero custom axioms, and zero Classical.choice.",
+  "verified_at_utc": "2026-12-05T19:00:02Z"
 }

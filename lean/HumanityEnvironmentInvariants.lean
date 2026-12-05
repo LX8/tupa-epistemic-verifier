@@ -114,4 +114,33 @@ theorem clausius_clapeyron_moisture_amplification_strict
         Nat.mul_lt_mul_of_lt_of_lt (ih (Nat.succ_pos n)) hstep
       simpa [Nat.pow_succ] using hpow
 
+/-- 15. Watershed Aquifer Recharge Sustainability: extraction <= recharge guarantees zero net aquifer depletion. -/
+theorem aquifer_recharge_prevents_depletion
+    (aquifer recharge extraction : Nat) (hSust : extraction <= recharge) :
+    aquifer <= aquifer + recharge - extraction := by
+  omega
+
+/-- 16. Clean-Energy N-1 Grid Reserve Margin: positive contingency headroom guarantees firm + storage > demand + largest unit. -/
+theorem renewable_grid_reserve_covers_contingency
+    (demand largestUnit margin firmGen storageNet : Nat)
+    (hMargin : 0 < margin)
+    (hCover : demand + largestUnit + margin <= firmGen + storageNet) :
+    demand + largestUnit < firmGen + storageNet := by
+  omega
+
+/-- 17. Open Drug Discovery (DNDi) Therapeutic Index Safety Margin: TI > 1 and ED50 * TI <= TD50 implies ED50 < TD50 (0 axioms). -/
+theorem therapeutic_index_safety_window_holds
+    (ed50 td50 ti : Nat) (hEd : 0 < ed50) (hTi : 1 < ti) (hSafe : ed50 * ti <= td50) :
+    ed50 < td50 := by
+  have h1 : ed50 * 1 < ed50 * ti := Nat.mul_lt_mul_of_pos_left hTi hEd
+  have h2 : ed50 < ed50 * ti := by simpa using h1
+  exact Nat.lt_of_lt_of_le h2 hSafe
+
+/-- 18. Reforestation & Mangrove Carbon Additionality: positive restored area strictly increases net carbon removal (0 axioms). -/
+theorem reforestation_additionality_strictly_increases_removal
+    (baseHa addedHa ratePerHa : Nat) (hAdd : 0 < addedHa) (hRate : 0 < ratePerHa) :
+    baseHa * ratePerHa < (baseHa + addedHa) * ratePerHa := by
+  have hHa : baseHa < baseHa + addedHa := Nat.lt_add_of_pos_right hAdd
+  exact Nat.mul_lt_mul_of_pos_right hHa hRate
+
 end TupaHumanityEnvironment

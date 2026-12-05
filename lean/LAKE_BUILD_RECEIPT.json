@@ -11,11 +11,11 @@
   "errors": [],
   "sorry_warnings": 0,
   "custom_axioms": [],
-  "total_declarations": 30,
+  "total_declarations": 34,
   "files": {
     "lakefile.toml": "78277d82ddb1c37c1b20a5d3c872e1957fe3e7af1448c4ea2c3ac47e722eb4ce",
     "lean-toolchain": "d5edba4e4b8faad9c1baeadb265716d20d03be4d1a2647dc5e35b0c0325bea7b",
-    "HumanityEnvironmentInvariants.lean": "06a52f285db4ebea5c32c87f482184c073f0cf5c98f0bb0a318d396c815c7eed",
+    "HumanityEnvironmentInvariants.lean": "00875c91d50952214d98c9e4167652bd37a8cd717ddd3ef16a66a85d0e4009bc",
     "TupaFamilyCoreInvariants.lean": "5418ae65a8117d99884cec060439c47c1a6ebb4bb32191f1fad46c8b25923c5c"
   },
   "declarations": {
@@ -33,7 +33,11 @@
       "brier_skill_beats_climatology",
       "flora_box_hadamard_h12_orthogonal_norm",
       "dndi_lipinski_ro5_screening_monotone",
-      "clausius_clapeyron_moisture_amplification_strict"
+      "clausius_clapeyron_moisture_amplification_strict",
+      "aquifer_recharge_prevents_depletion",
+      "renewable_grid_reserve_covers_contingency",
+      "therapeutic_index_safety_window_holds",
+      "reforestation_additionality_strictly_increases_removal"
     ],
     "TupaFamilyCoreInvariants.lean": [
       "bft_quorum_overlap_exact",
@@ -54,6 +58,7 @@
       "hodge_k3_cubic_euler_exact"
     ]
   },
-  "built_at": "2026-12-05T18:20:27Z",
-  "scope": "Real `lake build` (zero Mathlib, 0 errors, 0 sorry, 0 custom axioms) over 30 declarations (14 purely constructive Humanity/Environment + 16 Tup\u00e3 Family Core). Open Clay Millennium Problems remain 0/6 solved; 0/155 open questions closed; 0.5/11 freeze intact."
+  "built_at": "2026-12-05T19:03:51Z",
+  "scope": "Real `lake build` (zero Mathlib, 0 errors, 0 sorry, 0 custom axioms) over 34 declarations (18 purely constructive Humanity/Environment + 16 Tup\u00e3 Family Core). Open Clay Millennium Problems remain 0/6 solved; 0/155 open questions closed; 0.5/11 freeze intact.",
+  "verified_at_utc": "2026-12-05T19:03:51Z"
 }

@@ -5,7 +5,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Tupã Humanity, Environment & 6-Arm Family Core — Zero-Mathlib Lean `4.34.1` Package
 
-A self-contained, **zero-Mathlib** Lean `4.34.1` Lake package constructively machine-checking **30/30** exact algebraic and finite-enumeration invariants (`0` errors, `0` `sorry`, `0` custom axioms) — mirrored identically in `LX8/tupa-epistemic-verifier/lean/` and `docs/lean4-humanity/`.
+A self-contained, **zero-Mathlib** Lean `4.34.1` Lake package constructively machine-checking **34/34** exact algebraic and finite-enumeration invariants (`0` errors, `0` `sorry`, `0` custom axioms) — mirrored identically in `LX8/tupa-epistemic-verifier/lean/` and `docs/lean4-humanity/`.
 
 | Module | Declarations | Axioms | SHA-256 | Receipt |
 | :--- | ---: | :--- | :--- | :--- |
@@ -24,3 +24,9 @@ lake build
 ## Epistemic Scope
 
 Lean verifies that each mathematical statement follows from its definitions and hypotheses inside the Lean `4.34.1` kernel; it is **not** empirical confirmation of any physical model and **does not** close open problems. Strict locks remain intact: **`0/6` open Clay Millennium Prize Problems solved**, **`0/155` All-Sciences Open Questions closed**, **`0.5/11` Bipartite `SPECULATION` freeze**, **`E-ladder 0/4`**.
+
+### Newly Added Constructive Humanity & Environment Theorems (#15–#18)
+- `aquifer_recharge_prevents_depletion` (Watershed & drought aquifer stock conservation, 0 `Classical.choice`)
+- `renewable_grid_reserve_covers_contingency` (Clean-energy N-1 spinning/storage contingency reserve margin, 0 `Classical.choice`)
+- `therapeutic_index_safety_window_holds` (Open drug-discovery / DNDi therapeutic-index safety margin, **0 axioms**)
+- `reforestation_additionality_strictly_increases_removal` (Ecosystem restoration net carbon additionality, **0 axioms**)
