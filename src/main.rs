@@ -6,7 +6,7 @@ use std::fs;
 use std::time::Instant;
 use tupa_epistemic_verifier::{
     adjudicate_lean4_submission_trust_boundary, align_named_ligand_atoms,
-    audit_all_atom_chemistry, audit_all_to_all_family_mesh_json, audit_arm_snapshot_json, audit_binding_pockets, audit_cmi_statement_fidelity,
+    audit_all_atom_chemistry, audit_all_to_all_family_mesh_json, audit_arm_snapshot_json, audit_binding_pockets, audit_cmi_statement_fidelity, audit_uirapuru_publicity_brief_json,
     audit_conformational_ensemble, audit_gnm_dynamics, audit_hbond_and_sasa,
     audit_lean4_statement_surface, audit_macromolecular_assembly, audit_membrane_topology,
     audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
@@ -3619,7 +3619,7 @@ fn main() {
             .join(",");
         if json_mode {
             println!(
-                "{{\"ok\":{},\"allInvariantsHold\":{},\"schemaOk\":{},\"zeroPiiDeclared\":{},\"outboundFalse\":{},\"epistemicLocksIntact\":{},\"completeGraphEdgesOk\":{},\"noSecretOrEmailLeak\":{},\"noHomePathLeak\":{},\"noBrandDriftOrOverclaim\":{},\"armSnapshotsChecked\":{},\"armSnapshotsClean\":{},\"leakingArms\":[{}],\"armsLive\":{},\"armsTotal\":{},\"directedLearningEdges\":{},\"collectiveLessonsCount\":{},\"payloadSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                "{{\"ok\":{},\"allInvariantsHold\":{},\"schemaOk\":{},\"zeroPiiDeclared\":{},\"outboundFalse\":{},\"epistemicLocksIntact\":{},\"completeGraphEdgesOk\":{},\"vovkWeightsNormalizedOk\":{},\"noSecretOrEmailLeak\":{},\"noHomePathLeak\":{},\"noBrandDriftOrOverclaim\":{},\"armSnapshotsChecked\":{},\"armSnapshotsClean\":{},\"leakingArms\":[{}],\"armsLive\":{},\"armsTotal\":{},\"directedLearningEdges\":{},\"collectiveLessonsCount\":{},\"payloadSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
                 all_ok,
                 all_ok,
                 rep.schema_ok,
@@ -3627,6 +3627,7 @@ fn main() {
                 rep.outbound_false,
                 rep.epistemic_locks_intact,
                 rep.complete_graph_edges_ok,
+                rep.vovk_weights_normalized_ok,
                 rep.no_secret_or_email_leak,
                 no_home_ok,
                 rep.no_brand_drift_or_overclaim,
@@ -3644,13 +3645,74 @@ fn main() {
             println!("Tupã Epistemic Verifier v{} — All-to-All K_N Family Mesh Audit", VERSION);
             println!("  Path                  : {}", target_path);
             println!("  All Invariants Hold   : {}", all_ok);
-            println!("  Arms Live / Edges     : {}/{} ({} directed edges, K_N ok={})", rep.arms_live, rep.arms_total, rep.directed_learning_edges, rep.complete_graph_edges_ok);
+            println!("  Arms Live / Edges     : {}/{} ({} directed edges, K_N ok={}, vovk_ok={})", rep.arms_live, rep.arms_total, rep.directed_learning_edges, rep.complete_graph_edges_ok, rep.vovk_weights_normalized_ok);
             println!("  Arm Snapshots Clean   : {}/{} (leaking={:?})", arm_snapshots_clean, arm_snapshots_checked, leaking_arms);
             println!("  Collective Lessons    : {}", rep.collective_lessons_count);
             println!("  Epistemic & PII Locks : locks_ok={} · zero_pii={} · outbound_false={} · no_leak={} · no_home_path={}", rep.epistemic_locks_intact, rep.zero_pii_declared, rep.outbound_false, rep.no_secret_or_email_leak, no_home_ok);
             println!("  Payload SHA-256       : {}", rep.payload_sha256);
         }
         if !all_ok {
+            std::process::exit(2);
+        }
+        return;
+    }
+
+    if args.len() >= 2 && args[1] == "audit-publicity-brief" {
+        let json_mode = args.iter().any(|a| a == "--json");
+        let positional: Vec<String> = args
+            .iter()
+            .skip(2)
+            .filter(|a| !a.starts_with("--"))
+            .cloned()
+            .collect();
+        let home = env::var("HOME").unwrap_or_else(|_| ".".to_string());
+        let brief_path = positional
+            .first()
+            .cloned()
+            .unwrap_or_else(|| format!("{}/Events/company/family_science_brief.json", home));
+        let camp_path = positional.get(1).cloned().unwrap_or_else(|| {
+            std::path::Path::new(&brief_path)
+                .parent()
+                .map(|p| p.join("campaigns.json").to_string_lossy().to_string())
+                .unwrap_or_else(|| format!("{}/Events/company/campaigns.json", home))
+        });
+        let brief_raw = match fs::read_to_string(&brief_path) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("error: failed to read '{}': {}", brief_path, e);
+                std::process::exit(1);
+            }
+        };
+        let camp_raw = fs::read_to_string(&camp_path).ok();
+        let rep = audit_uirapuru_publicity_brief_json(&brief_raw, camp_raw.as_deref());
+        if json_mode {
+            println!(
+                "{{\"ok\":{},\"allInvariantsHold\":{},\"schemaOk\":{},\"canonicalBrandOk\":{},\"epistemicLocksIntact\":{},\"vovkWeightsNormalizedOk\":{},\"outboundFalse\":{},\"noSecretOrEmailLeak\":{},\"noHomePathLeak\":{},\"noBrandDriftOrOverclaim\":{},\"campaignsChecked\":{},\"draftCampaignsCount\":{},\"payloadSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                rep.all_invariants_hold,
+                rep.all_invariants_hold,
+                rep.schema_ok,
+                rep.canonical_brand_ok,
+                rep.epistemic_locks_intact,
+                rep.vovk_weights_normalized_ok,
+                rep.outbound_false,
+                rep.no_secret_or_email_leak,
+                rep.no_home_path_leak,
+                rep.no_brand_drift_or_overclaim,
+                rep.campaigns_checked,
+                rep.draft_campaigns_count,
+                rep.payload_sha256,
+                t0.elapsed().as_secs_f64() * 1e3
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — Uirapuru Publicity Brief & Campaigns Audit", VERSION);
+            println!("  Brief Path            : {}", brief_path);
+            println!("  All Invariants Hold   : {}", rep.all_invariants_hold);
+            println!("  Canonical Brand       : ok={} · no_drift_or_overclaim={}", rep.canonical_brand_ok, rep.no_brand_drift_or_overclaim);
+            println!("  Epistemic & Vovk      : locks_ok={} · vovk_ok={} · outbound_false={}", rep.epistemic_locks_intact, rep.vovk_weights_normalized_ok, rep.outbound_false);
+            println!("  Campaigns Audited     : {} ({} draft)", rep.campaigns_checked, rep.draft_campaigns_count);
+            println!("  Payload SHA-256       : {}", rep.payload_sha256);
+        }
+        if !rep.all_invariants_hold {
             std::process::exit(2);
         }
         return;

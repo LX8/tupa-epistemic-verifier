@@ -2106,6 +2106,7 @@ pub struct AllToAllMeshAuditReport {
     pub outbound_false: bool,
     pub epistemic_locks_intact: bool,
     pub complete_graph_edges_ok: bool,
+    pub vovk_weights_normalized_ok: bool,
     pub no_secret_or_email_leak: bool,
     pub no_home_path_leak: bool,
     pub no_brand_drift_or_overclaim: bool,
@@ -2113,6 +2114,24 @@ pub struct AllToAllMeshAuditReport {
     pub arms_total: usize,
     pub directed_learning_edges: usize,
     pub collective_lessons_count: usize,
+    pub payload_sha256: String,
+    pub all_invariants_hold: bool,
+}
+
+/// Independent zero-dependency audit report for Uirapuru's synced science publicity brief
+/// (`~/Events/company/family_science_brief.json`) and optional `campaigns.json` inventory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicityBriefAuditReport {
+    pub schema_ok: bool,
+    pub canonical_brand_ok: bool,
+    pub epistemic_locks_intact: bool,
+    pub vovk_weights_normalized_ok: bool,
+    pub outbound_false: bool,
+    pub no_secret_or_email_leak: bool,
+    pub no_home_path_leak: bool,
+    pub no_brand_drift_or_overclaim: bool,
+    pub campaigns_checked: usize,
+    pub draft_campaigns_count: usize,
     pub payload_sha256: String,
     pub all_invariants_hold: bool,
 }
@@ -2188,9 +2207,64 @@ fn extract_json_bool(raw: &str, key: &str) -> Option<bool> {
     }
 }
 
+fn check_vovk_weights_normalized(raw: &str) -> bool {
+    let Some(v_idx) = raw.find("\"vovkArmReliability\"") else {
+        return true; // optional for legacy snapshots
+    };
+    let sub = &raw[v_idx..];
+    let Some(w_idx) = sub.find("\"weights\"") else {
+        return false;
+    };
+    let after_w = &sub[w_idx + "\"weights\"".len()..];
+    let Some(open_b) = after_w.find('{') else {
+        return false;
+    };
+    let body_start = &after_w[open_b + 1..];
+    let Some(close_b) = body_start.find('}') else {
+        return false;
+    };
+    let obj = &body_start[..close_b];
+    let mut sum = 0.0_f64;
+    let mut count = 0usize;
+    for entry in obj.split(',') {
+        let trimmed = entry.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Some(colon) = trimmed.find(':') else {
+            return false;
+        };
+        let val_str = trimmed[colon + 1..].trim();
+        let Ok(v) = val_str.parse::<f64>() else {
+            return false;
+        };
+        if !v.is_finite() || v < 0.0 || v > 1.0 {
+            return false;
+        }
+        sum += v;
+        count += 1;
+    }
+    count > 0 && (sum - 1.0).abs() <= 0.02
+}
+
+fn check_brand_and_overclaim_clean(raw: &str) -> bool {
+    let lower = raw.to_ascii_lowercase();
+    let overclaim_markers = [
+        "solved all 6 millennium",
+        "riemann hypothesis proved",
+        "navier-stokes solved",
+        "yang-mills mass gap proved",
+    ];
+    let cleaned_brand_meta = raw
+        .replace("LX8 Labs brand drift", "[brand-drift-rule]")
+        .replace("uppercase LX8 Labs", "[brand-drift-rule]");
+    !cleaned_brand_meta.contains("LX8 Labs") && !overclaim_markers.iter().any(|m| lower.contains(m))
+}
+
 /// Independently verifies the shared All-to-All (`K_N`) Tupã Family mesh JSON against
-/// algebraic `K_N` edge parity (`E = N*(N-1)`), strict epistemic locks (`openCmiSolvedByLx8=0`,
-/// `openQuestionsClosed=0`, `speculationFreeze="0.5/11"`), zero-outbound posture, and secret/PII hygiene.
+/// algebraic `K_N` edge parity (`E = N*(N-1)`), Vovk proper-scoring weight normalization,
+/// strict epistemic locks (`openCmiSolvedByLx8=0`, `openQuestionsClosed=0`, `speculationFreeze="0.5/11"`),
+/// zero-outbound posture, and secret/PII hygiene.
 pub fn audit_all_to_all_family_mesh_json(raw: &str) -> AllToAllMeshAuditReport {
     let schema_ok = raw.contains("\"lx8.tupa-family-all-to-all-mesh.v1\"");
     let zero_pii_declared = extract_json_bool(raw, "zeroPii") == Some(true);
@@ -2206,21 +2280,10 @@ pub fn audit_all_to_all_family_mesh_json(raw: &str) -> AllToAllMeshAuditReport {
     let collective_lessons_count = extract_json_usize(raw, "collectiveLessonsCount").unwrap_or(0);
     let complete_graph_edges_ok =
         arms_total >= 2 && directed_learning_edges == arms_total.saturating_mul(arms_total - 1);
+    let vovk_weights_normalized_ok = check_vovk_weights_normalized(raw);
 
-    let lower = raw.to_ascii_lowercase();
     let (no_secret_or_email_leak, no_home_path_leak) = audit_arm_snapshot_json(raw);
-
-    let overclaim_markers = [
-        "solved all 6 millennium",
-        "riemann hypothesis proved",
-        "navier-stokes solved",
-        "yang-mills mass gap proved",
-    ];
-    let cleaned_brand_meta = raw
-        .replace("LX8 Labs brand drift", "[brand-drift-rule]")
-        .replace("uppercase LX8 Labs", "[brand-drift-rule]");
-    let no_brand_drift_or_overclaim =
-        !cleaned_brand_meta.contains("LX8 Labs") && !overclaim_markers.iter().any(|m| lower.contains(m));
+    let no_brand_drift_or_overclaim = check_brand_and_overclaim_clean(raw);
 
     let payload_sha256 = sha256_hex(raw.as_bytes());
     let all_invariants_hold = schema_ok
@@ -2228,6 +2291,7 @@ pub fn audit_all_to_all_family_mesh_json(raw: &str) -> AllToAllMeshAuditReport {
         && outbound_false
         && epistemic_locks_intact
         && complete_graph_edges_ok
+        && vovk_weights_normalized_ok
         && no_secret_or_email_leak
         && no_home_path_leak
         && no_brand_drift_or_overclaim;
@@ -2238,6 +2302,7 @@ pub fn audit_all_to_all_family_mesh_json(raw: &str) -> AllToAllMeshAuditReport {
         outbound_false,
         epistemic_locks_intact,
         complete_graph_edges_ok,
+        vovk_weights_normalized_ok,
         no_secret_or_email_leak,
         no_home_path_leak,
         no_brand_drift_or_overclaim,
@@ -2245,6 +2310,82 @@ pub fn audit_all_to_all_family_mesh_json(raw: &str) -> AllToAllMeshAuditReport {
         arms_total,
         directed_learning_edges,
         collective_lessons_count,
+        payload_sha256,
+        all_invariants_hold,
+    }
+}
+
+/// Independently verifies Uirapuru's synced science publicity brief (`family_science_brief.json`)
+/// and optional `campaigns.json` inventory for canonical `Lx8 Labs` brand casing, zero Millennium
+/// overclaims, Vovk weight normalization, `trainsGlobalNwpModel=false`, `outboundTransmitted=false`,
+/// and zero PII/secret/home-path leaks.
+pub fn audit_uirapuru_publicity_brief_json(
+    brief_raw: &str,
+    campaigns_raw: Option<&str>,
+) -> PublicityBriefAuditReport {
+    let schema_ok = brief_raw.contains("\"lx8.uirapuru-family-science-brief.v1\"");
+    let canonical_brand_ok =
+        brief_raw.contains("\"canonicalBrand\"") && brief_raw.contains("\"Lx8 Labs\"");
+    let outbound_false = extract_json_bool(brief_raw, "outboundTransmitted") == Some(false)
+        && !brief_raw.contains("\"outboundTransmitted\": true")
+        && !brief_raw.contains("\"outboundTransmitted\":true");
+    let trains_nwp_false = extract_json_bool(brief_raw, "trainsGlobalNwpModel") == Some(false);
+    let open_cmi_zero = all_json_usize_equal(brief_raw, "openCmiSolvedByLx8", 0);
+    let open_q_zero = all_json_usize_equal(brief_raw, "openQuestionsClosed", 0);
+    let freeze_ok = brief_raw.contains("\"speculationFreeze\"") && brief_raw.contains("\"0.5/11\"");
+    let epistemic_locks_intact = open_cmi_zero && open_q_zero && freeze_ok && trains_nwp_false;
+    let vovk_weights_normalized_ok = check_vovk_weights_normalized(brief_raw);
+
+    let (b_no_sec, b_no_home) = audit_arm_snapshot_json(brief_raw);
+    let b_brand_ok = check_brand_and_overclaim_clean(brief_raw);
+
+    let mut c_no_sec = true;
+    let mut c_no_home = true;
+    let mut c_brand_ok = true;
+    let mut campaigns_checked = 0usize;
+    let mut draft_campaigns_count = 0usize;
+    if let Some(craw) = campaigns_raw {
+        let (ns, nh) = audit_arm_snapshot_json(craw);
+        c_no_sec = ns;
+        c_no_home = nh;
+        c_brand_ok = check_brand_and_overclaim_clean(craw)
+            && !craw.contains("\"outboundTransmitted\": true")
+            && !craw.contains("\"outboundTransmitted\":true");
+        campaigns_checked = craw.matches("\"id\":").count();
+        draft_campaigns_count =
+            craw.matches("\"status\": \"draft\"").count() + craw.matches("\"status\":\"draft\"").count();
+    }
+
+    let no_secret_or_email_leak = b_no_sec && c_no_sec;
+    let no_home_path_leak = b_no_home && c_no_home;
+    let no_brand_drift_or_overclaim = b_brand_ok && c_brand_ok;
+
+    let mut hash_input = brief_raw.as_bytes().to_vec();
+    if let Some(craw) = campaigns_raw {
+        hash_input.extend_from_slice(b"\n---\n");
+        hash_input.extend_from_slice(craw.as_bytes());
+    }
+    let payload_sha256 = sha256_hex(&hash_input);
+    let all_invariants_hold = schema_ok
+        && canonical_brand_ok
+        && epistemic_locks_intact
+        && vovk_weights_normalized_ok
+        && outbound_false
+        && no_secret_or_email_leak
+        && no_home_path_leak
+        && no_brand_drift_or_overclaim;
+
+    PublicityBriefAuditReport {
+        schema_ok,
+        canonical_brand_ok,
+        epistemic_locks_intact,
+        vovk_weights_normalized_ok,
+        outbound_false,
+        no_secret_or_email_leak,
+        no_home_path_leak,
+        no_brand_drift_or_overclaim,
+        campaigns_checked,
+        draft_campaigns_count,
         payload_sha256,
         all_invariants_hold,
     }
@@ -2262,6 +2403,7 @@ mod family_mesh_audit_tests {
             "armsTotal": 12,
             "directedLearningEdges": 132,
             "collectiveLessonsCount": 13,
+            "vovkArmReliability": {"eta": 1.5, "weights": {"curupira": 0.4, "tupa-science": 0.35, "uirapuru": 0.25}},
             "zeroPii": true,
             "outboundTransmitted": false,
             "arms": [{"id": "tupa-science", "outboundSignals": {"openCmiSolvedByLx8": 0, "openQuestionsClosed": 0}}],
@@ -2273,6 +2415,7 @@ mod family_mesh_audit_tests {
         }"#;
         let ok = audit_all_to_all_family_mesh_json(valid);
         assert!(ok.all_invariants_hold);
+        assert!(ok.vovk_weights_normalized_ok);
         assert!(ok.no_brand_drift_or_overclaim);
         assert_eq!(ok.arms_live, 12);
         assert_eq!(ok.directed_learning_edges, 132);
@@ -2289,6 +2432,13 @@ mod family_mesh_audit_tests {
         // Mutant 2: broken K_N directed edge count must fail closed
         let m_edges = valid.replace("\"directedLearningEdges\": 132", "\"directedLearningEdges\": 99");
         assert!(!audit_all_to_all_family_mesh_json(&m_edges).all_invariants_hold);
+
+        // Mutant 2b: unnormalized Vovk weights (sum=1.60) and negative weights must fail closed
+        let m_vovk_sum = valid.replace("\"uirapuru\": 0.25", "\"uirapuru\": 0.85");
+        assert!(!audit_all_to_all_family_mesh_json(&m_vovk_sum).vovk_weights_normalized_ok);
+        assert!(!audit_all_to_all_family_mesh_json(&m_vovk_sum).all_invariants_hold);
+        let m_vovk_neg = valid.replace("\"uirapuru\": 0.25", "\"uirapuru\": -0.25");
+        assert!(!audit_all_to_all_family_mesh_json(&m_vovk_neg).vovk_weights_normalized_ok);
 
         // Mutant 3: raw email or token leak must fail closed
         let m_pii = valid.replace("\"0.5/11\"", "\"0.5/11\", \"leak\": \"ops@gmail.com\"");
@@ -2315,5 +2465,39 @@ mod family_mesh_audit_tests {
         assert_eq!(audit_arm_snapshot_json(r#"{"vaultDir":"~/.local/share/tupa-science"}"#), (true, true));
         assert_eq!(audit_arm_snapshot_json(r#"{"vaultDir":"/Users/alice/vault"}"#), (true, false));
         assert_eq!(audit_arm_snapshot_json(r#"{"mail":"ops@gmail.com"}"#), (false, true));
+    }
+
+    #[test]
+    fn test_audit_uirapuru_publicity_brief_kills_brand_overclaim_and_vovk_mutants() {
+        let brief = r#"{
+            "schema": "lx8.uirapuru-family-science-brief.v1",
+            "canonicalBrand": "Lx8 Labs",
+            "vovkArmReliability": {"eta": 1.5, "weights": {"curupira": 0.5, "tupa-science": 0.5}},
+            "verifiedScienceMilestones": {"trainsGlobalNwpModel": false, "exactI128Certificates": 15},
+            "epistemicLocks": {"openCmiSolvedByLx8": 0, "openQuestionsClosed": 0, "speculationFreeze": "0.5/11", "outboundTransmitted": false},
+            "zeroPii": true
+        }"#;
+        let camps = r#"[{"id":"cmp-1","status":"draft","notes":"Lx8 Labs honest disclosure: 0/6 Millennium solved."}]"#;
+        let rep = audit_uirapuru_publicity_brief_json(brief, Some(camps));
+        assert!(rep.all_invariants_hold);
+        assert_eq!(rep.campaigns_checked, 1);
+        assert_eq!(rep.draft_campaigns_count, 1);
+
+        // Mutant A: campaign brand drift
+        let m_camp_brand = camps.replace("Lx8 Labs", "LX8 Labs");
+        let r_a = audit_uirapuru_publicity_brief_json(brief, Some(&m_camp_brand));
+        assert!(!r_a.no_brand_drift_or_overclaim && !r_a.all_invariants_hold);
+
+        // Mutant B: claiming global NWP training
+        let m_nwp = brief.replace("\"trainsGlobalNwpModel\": false", "\"trainsGlobalNwpModel\": true");
+        assert!(!audit_uirapuru_publicity_brief_json(&m_nwp, Some(camps)).all_invariants_hold);
+
+        // Mutant C: claiming Riemann Hypothesis proved in a campaign
+        let m_over = camps.replace("0/6 Millennium solved", "Riemann Hypothesis proved");
+        assert!(!audit_uirapuru_publicity_brief_json(brief, Some(&m_over)).all_invariants_hold);
+
+        // Mutant D: unnormalized Vovk weights in brief
+        let m_vovk = brief.replace("\"tupa-science\": 0.5", "\"tupa-science\": 0.9");
+        assert!(!audit_uirapuru_publicity_brief_json(&m_vovk, Some(camps)).vovk_weights_normalized_ok);
     }
 }
