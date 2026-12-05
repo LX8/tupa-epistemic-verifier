@@ -8,7 +8,7 @@
   "sorry_warnings": 0,
   "custom_axioms": [],
   "file": "TupaFamilyCoreInvariants.lean",
-  "file_sha256": "5418ae65a8117d99884cec060439c47c1a6ebb4bb32191f1fad46c8b25923c5c",
+  "file_sha256": "b176646cd0e79579de2436e5612d8f8010aaf74819cd92637adbead4b7d8b42d",
   "declarations": [
     "bft_quorum_overlap_exact",
     "k12_directed_mesh_edges",
@@ -46,5 +46,6 @@
     "'TupaFamilyCore.hodge_k3_cubic_euler_exact' does not depend on any axioms"
   ],
   "built_at": "2026-12-05T16:49:40Z",
-  "scope": "All 16 Tup\u00e3 Family 6-arm core algebraic & finite-enumeration invariants constructively machine-checked by official Lean 4.34.1 kernel (0 errors, 0 sorry, 0 custom axioms, zero Mathlib). Open Clay Millennium Problems remain 0/6 solved."
+  "scope": "All 16 Tup\u00e3 Family 6-arm core algebraic & finite-enumeration invariants constructively machine-checked by official Lean 4.34.1 kernel (0 errors, 0 sorry, 0 custom axioms, zero Mathlib). Open Clay Millennium Problems remain 0/6 solved.",
+  "verified_at_utc": "2026-12-05T19:09:04Z"
 }

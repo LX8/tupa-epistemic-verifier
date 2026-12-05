@@ -8,7 +8,7 @@ across all 6 Tupã Family arms:
   Arm 1 (Tupan :8080)       : BFT 3f+1 quorum overlap, K12=132 directed mesh, Brier strictness
   Arm 2 (Uirapuru :8087)    : IPD Grim-Trigger dominance, Arrow/founder non-outbound gate
   Arm 3 (MatterMem Rust)    : Eigen fidelity threshold vs catastrophe, Mackay Euler=2, 61+3=64
-  Arm 4 (Ñamandu & Curupira): Exhaustive 16-case CHSH LHV |S|<=2, SM 4-channel gauge anomaly=0, quark charges
+  Arm 4 (Curupira & Epistemic Verifier): Exhaustive 16-case CHSH LHV |S|<=2, SM 4-channel gauge anomaly=0, quark charges
   Arm 5 (Weather & Astro)   : Stefan-Boltzmann exact quartic factorization, DESI CPL z_x=13/37, Snowball 32%
   Arm 6 (millennium-lab)    : Leray dissipation sign, YM AF vs Abelian sign, Hodge K3/cubic (24/27)
 
@@ -78,7 +78,7 @@ theorem genetic_code_partition_exact : 61 + 3 = 4 ^ 3 := by
   rfl
 
 -- =========================================================================
--- ARM 4: Ñamandu & Curupira — Exhaustive CHSH LHV & SM 4-Channel Gauge Anomaly
+-- ARM 4: Curupira & Epistemic Verifier — Exhaustive CHSH LHV & SM 4-Channel Gauge Anomaly
 -- =========================================================================
 
 /-- 8. Exhaustive 16-assignment CHSH local-hidden-variable bound:
