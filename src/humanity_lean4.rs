@@ -70,7 +70,8 @@ namespace TupaHumanityEnvironment
 theorem stefan_boltzmann_warming_strict (t1 t2 : Nat) (h : t1 < t2) :
     t1 * t1 * t1 * t1 < t2 * t2 * t2 * t2 := by
   have h2 : t1 * t1 < t2 * t2 := Nat.mul_lt_mul_of_lt_of_lt h h
-  exact Nat.mul_lt_mul_of_lt_of_lt h2 h2
+  have h3 : t1 * t1 * t1 < t2 * t2 * t2 := Nat.mul_lt_mul_of_lt_of_lt h2 h
+  exact Nat.mul_lt_mul_of_lt_of_lt h3 h
 
 /-- 2. Polar Ice-Albedo Positive Feedback: lower albedo strictly increases absorbed solar flux. -/
 theorem polar_albedo_drop_increases_absorbed_flux
@@ -105,7 +106,10 @@ theorem bft_disaster_quorum_honest_overlap (f : Nat) :
 /-- 7. Proper-Scoring Forecast Honesty (Exact Integer Brier Gap): D * (q - p)^2 >= 0 on integers. -/
 theorem brier_proper_scoring_nonneg (d p q : Int) (hd : 0 <= d) :
     0 <= d * ((q - p) * (q - p)) := by
-  have hsq : 0 <= (q - p) * (q - p) := Int.mul_self_nonneg (q - p)
+  have hsq : 0 <= (q - p) * (q - p) := by
+    cases Int.le_total 0 (q - p) with
+    | inl hpos => exact Int.mul_nonneg hpos hpos
+    | inr hneg => exact Int.mul_nonneg_of_nonpos_of_nonpos hneg hneg
   exact Int.mul_nonneg hd hsq
 
 /-- 8. Open Drug Discovery Steric Clearance: nonnegative squared coordinate gaps certify clearance. -/
