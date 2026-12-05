@@ -3579,7 +3579,7 @@ fn main() {
         let rep = audit_all_to_all_family_mesh_json(&raw);
         if json_mode {
             println!(
-                "{{\"ok\":{},\"allInvariantsHold\":{},\"schemaOk\":{},\"zeroPiiDeclared\":{},\"outboundFalse\":{},\"epistemicLocksIntact\":{},\"completeGraphEdgesOk\":{},\"noSecretOrEmailLeak\":{},\"armsLive\":{},\"armsTotal\":{},\"directedLearningEdges\":{},\"collectiveLessonsCount\":{},\"payloadSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                "{{\"ok\":{},\"allInvariantsHold\":{},\"schemaOk\":{},\"zeroPiiDeclared\":{},\"outboundFalse\":{},\"epistemicLocksIntact\":{},\"completeGraphEdgesOk\":{},\"noSecretOrEmailLeak\":{},\"noBrandDriftOrOverclaim\":{},\"armsLive\":{},\"armsTotal\":{},\"directedLearningEdges\":{},\"collectiveLessonsCount\":{},\"payloadSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
                 rep.all_invariants_hold,
                 rep.all_invariants_hold,
                 rep.schema_ok,
@@ -3588,6 +3588,7 @@ fn main() {
                 rep.epistemic_locks_intact,
                 rep.complete_graph_edges_ok,
                 rep.no_secret_or_email_leak,
+                rep.no_brand_drift_or_overclaim,
                 rep.arms_live,
                 rep.arms_total,
                 rep.directed_learning_edges,

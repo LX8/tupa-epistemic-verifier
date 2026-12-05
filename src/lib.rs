@@ -2107,12 +2107,35 @@ pub struct AllToAllMeshAuditReport {
     pub epistemic_locks_intact: bool,
     pub complete_graph_edges_ok: bool,
     pub no_secret_or_email_leak: bool,
+    pub no_brand_drift_or_overclaim: bool,
     pub arms_live: usize,
     pub arms_total: usize,
     pub directed_learning_edges: usize,
     pub collective_lessons_count: usize,
     pub payload_sha256: String,
     pub all_invariants_hold: bool,
+}
+
+fn all_json_usize_equal(raw: &str, key: &str, expected: usize) -> bool {
+    let pat = format!("\"{}\"", key);
+    let mut rest = raw;
+    let mut found = 0usize;
+    while let Some(idx) = rest.find(&pat) {
+        rest = &rest[idx + pat.len()..];
+        let Some(colon) = rest.find(':') else {
+            return false;
+        };
+        let after = rest[colon + 1..].trim_start();
+        let digits: String = after.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if digits.is_empty() {
+            return false;
+        }
+        match digits.parse::<usize>() {
+            Ok(v) if v == expected => found += 1,
+            _ => return false,
+        }
+    }
+    found > 0
 }
 
 fn extract_json_usize(raw: &str, key: &str) -> Option<usize> {
@@ -2151,8 +2174,8 @@ pub fn audit_all_to_all_family_mesh_json(raw: &str) -> AllToAllMeshAuditReport {
     let schema_ok = raw.contains("\"lx8.tupa-family-all-to-all-mesh.v1\"");
     let zero_pii_declared = extract_json_bool(raw, "zeroPii") == Some(true);
     let outbound_false = extract_json_bool(raw, "outboundTransmitted") == Some(false);
-    let open_cmi_zero = extract_json_usize(raw, "openCmiSolvedByLx8") == Some(0);
-    let open_q_zero = extract_json_usize(raw, "openQuestionsClosed") == Some(0);
+    let open_cmi_zero = all_json_usize_equal(raw, "openCmiSolvedByLx8", 0);
+    let open_q_zero = all_json_usize_equal(raw, "openQuestionsClosed", 0);
     let freeze_ok = raw.contains("\"speculationFreeze\"") && raw.contains("\"0.5/11\"");
     let epistemic_locks_intact = open_cmi_zero && open_q_zero && freeze_ok;
 
@@ -2176,13 +2199,23 @@ pub fn audit_all_to_all_family_mesh_json(raw: &str) -> AllToAllMeshAuditReport {
     ];
     let no_secret_or_email_leak = !forbidden_markers.iter().any(|m| lower.contains(m));
 
+    let overclaim_markers = [
+        "solved all 6 millennium",
+        "riemann hypothesis proved",
+        "navier-stokes solved",
+        "yang-mills mass gap proved",
+    ];
+    let no_brand_drift_or_overclaim =
+        !raw.contains("LX8 Labs") && !overclaim_markers.iter().any(|m| lower.contains(m));
+
     let payload_sha256 = sha256_hex(raw.as_bytes());
     let all_invariants_hold = schema_ok
         && zero_pii_declared
         && outbound_false
         && epistemic_locks_intact
         && complete_graph_edges_ok
-        && no_secret_or_email_leak;
+        && no_secret_or_email_leak
+        && no_brand_drift_or_overclaim;
 
     AllToAllMeshAuditReport {
         schema_ok,
@@ -2191,6 +2224,7 @@ pub fn audit_all_to_all_family_mesh_json(raw: &str) -> AllToAllMeshAuditReport {
         epistemic_locks_intact,
         complete_graph_edges_ok,
         no_secret_or_email_leak,
+        no_brand_drift_or_overclaim,
         arms_live,
         arms_total,
         directed_learning_edges,
@@ -2214,6 +2248,7 @@ mod family_mesh_audit_tests {
             "collectiveLessonsCount": 13,
             "zeroPii": true,
             "outboundTransmitted": false,
+            "arms": [{"id": "tupa-science", "outboundSignals": {"openCmiSolvedByLx8": 0, "openQuestionsClosed": 0}}],
             "epistemicLocks": {
                 "openCmiSolvedByLx8": 0,
                 "openQuestionsClosed": 0,
@@ -2222,12 +2257,18 @@ mod family_mesh_audit_tests {
         }"#;
         let ok = audit_all_to_all_family_mesh_json(valid);
         assert!(ok.all_invariants_hold);
+        assert!(ok.no_brand_drift_or_overclaim);
         assert_eq!(ok.arms_live, 12);
         assert_eq!(ok.directed_learning_edges, 132);
 
         // Mutant 1: forged CMI solve must fail closed
         let m_cmi = valid.replace("\"openCmiSolvedByLx8\": 0", "\"openCmiSolvedByLx8\": 1");
         assert!(!audit_all_to_all_family_mesh_json(&m_cmi).all_invariants_hold);
+
+        // Mutant 1b: nested arm-level CMI solve forgery must fail closed even when top-level lock is 0
+        let m_nested_cmi = valid.replacen("\"openCmiSolvedByLx8\": 0", "\"openCmiSolvedByLx8\": 1", 1);
+        assert!(!audit_all_to_all_family_mesh_json(&m_nested_cmi).epistemic_locks_intact);
+        assert!(!audit_all_to_all_family_mesh_json(&m_nested_cmi).all_invariants_hold);
 
         // Mutant 2: broken K_N directed edge count must fail closed
         let m_edges = valid.replace("\"directedLearningEdges\": 132", "\"directedLearningEdges\": 99");
@@ -2237,5 +2278,10 @@ mod family_mesh_audit_tests {
         let m_pii = valid.replace("\"0.5/11\"", "\"0.5/11\", \"leak\": \"ops@gmail.com\"");
         assert!(!audit_all_to_all_family_mesh_json(&m_pii).no_secret_or_email_leak);
         assert!(!audit_all_to_all_family_mesh_json(&m_pii).all_invariants_hold);
+
+        // Mutant 4: uppercase LX8 Labs brand drift must fail closed
+        let m_brand = valid.replace("\"0.5/11\"", "\"0.5/11\", \"note\": \"Published by LX8 Labs\"");
+        assert!(!audit_all_to_all_family_mesh_json(&m_brand).no_brand_drift_or_overclaim);
+        assert!(!audit_all_to_all_family_mesh_json(&m_brand).all_invariants_hold);
     }
 }
