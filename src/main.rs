@@ -6,7 +6,7 @@ use std::fs;
 use std::time::Instant;
 use tupa_epistemic_verifier::{
     adjudicate_lean4_submission_trust_boundary, align_named_ligand_atoms,
-    audit_all_atom_chemistry, audit_all_to_all_family_mesh_json, audit_binding_pockets, audit_cmi_statement_fidelity,
+    audit_all_atom_chemistry, audit_all_to_all_family_mesh_json, audit_arm_snapshot_json, audit_binding_pockets, audit_cmi_statement_fidelity,
     audit_conformational_ensemble, audit_gnm_dynamics, audit_hbond_and_sasa,
     audit_lean4_statement_surface, audit_macromolecular_assembly, audit_membrane_topology,
     audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
@@ -3577,18 +3577,62 @@ fn main() {
             }
         };
         let rep = audit_all_to_all_family_mesh_json(&raw);
+        let mut arm_snapshots_checked: usize = 0;
+        let mut arm_snapshots_clean: usize = 0;
+        let mut leaking_arms: Vec<String> = Vec::new();
+        if let Some(mesh_dir) = std::path::Path::new(&target_path).parent() {
+            if let Ok(entries) = fs::read_dir(mesh_dir) {
+                let mut files: Vec<_> = entries
+                    .filter_map(|e| e.ok())
+                    .filter(|e| {
+                        e.file_name()
+                            .to_str()
+                            .map(|n| n.ends_with("-latest.json"))
+                            .unwrap_or(false)
+                    })
+                    .collect();
+                files.sort_by_key(|e| e.file_name());
+                for entry in files {
+                    if let Ok(meta) = fs::symlink_metadata(entry.path()) {
+                        if meta.file_type().is_symlink() || !meta.is_file() {
+                            continue;
+                        }
+                    }
+                    if let Ok(arm_raw) = fs::read_to_string(entry.path()) {
+                        arm_snapshots_checked += 1;
+                        let (no_sec, no_home) = audit_arm_snapshot_json(&arm_raw);
+                        if no_sec && no_home {
+                            arm_snapshots_clean += 1;
+                        } else if let Some(name) = entry.file_name().to_str() {
+                            leaking_arms.push(name.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        let all_ok = rep.all_invariants_hold && arm_snapshots_clean == arm_snapshots_checked;
+        let no_home_ok = rep.no_home_path_leak && leaking_arms.is_empty();
+        let leaking_json = leaking_arms
+            .iter()
+            .map(|a| format!("\"{}\"", a.replace('"', "")))
+            .collect::<Vec<_>>()
+            .join(",");
         if json_mode {
             println!(
-                "{{\"ok\":{},\"allInvariantsHold\":{},\"schemaOk\":{},\"zeroPiiDeclared\":{},\"outboundFalse\":{},\"epistemicLocksIntact\":{},\"completeGraphEdgesOk\":{},\"noSecretOrEmailLeak\":{},\"noBrandDriftOrOverclaim\":{},\"armsLive\":{},\"armsTotal\":{},\"directedLearningEdges\":{},\"collectiveLessonsCount\":{},\"payloadSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
-                rep.all_invariants_hold,
-                rep.all_invariants_hold,
+                "{{\"ok\":{},\"allInvariantsHold\":{},\"schemaOk\":{},\"zeroPiiDeclared\":{},\"outboundFalse\":{},\"epistemicLocksIntact\":{},\"completeGraphEdgesOk\":{},\"noSecretOrEmailLeak\":{},\"noHomePathLeak\":{},\"noBrandDriftOrOverclaim\":{},\"armSnapshotsChecked\":{},\"armSnapshotsClean\":{},\"leakingArms\":[{}],\"armsLive\":{},\"armsTotal\":{},\"directedLearningEdges\":{},\"collectiveLessonsCount\":{},\"payloadSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                all_ok,
+                all_ok,
                 rep.schema_ok,
                 rep.zero_pii_declared,
                 rep.outbound_false,
                 rep.epistemic_locks_intact,
                 rep.complete_graph_edges_ok,
                 rep.no_secret_or_email_leak,
+                no_home_ok,
                 rep.no_brand_drift_or_overclaim,
+                arm_snapshots_checked,
+                arm_snapshots_clean,
+                leaking_json,
                 rep.arms_live,
                 rep.arms_total,
                 rep.directed_learning_edges,
@@ -3599,13 +3643,14 @@ fn main() {
         } else {
             println!("Tupã Epistemic Verifier v{} — All-to-All K_N Family Mesh Audit", VERSION);
             println!("  Path                  : {}", target_path);
-            println!("  All Invariants Hold   : {}", rep.all_invariants_hold);
+            println!("  All Invariants Hold   : {}", all_ok);
             println!("  Arms Live / Edges     : {}/{} ({} directed edges, K_N ok={})", rep.arms_live, rep.arms_total, rep.directed_learning_edges, rep.complete_graph_edges_ok);
+            println!("  Arm Snapshots Clean   : {}/{} (leaking={:?})", arm_snapshots_clean, arm_snapshots_checked, leaking_arms);
             println!("  Collective Lessons    : {}", rep.collective_lessons_count);
-            println!("  Epistemic & PII Locks : locks_ok={} · zero_pii={} · outbound_false={} · no_leak={}", rep.epistemic_locks_intact, rep.zero_pii_declared, rep.outbound_false, rep.no_secret_or_email_leak);
+            println!("  Epistemic & PII Locks : locks_ok={} · zero_pii={} · outbound_false={} · no_leak={} · no_home_path={}", rep.epistemic_locks_intact, rep.zero_pii_declared, rep.outbound_false, rep.no_secret_or_email_leak, no_home_ok);
             println!("  Payload SHA-256       : {}", rep.payload_sha256);
         }
-        if !rep.all_invariants_hold {
+        if !all_ok {
             std::process::exit(2);
         }
         return;

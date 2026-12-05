@@ -2107,6 +2107,7 @@ pub struct AllToAllMeshAuditReport {
     pub epistemic_locks_intact: bool,
     pub complete_graph_edges_ok: bool,
     pub no_secret_or_email_leak: bool,
+    pub no_home_path_leak: bool,
     pub no_brand_drift_or_overclaim: bool,
     pub arms_live: usize,
     pub arms_total: usize,
@@ -2114,6 +2115,26 @@ pub struct AllToAllMeshAuditReport {
     pub collective_lessons_count: usize,
     pub payload_sha256: String,
     pub all_invariants_hold: bool,
+}
+
+/// Checks any serialized K_N mesh JSON document (index or per-arm `*-latest.json` snapshot)
+/// for forbidden secrets/emails and raw `/Users/` or `/home/` home-directory paths.
+/// Returns `(no_secret_or_email_leak, no_home_path_leak)`.
+pub fn audit_arm_snapshot_json(raw: &str) -> (bool, bool) {
+    let lower = raw.to_ascii_lowercase();
+    let forbidden_markers = [
+        "@gmail.com",
+        "@outlook.",
+        "@proton.",
+        "begin private key",
+        "ghp_",
+        "github_pat_",
+        "sk-ant-",
+        "sk-proj-",
+    ];
+    let no_secret_or_email_leak = !forbidden_markers.iter().any(|m| lower.contains(m));
+    let no_home_path_leak = !lower.contains("\"/users/") && !lower.contains("\"/home/");
+    (no_secret_or_email_leak, no_home_path_leak)
 }
 
 fn all_json_usize_equal(raw: &str, key: &str, expected: usize) -> bool {
@@ -2187,17 +2208,7 @@ pub fn audit_all_to_all_family_mesh_json(raw: &str) -> AllToAllMeshAuditReport {
         arms_total >= 2 && directed_learning_edges == arms_total.saturating_mul(arms_total - 1);
 
     let lower = raw.to_ascii_lowercase();
-    let forbidden_markers = [
-        "@gmail.com",
-        "@outlook.",
-        "@proton.",
-        "begin private key",
-        "ghp_",
-        "github_pat_",
-        "sk-ant-",
-        "sk-proj-",
-    ];
-    let no_secret_or_email_leak = !forbidden_markers.iter().any(|m| lower.contains(m));
+    let (no_secret_or_email_leak, no_home_path_leak) = audit_arm_snapshot_json(raw);
 
     let overclaim_markers = [
         "solved all 6 millennium",
@@ -2218,6 +2229,7 @@ pub fn audit_all_to_all_family_mesh_json(raw: &str) -> AllToAllMeshAuditReport {
         && epistemic_locks_intact
         && complete_graph_edges_ok
         && no_secret_or_email_leak
+        && no_home_path_leak
         && no_brand_drift_or_overclaim;
 
     AllToAllMeshAuditReport {
@@ -2227,6 +2239,7 @@ pub fn audit_all_to_all_family_mesh_json(raw: &str) -> AllToAllMeshAuditReport {
         epistemic_locks_intact,
         complete_graph_edges_ok,
         no_secret_or_email_leak,
+        no_home_path_leak,
         no_brand_drift_or_overclaim,
         arms_live,
         arms_total,
@@ -2291,5 +2304,16 @@ mod family_mesh_audit_tests {
         let p_meta = valid.replace("\"0.5/11\"", "\"0.5/11\", \"falsifier\": \"rejects LX8 Labs brand drift\"");
         assert!(audit_all_to_all_family_mesh_json(&p_meta).no_brand_drift_or_overclaim);
         assert!(audit_all_to_all_family_mesh_json(&p_meta).all_invariants_hold);
+
+        // Mutant 5: raw /Users/ or /home/ home-directory path leak must fail closed
+        let m_home = valid.replace("\"0.5/11\"", "\"0.5/11\", \"vaultDir\": \"/Users/alice/vault\"");
+        let rep_home = audit_all_to_all_family_mesh_json(&m_home);
+        assert!(!rep_home.no_home_path_leak);
+        assert!(!rep_home.all_invariants_hold);
+
+        // Mutant 6: per-arm snapshot auditor catches home-path and email leaks while passing ~/ paths
+        assert_eq!(audit_arm_snapshot_json(r#"{"vaultDir":"~/.local/share/tupa-science"}"#), (true, true));
+        assert_eq!(audit_arm_snapshot_json(r#"{"vaultDir":"/Users/alice/vault"}"#), (true, false));
+        assert_eq!(audit_arm_snapshot_json(r#"{"mail":"ops@gmail.com"}"#), (false, true));
     }
 }
