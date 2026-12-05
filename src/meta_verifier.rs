@@ -455,7 +455,7 @@ mod tests {
         assert_eq!(rep.verifiers_passed, 8);
         assert_eq!(rep.verifiers_total, 8);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert!(rep.mutants_total >= 158, "expected >=158 mutants, got {}", rep.mutants_total);
+        assert!(rep.mutants_total >= 160, "expected >=160 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);

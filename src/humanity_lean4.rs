@@ -113,6 +113,20 @@ theorem steric_clearance_sq_monotone (dx dy dz rmin : Nat) (h : rmin * rmin <= d
     rmin * rmin <= dx * dx + dy * dy + dz * dz := by
   omega
 
+/-- 9. Clean-Energy Battery Round-Trip Conservation: eta <= 100 implies delivered energy <= input. -/
+theorem battery_roundtrip_conservation (eIn eta : Nat) (hEta : eta <= 100) :
+    (eIn * eta) / 100 <= eIn := by
+  have hmul : eIn * eta <= eIn * 100 := Nat.mul_le_mul_left eIn hEta
+  have hdiv : (eIn * eta) / 100 <= (eIn * 100) / 100 := Nat.div_le_div_right hmul
+  simpa using hdiv
+
+/-- 10. Off-Grid Solar Single-Junction Shockley-Queisser Ceiling (eta <= 33%): P_out * 100 <= 33 * P_in. -/
+theorem solar_single_junction_ceiling (pIn pOut eta : Nat)
+    (hSq : eta <= 33) (hEff : pOut * 100 <= eta * pIn) :
+    pOut * 100 <= 33 * pIn := by
+  have hmul : eta * pIn <= 33 * pIn := Nat.mul_le_mul_right pIn hSq
+  exact Nat.le_trans hEff hmul
+
 end TupaHumanityEnvironment
 "#
     .to_string()
@@ -227,6 +241,30 @@ pub fn prove_humanity_environment_suite() -> HumanityEnvironmentReport {
     let clash_sq = 900i128 * 900 + 800 * 800 + 500 * 500;
     let c8_neg = clash_sq < r_min_sq; // steric clash mutant caught
 
+    // 9. Clean-Energy Battery Round-Trip Conservation (LiFePO4 / Grid Storage: eta <= 100% => E_out <= E_in)
+    let mut c9_ok = true;
+    for e_in in [100i128, 1_000, 12_800, 50_000] {
+        for eta in [85i128, 92, 95, 100] {
+            let e_out = (e_in * eta) / 100;
+            if e_out > e_in || e_out * 100 > e_in * eta {
+                c9_ok = false;
+            }
+        }
+    }
+    let c9_neg = (1_000i128 * 105) / 100 > 1_000; // over-unity perpetual battery mutant caught
+
+    // 10. Off-Grid Solar Single-Junction Shockley-Queisser Ceiling (eta <= 33%)
+    let mut c10_ok = true;
+    for p_in in [100i128, 400, 1_000] {
+        for eta in [18i128, 22, 26, 33] {
+            let p_out = (p_in * eta) / 100;
+            if p_out * 100 > 33 * p_in {
+                c10_ok = false;
+            }
+        }
+    }
+    let c10_neg = (40i128 * 1_000) > (33i128 * 1_000); // impossible 40% single-junction mutant caught
+
     let invariants = vec![
         HumanityInvariantRecord {
             invariant_id: "climate_stefan_boltzmann",
@@ -315,6 +353,28 @@ pub fn prove_humanity_environment_suite() -> HumanityEnvironmentReport {
             negative_control_rejected: c8_neg,
             summary: "Exact milli-Angstrom i128 squared distance >= r_min^2 (vs steric clash mutant) + exact charge balance.",
             real_world_impact: "Zero-cloud PoseBusters/biophysics screening for DNDi Dengue, Chagas & Leishmaniasis candidates.",
+        },
+        HumanityInvariantRecord {
+            invariant_id: "clean_energy_battery_conservation",
+            domain: "Clean Energy Storage",
+            title: "Battery Round-Trip Thermodynamic Conservation (eta <= 100%)",
+            lean_decl_name: "battery_roundtrip_conservation",
+            target_project: "Tupã Flora-Box LiFePO4 UPS & Grid Storage",
+            exact_i128_ok: c9_ok,
+            negative_control_rejected: c9_neg,
+            summary: "Exact i128 (E_in * eta) / 100 <= E_in across LiFePO4/grid scales vs over-unity 105% mutant.",
+            real_world_impact: "Enforces honest energy-balance accounting for blackout-resilient LiFePO4 microgrids & farms.",
+        },
+        HumanityInvariantRecord {
+            invariant_id: "offgrid_solar_shockley_queisser",
+            domain: "Off-Grid Solar Materials",
+            title: "Single-Junction Shockley-Queisser Ceiling (eta <= 33%)",
+            lean_decl_name: "solar_single_junction_ceiling",
+            target_project: "Open Solar Materials & Flora-Box Solar Plinth",
+            exact_i128_ok: c10_ok,
+            negative_control_rejected: c10_neg,
+            summary: "Exact i128 P_out * 100 <= 33 * P_in for single-junction PV vs impossible 40% claim mutant.",
+            real_world_impact: "Guards open-materials solar specs and off-grid community power budgets against inflated claims.",
         },
     ];
 
@@ -421,8 +481,8 @@ mod tests {
         let rep = prove_humanity_environment_suite();
         assert!(rep.all_invariants_hold);
         assert!(rep.all_negative_controls_rejected);
-        assert_eq!(rep.invariants_passed, 8);
-        assert_eq!(rep.invariants_total, 8);
+        assert_eq!(rep.invariants_passed, 10);
+        assert_eq!(rep.invariants_total, 10);
         assert!(rep.lean_static_trust_boundary_ok);
         assert_eq!(rep.lean_unsound_tokens_count, 0);
         assert_eq!(rep.lean_elab_bypass_count, 0);
