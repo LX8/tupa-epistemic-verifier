@@ -2205,8 +2205,11 @@ pub fn audit_all_to_all_family_mesh_json(raw: &str) -> AllToAllMeshAuditReport {
         "navier-stokes solved",
         "yang-mills mass gap proved",
     ];
+    let cleaned_brand_meta = raw
+        .replace("LX8 Labs brand drift", "[brand-drift-rule]")
+        .replace("uppercase LX8 Labs", "[brand-drift-rule]");
     let no_brand_drift_or_overclaim =
-        !raw.contains("LX8 Labs") && !overclaim_markers.iter().any(|m| lower.contains(m));
+        !cleaned_brand_meta.contains("LX8 Labs") && !overclaim_markers.iter().any(|m| lower.contains(m));
 
     let payload_sha256 = sha256_hex(raw.as_bytes());
     let all_invariants_hold = schema_ok
@@ -2283,5 +2286,10 @@ mod family_mesh_audit_tests {
         let m_brand = valid.replace("\"0.5/11\"", "\"0.5/11\", \"note\": \"Published by LX8 Labs\"");
         assert!(!audit_all_to_all_family_mesh_json(&m_brand).no_brand_drift_or_overclaim);
         assert!(!audit_all_to_all_family_mesh_json(&m_brand).all_invariants_hold);
+
+        // Positive control: falsifier mentioning the "LX8 Labs brand drift" rule must NOT false-positive
+        let p_meta = valid.replace("\"0.5/11\"", "\"0.5/11\", \"falsifier\": \"rejects LX8 Labs brand drift\"");
+        assert!(audit_all_to_all_family_mesh_json(&p_meta).no_brand_drift_or_overclaim);
+        assert!(audit_all_to_all_family_mesh_json(&p_meta).all_invariants_hold);
     }
 }
