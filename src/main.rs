@@ -84,7 +84,9 @@ fn print_help() {
     println!("  tupa-epistemic-verifier cmi-fidelity-selftest [--json]  Offline 12-mutant CMI statement-fidelity severe-testing battery across 6 open CMI problems");
     println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..78 severe-testing battery (115/115 mutants)");
     println!("  tupa-epistemic-verifier prove-findings [--json]      Exact-i128 6-category Tupã Family proof suite with fail-closed negative controls");
-    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 7 verifier engines (>=150 mutants, S_Mayo=1.0000)");
+    println!("  tupa-epistemic-verifier prove-humanity [--json]      Exact-i128 8-invariant Humanity & Environment proof suite + Lean 4.34.1 static audit");
+    println!("  tupa-epistemic-verifier export-lean-humanity <file>  Export pure Lean 4.34.1 HumanityEnvironmentTheorems.lean (0 sorry, 0 axiom, zero Mathlib)");
+    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 8 verifier engines (>=158 mutants, S_Mayo=1.0000)");
     println!("  tupa-epistemic-verifier audit-family-mesh [path] [--json]      Audit K12 Tupã Family mesh invariants, Vovk weights & zero-PII locks");
     println!("  tupa-epistemic-verifier audit-publicity-brief [path] [--json]  Audit Uirapuru publicity brief & campaigns for Lx8 Labs brand & epistemic locks");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
@@ -3732,6 +3734,49 @@ fn main() {
         if !(rep.all_proofs_hold && rep.all_negative_controls_rejected) {
             std::process::exit(2);
         }
+        return;
+    }
+
+    if args.len() >= 2 && args[1] == "prove-humanity" {
+        let json_mode = args.iter().any(|a| a == "--json");
+        let rep = tupa_epistemic_verifier::prove_humanity_environment_suite();
+        if json_mode {
+            println!("{}", tupa_epistemic_verifier::humanity_environment_report_to_json(&rep));
+        } else {
+            println!(
+                "prove-humanity: {}/{} invariants PASS · neg_ctrl={} · lean4_static_clean={} · sha256:{} ({:.2} ms)",
+                rep.invariants_passed,
+                rep.invariants_total,
+                rep.all_negative_controls_rejected,
+                rep.lean_static_trust_boundary_ok,
+                &rep.report_sha256[..16],
+                rep.elapsed_ms
+            );
+        }
+        if !rep.all_invariants_hold {
+            std::process::exit(2);
+        }
+        return;
+    }
+
+    if args.len() >= 3 && args[1] == "export-lean-humanity" {
+        let out_path = &args[2];
+        let src = tupa_epistemic_verifier::generate_humanity_environment_lean4_source();
+        if let Some(parent) = std::path::Path::new(out_path).parent() {
+            if !parent.as_os_str().is_empty() {
+                let _ = fs::create_dir_all(parent);
+            }
+        }
+        if let Err(e) = fs::write(out_path, src.as_bytes()) {
+            eprintln!("error: failed to write '{}': {}", out_path, e);
+            std::process::exit(1);
+        }
+        println!(
+            "exported {} ({} bytes · sha256:{})",
+            out_path,
+            src.len(),
+            &sha256_hex(src.as_bytes())[..16]
+        );
         return;
     }
 

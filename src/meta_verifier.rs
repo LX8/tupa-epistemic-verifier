@@ -329,13 +329,27 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         ),
     };
 
-    // 4-7. Lean 4, K12 Mesh, Uirapuru Publicity, Crypto/JTMS/Citation
+    // 4-8. Lean 4, K12 Mesh, Uirapuru Publicity, Crypto/JTMS/Citation, Humanity & Environment
     let e_lean = meta_audit_lean4_verifier();
     let e_mesh = meta_audit_family_mesh_verifier();
     let e_pub = meta_audit_publicity_verifier();
     let e_crypto = meta_audit_crypto_jtms_citation_verifier();
+    let hum = crate::prove_humanity_environment_suite();
+    let hum_neg_killed = hum.invariants.iter().filter(|i| i.negative_control_rejected).count();
+    let e_humanity = VerifierMetaAuditEntry {
+        verifier_id: "humanity_environment_lean4",
+        title: "Humanity & Environment Exact-i128 + Lean 4 Spec Verifier",
+        positive_control_ok: hum.all_invariants_hold && hum.lean_static_trust_boundary_ok,
+        mutants_killed: hum_neg_killed,
+        mutants_total: hum.invariants_total,
+        passed: hum.all_invariants_hold && hum.all_negative_controls_rejected && hum.lean_static_trust_boundary_ok,
+        summary: format!(
+            "{}/{} climate/water/health/BFT/Pharos/DNDi exact-i128 invariants PASS + pure Lean 4.34.1 spec clean (0 unsound); {}/{} negative controls rejected.",
+            hum.invariants_passed, hum.invariants_total, hum_neg_killed, hum.invariants_total
+        ),
+    };
 
-    let verifiers = vec![e_cmi, e_struct, e_fam, e_lean, e_mesh, e_pub, e_crypto];
+    let verifiers = vec![e_cmi, e_struct, e_fam, e_lean, e_mesh, e_pub, e_crypto, e_humanity];
     let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
     let verifiers_total = verifiers.len();
     let mutants_killed: usize = verifiers.iter().map(|v| v.mutants_killed).sum();
@@ -437,11 +451,11 @@ mod tests {
     #[test]
     fn test_meta_verifier_kills_all_adversarial_mutants() {
         let rep = run_verify_verifiers_meta_audit();
-        assert!(rep.all_verifiers_ok, "all 7 verifiers must pass meta-audit: {:?}", rep.verifiers);
-        assert_eq!(rep.verifiers_passed, 7);
-        assert_eq!(rep.verifiers_total, 7);
+        assert!(rep.all_verifiers_ok, "all 8 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 8);
+        assert_eq!(rep.verifiers_total, 8);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert!(rep.mutants_total >= 150, "expected >=150 mutants, got {}", rep.mutants_total);
+        assert!(rep.mutants_total >= 158, "expected >=158 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);
