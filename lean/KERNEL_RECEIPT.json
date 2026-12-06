@@ -43,9 +43,13 @@
     "'TupaHumanityEnvironment.brier_skill_beats_climatology' depends on axioms: [propext, Quot.sound]",
     "'TupaHumanityEnvironment.flora_box_hadamard_h12_orthogonal_norm' does not depend on any axioms",
     "'TupaHumanityEnvironment.dndi_lipinski_ro5_screening_monotone' depends on axioms: [propext, Quot.sound]",
-    "'TupaHumanityEnvironment.clausius_clapeyron_moisture_amplification_strict' depends on axioms: [propext, Quot.sound]"
+    "'TupaHumanityEnvironment.clausius_clapeyron_moisture_amplification_strict' depends on axioms: [propext, Quot.sound]",
+    "'TupaHumanityEnvironment.aquifer_recharge_prevents_depletion' depends on axioms: [propext, Quot.sound]",
+    "'TupaHumanityEnvironment.renewable_grid_reserve_covers_contingency' depends on axioms: [propext, Quot.sound]",
+    "'TupaHumanityEnvironment.therapeutic_index_safety_window_holds' does not depend on any axioms",
+    "'TupaHumanityEnvironment.reforestation_additionality_strictly_increases_removal' does not depend on any axioms"
   ],
-  "built_at": "2026-12-05T18:20:27Z",
-  "scope": "All 14 Humanity & Environment invariants constructively machine-checked by official Lean 4.34.1 kernel with zero Mathlib, zero sorry, zero custom axioms, and zero Classical.choice.",
-  "verified_at_utc": "2026-12-05T19:00:02Z"
+  "built_at": "2026-12-06T15:18:02Z",
+  "scope": "All 18 Humanity & Environment invariants constructively machine-checked by official Lean 4.34.1 kernel with zero Mathlib, zero sorry, zero custom axioms, and zero Classical.choice (5/18 depend on zero axioms at all).",
+  "verified_at_utc": "2026-12-06T15:18:02Z"
 }
