@@ -11,12 +11,13 @@
   "errors": [],
   "sorry_warnings": 0,
   "custom_axioms": [],
-  "total_declarations": 34,
+  "total_declarations": 44,
   "files": {
-    "lakefile.toml": "78277d82ddb1c37c1b20a5d3c872e1957fe3e7af1448c4ea2c3ac47e722eb4ce",
+    "lakefile.toml": "5efc9a81a43f789562675f7811c17354a76c6b55f5d145cf11b6ad72b6d232d7",
     "lean-toolchain": "d5edba4e4b8faad9c1baeadb265716d20d03be4d1a2647dc5e35b0c0325bea7b",
     "HumanityEnvironmentInvariants.lean": "00875c91d50952214d98c9e4167652bd37a8cd717ddd3ef16a66a85d0e4009bc",
-    "TupaFamilyCoreInvariants.lean": "b176646cd0e79579de2436e5612d8f8010aaf74819cd92637adbead4b7d8b42d"
+    "TupaFamilyCoreInvariants.lean": "b176646cd0e79579de2436e5612d8f8010aaf74819cd92637adbead4b7d8b42d",
+    "TupaEpistemicCoreInvariants.lean": "5030d233e173fce6c204adb390294e966d2fb2772560606af0e66e2828ec9458"
   },
   "declarations": {
     "HumanityEnvironmentInvariants.lean": [
@@ -56,9 +57,21 @@
       "leray_dissipation_nonpos",
       "ym_asymptotic_freedom_vs_abelian",
       "hodge_k3_cubic_euler_exact"
+    ],
+    "TupaEpistemicCoreInvariants.lean": [
+      "am_gm_exact_int",
+      "cauchy_schwarz_2d_exact_int",
+      "cauchy_schwarz_5d_lagrange_identity",
+      "brier_strict_properness_exact_int",
+      "tsallis_q2_strict_properness_exact_int",
+      "mayo_severity_strict_monotone",
+      "d5_root_kissing_40_angle_cert",
+      "jtms_monotone_retraction_sound",
+      "vovk_weight_simplex_bounds",
+      "paley_hadamard_single_bit_flip_detect"
     ]
   },
-  "built_at": "2026-12-05T19:09:04Z",
-  "scope": "Real `lake build` (zero Mathlib, 0 errors, 0 sorry, 0 custom axioms) over 34 declarations (18 purely constructive Humanity/Environment + 16 Tup\u00e3 Family Core). Open Clay Millennium Problems remain 0/6 solved; 0/155 open questions closed; 0.5/11 freeze intact.",
-  "verified_at_utc": "2026-12-05T19:09:04Z"
+  "built_at": "2026-12-06T13:46:01Z",
+  "scope": "Real `lake build` (zero Mathlib, 0 errors, 0 sorry, 0 custom axioms) over 44 declarations (18 purely constructive Humanity/Environment + 16 Tup\u00e3 Family Core + 10 Epistemic Verifier Core theorems). Open Clay Millennium Problems remain 0/6 solved; 0/155 open questions closed; 0.5/11 freeze intact.",
+  "verified_at_utc": "2026-12-06T13:46:01Z"
 }

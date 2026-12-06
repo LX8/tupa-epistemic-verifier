@@ -1,0 +1,25 @@
+{
+  "schema": "Lean4KernelReceiptV1",
+  "file": "TupaEpistemicCoreInvariants.lean",
+  "toolchain": "leanprover/lean4:v4.34.1",
+  "lean_version": "Lean (version 4.34.1, x86_64-apple-darwin24.6.0, commit 5045d0056413266e57c625dcd7c365b10e377c52, Release)",
+  "file_sha256": "5030d233e173fce6c204adb390294e966d2fb2772560606af0e66e2828ec9458",
+  "mathlib_dependency": false,
+  "exit_code": 0,
+  "sorry_warnings": 0,
+  "custom_axioms": [],
+  "declarations": [
+    "am_gm_exact_int",
+    "cauchy_schwarz_2d_exact_int",
+    "cauchy_schwarz_5d_lagrange_identity",
+    "brier_strict_properness_exact_int",
+    "tsallis_q2_strict_properness_exact_int",
+    "mayo_severity_strict_monotone",
+    "d5_root_kissing_40_angle_cert",
+    "jtms_monotone_retraction_sound",
+    "vovk_weight_simplex_bounds",
+    "paley_hadamard_single_bit_flip_detect"
+  ],
+  "verified_at_utc": "2026-12-06T13:46:01Z",
+  "scope": "10 core algebraic, statistical, and geometric theorems of tupa-epistemic-verifier (AM-GM, 2D & 5D Lagrange/Cauchy-Schwarz certifying exact-i128 5D kissing, general-Z Brier & Tsallis-q=2 strict properness, Mayo severity monotonicity, D5 root angle bound, Doyle JTMS zero-zombie retraction, Vovk simplex bounds, Paley Hadamard single-bit tamper gap). 0 sorry, 0 custom axioms."
+}

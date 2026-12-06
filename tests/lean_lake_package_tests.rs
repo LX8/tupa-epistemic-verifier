@@ -21,6 +21,8 @@ fn test_lean4_lake_package_files_receipts_and_trust_boundaries() {
         .expect("lean/KERNEL_RECEIPT.json must exist");
     let family_receipt = fs::read_to_string(dir.join("FAMILY_KERNEL_RECEIPT.json"))
         .expect("lean/FAMILY_KERNEL_RECEIPT.json must exist");
+    let epistemic_receipt = fs::read_to_string(dir.join("EPISTEMIC_CORE_KERNEL_RECEIPT.json"))
+        .expect("lean/EPISTEMIC_CORE_KERNEL_RECEIPT.json must exist");
     let toolchain = fs::read_to_string(dir.join("lean-toolchain"))
         .expect("lean/lean-toolchain must exist")
         .trim()
@@ -30,12 +32,13 @@ fn test_lean4_lake_package_files_receipts_and_trust_boundaries() {
     assert_eq!(parse_lean_toolchain_semver(&toolchain), Some((4, 34, 1)));
     assert!(lake_receipt.contains("\"exit_code\": 0"));
     assert!(lake_receipt.contains("\"sorry_warnings\": 0"));
-    assert!(lake_receipt.contains("\"total_declarations\": 34"));
+    assert!(lake_receipt.contains("\"total_declarations\": 44"));
     assert!(lake_receipt.contains("\"mathlib_dependency\": false"));
 
     for file in [
         "HumanityEnvironmentInvariants.lean",
         "TupaFamilyCoreInvariants.lean",
+        "TupaEpistemicCoreInvariants.lean",
     ] {
         let path = dir.join(file);
         let bytes = fs::read(&path).expect("lean source must exist");
@@ -59,10 +62,15 @@ fn test_lean4_lake_package_files_receipts_and_trust_boundaries() {
                 generate_humanity_environment_lean4_source(),
                 "lean/HumanityEnvironmentInvariants.lean drifted from Rust exporter"
             );
-        } else {
+        } else if file == "TupaFamilyCoreInvariants.lean" {
             assert!(
                 family_receipt.contains(&digest),
                 "FAMILY_KERNEL_RECEIPT.json digest drift"
+            );
+        } else {
+            assert!(
+                epistemic_receipt.contains(&digest),
+                "EPISTEMIC_CORE_KERNEL_RECEIPT.json digest drift"
             );
         }
 

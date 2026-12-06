@@ -98,7 +98,7 @@ jobs:
 
   lean4-kernel:
     runs-on: ubuntu-latest
-    name: Zero-Mathlib Lean 4.34.1 Lake Kernel (34/34 Theorems)
+    name: Zero-Mathlib Lean 4.34.1 Lake Kernel (44/44 Theorems)
     permissions:
       contents: read
     steps:
@@ -114,5 +114,5 @@ jobs:
           cd lean
           lean --version
           lake build
-          ! grep -rnE "\b(sorry|admit|axiom)\b" HumanityEnvironmentInvariants.lean TupaFamilyCoreInvariants.lean
-          echo "Lean 4.34.1 zero-Mathlib Lake package (34/34 declarations) kernel-verified."
+          ! grep -rnE "\b(sorry|admit|axiom)\b" HumanityEnvironmentInvariants.lean TupaFamilyCoreInvariants.lean TupaEpistemicCoreInvariants.lean
+          echo "Lean 4.34.1 zero-Mathlib Lake package (44/44 declarations) kernel-verified."
