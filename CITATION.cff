@@ -3,7 +3,7 @@ message: "If you use Tupã Epistemic Verifier in research, security audits, or b
 type: software
 title: "Tupã Epistemic Verifier: Zero-Dependency Rust/WebAssembly Severe Testing for Scientific Provenance, Formal Proofs, and Biomolecular Audits"
 version: "0.18.0"
-date-released: "2026-12-05"
+date-released: "2026-12-06"
 license: GPL-3.0-or-later
 repository-code: "https://github.com/LX8/tupa-epistemic-verifier"
 url: "https://doi.org/10.5281/zenodo.24476043"

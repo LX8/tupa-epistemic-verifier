@@ -3,15 +3,16 @@
   "@type": "SoftwareSourceCode",
   "name": "Tupã Epistemic Verifier",
   "version": "0.18.0",
-  "datePublished": "2026-12-05",
-  "description": "Zero-dependency local-first Rust/WebAssembly severe-testing verifier, meta-verifier (8/8 engines, 164/164 adversarial mutants killed, S_Mayo = 1.0000), and zero-Mathlib Lean 4.34.1 Lake package (30/30 kernel-checked Humanity/Environment & Tupã Family invariants, 0 sorry, 0 custom axioms). Audits Lean 4 formal-proof trust boundaries (with sibling lean-toolchain auto-discovery), exact-i128 Humanity/Environment (14/14) & 6-arm Family proofs (17/17), K12 all-to-all mesh & Uirapuru publicity locks, proper scoring rules, Vovk/CTW coding, Doyle JTMS, FIPS 180-4 SHA-256 W3C RO-Crate 1.1 provenance, and full mmCIF/PDB v3.3 biomolecular biophysics (ANM/pfANM, allosteric RIN/DCCM/Brandes, OPM/PPM membrane positioning, folding Delta-Delta-G, electrostatics/SAP, PPI Sc/PISA, blind 3D pockets, GNM dynamics, quality/RCO/WCN, PLIF, DSSP H-bonds/SASA/BUNS, MolProbity/CheckMyMetal, CASP16/PoseBusters/DockQ v2/QS-score/RNA-DNA).",
+  "datePublished": "2026-12-06",
+  "description": "Zero-dependency local-first Rust/WebAssembly severe-testing verifier, meta-verifier (8/8 engines, 172/172 adversarial mutants killed, S_Mayo = 1.0000), and zero-Mathlib Lean 4.34.1 Lake package (50/50 kernel-checked theorems: 18 Humanity/Environment + 16 Tupã Family Core + 16 Epistemic & Verifier Core invariants, 0 sorry, 0 custom axioms). Audits Lean 4 formal-proof trust boundaries (with sibling lean-toolchain auto-discovery), exact-i128 Humanity/Environment (18/18) & 6-arm Family proofs (17/17), K12 all-to-all mesh & Uirapuru publicity locks, proper scoring rules, Vovk/CTW coding, Doyle JTMS, FIPS 180-4 SHA-256 W3C RO-Crate 1.1 provenance, and full mmCIF/PDB v3.3 biomolecular biophysics including co-conformer altLoc pairing across 6 global-health/DNDi targets (ANM/pfANM, allosteric RIN/DCCM/Brandes, OPM/PPM membrane positioning, folding Delta-Delta-G, electrostatics/SAP, PPI Sc/PISA, blind 3D pockets, GNM dynamics, quality/RCO/WCN, PLIF, DSSP H-bonds/SASA/BUNS, MolProbity/CheckMyMetal, CASP16/PoseBusters/DockQ v2/QS-score/RNA-DNA).",
   "codeRepository": "https://github.com/LX8/tupa-epistemic-verifier",
   "issueTracker": "https://github.com/LX8/tupa-epistemic-verifier/issues",
   "identifier": "https://doi.org/10.5281/zenodo.24476043",
   "url": "https://github.com/LX8/tupa-epistemic-verifier",
   "programmingLanguage": [
     "Rust",
-    "WebAssembly"
+    "WebAssembly",
+    "Lean"
   ],
   "operatingSystem": [
     "Linux",
