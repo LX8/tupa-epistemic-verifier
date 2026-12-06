@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Zero-Mathlib Lean 4.34.1 package for the 44 constructively machine-checked
-# Humanity/Environment (18), Tupã Family 6-Arm Core (16), and Epistemic Verifier Core (10) invariants.
+# Zero-Mathlib Lean 4.34.1 package for the 50 constructively machine-checked
+# Humanity/Environment (18), Tupã Family 6-Arm Core (16), and Epistemic Verifier Core (16) invariants.
 # Builds in seconds with official Lean 4.34.1 alone (no Mathlib download required).
 name = "tupa_humanity_family_lean"
 version = "0.18.0"

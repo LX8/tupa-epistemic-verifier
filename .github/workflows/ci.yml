@@ -45,7 +45,7 @@ jobs:
         env:
           RUSTFLAGS: "-D warnings"
         run: cargo test --release
-      - name: Run offline CLI self-checks (default, meta-verifier 168/168, humanity 18/18, findings 17/17, Lean 4 / Riemann, CMI fidelity, biomolecular & HPC benchmarks)
+      - name: Run offline CLI self-checks (default, meta-verifier 172/172, humanity 18/18, findings 17/17, Lean 4 / Riemann, CMI fidelity, biomolecular & HPC benchmarks)
         run: |
           cargo run --release
           cargo run --release -- verify-verifiers --json | jq -e '.allVerifiersOk == true and .verifiersPassed == 8 and .mutantsKilled == .mutantsTotal'
@@ -98,7 +98,7 @@ jobs:
 
   lean4-kernel:
     runs-on: ubuntu-latest
-    name: Zero-Mathlib Lean 4.34.1 Lake Kernel (44/44 Theorems)
+    name: Zero-Mathlib Lean 4.34.1 Lake Kernel (50/50 Theorems)
     permissions:
       contents: read
     steps:
@@ -115,4 +115,4 @@ jobs:
           lean --version
           lake build
           ! grep -rnE "\b(sorry|admit|axiom)\b" HumanityEnvironmentInvariants.lean TupaFamilyCoreInvariants.lean TupaEpistemicCoreInvariants.lean
-          echo "Lean 4.34.1 zero-Mathlib Lake package (44/44 declarations) kernel-verified."
+          echo "Lean 4.34.1 zero-Mathlib Lake package (50/50 declarations) kernel-verified."

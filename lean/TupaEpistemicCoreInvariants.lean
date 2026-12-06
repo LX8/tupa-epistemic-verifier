@@ -114,4 +114,67 @@ theorem paley_hadamard_single_bit_flip_detect (s : Int) (hOrth : s = 0) :
     s + 2 ≠ 0 ∧ s - 2 ≠ 0 := by
   omega
 
+/-- 11. Exact 3D Cauchy-Schwarz via Lagrange Identity on Z^3 (certifies 3D biomolecular dot-product & Bondi geometry bounds). -/
+theorem cauchy_schwarz_3d_lagrange_identity (a1 a2 a3 b1 b2 b3 : Int) :
+    (a1 * b1 + a2 * b2 + a3 * b3) * (a1 * b1 + a2 * b2 + a3 * b3) <=
+    (a1 * a1 + a2 * a2 + a3 * a3) * (b1 * b1 + b2 * b2 + b3 * b3) := by
+  have h12 : 0 <= (a1 * b2 - a2 * b1) * (a1 * b2 - a2 * b1) := int_sq_nonneg _
+  have h13 : 0 <= (a1 * b3 - a3 * b1) * (a1 * b3 - a3 * b1) := int_sq_nonneg _
+  have h23 : 0 <= (a2 * b3 - a3 * b2) * (a2 * b3 - a3 * b2) := int_sq_nonneg _
+  have hid :
+      (a1 * a1 + a2 * a2 + a3 * a3) * (b1 * b1 + b2 * b2 + b3 * b3) -
+      (a1 * b1 + a2 * b2 + a3 * b3) * (a1 * b1 + a2 * b2 + a3 * b3) =
+      (a1 * b2 - a2 * b1) * (a1 * b2 - a2 * b1) +
+      (a1 * b3 - a3 * b1) * (a1 * b3 - a3 * b1) +
+      (a2 * b3 - a3 * b2) * (a2 * b3 - a3 * b2) := by grind
+  omega
+
+/-- 12. Exact 3D Parallelogram Squared-Triangle Bound: ||u + v||^2 <= 2(||u||^2 + ||v||^2) on Z^3. -/
+theorem parallelogram_triangle_sq_bound_3d (u1 u2 u3 v1 v2 v3 : Int) :
+    (u1 + v1) * (u1 + v1) + (u2 + v2) * (u2 + v2) + (u3 + v3) * (u3 + v3) <=
+    2 * ((u1 * u1 + u2 * u2 + u3 * u3) + (v1 * v1 + v2 * v2 + v3 * v3)) := by
+  have h1 : 0 <= (u1 - v1) * (u1 - v1) := int_sq_nonneg _
+  have h2 : 0 <= (u2 - v2) * (u2 - v2) := int_sq_nonneg _
+  have h3 : 0 <= (u3 - v3) * (u3 - v3) := int_sq_nonneg _
+  have hid :
+      2 * ((u1 * u1 + u2 * u2 + u3 * u3) + (v1 * v1 + v2 * v2 + v3 * v3)) -
+      ((u1 + v1) * (u1 + v1) + (u2 + v2) * (u2 + v2) + (u3 + v3) * (u3 + v3)) =
+      (u1 - v1) * (u1 - v1) + (u2 - v2) * (u2 - v2) + (u3 - v3) * (u3 - v3) := by grind
+  omega
+
+/-- 13. Symmetric Quadratic Divergence Non-Negativity & Strict Positivity for Distinct Forecasts. -/
+theorem quadratic_divergence_symmetric_strict (p q : Int) (hne : p ≠ q) :
+    (p - q) * (p - q) = (q - p) * (q - p) ∧ 0 < (p - q) * (p - q) := by
+  have hdiff : p - q ≠ 0 := by omega
+  have hpos : 0 < (p - q) * (p - q) := int_sq_pos_of_ne_zero (p - q) hdiff
+  have hsym : (p - q) * (p - q) = (q - p) * (q - p) := by grind
+  exact ⟨hsym, hpos⟩
+
+/-- 14. Discrete Navier-Stokes Leray Strict Energy Dissipation: positive viscous loss strictly decreases kinetic energy. -/
+theorem leray_discrete_energy_strict_decay (ePrev eNext diss : Int)
+    (hDiss : 0 < diss) (hBal : eNext + diss <= ePrev) :
+    eNext < ePrev := by
+  omega
+
+/-- 15. Euler Four-Square Quaternion Norm Multiplicativity Identity (certifies Horn unit-quaternion SO(3) superposition). -/
+theorem horn_quaternion_norm_multiplicative (w1 x1 y1 z1 w2 x2 y2 z2 : Int) :
+    (w1 * w1 + x1 * x1 + y1 * y1 + z1 * z1) * (w2 * w2 + x2 * x2 + y2 * y2 + z2 * z2) =
+    (w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2) * (w1 * w2 - x1 * x2 - y1 * y2 - z1 * z2) +
+    (w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2) * (w1 * x2 + x1 * w2 + y1 * z2 - z1 * y2) +
+    (w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2) * (w1 * y2 - x1 * z2 + y1 * w2 + z1 * x2) +
+    (w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2) * (w1 * z2 + x1 * y2 - y1 * x2 + z1 * w2) := by
+  grind
+
+/-- 16. Brier / Murphy Pooled-Bin Jensen Convexity Inequality: (n1*o1 + n2*o2)^2 <= (n1 + n2)*(n1*o1^2 + n2*o2^2). -/
+theorem brier_jensen_refinement_convexity (n1 n2 o1 o2 : Int) (hn1 : 0 <= n1) (hn2 : 0 <= n2) :
+    (n1 * o1 + n2 * o2) * (n1 * o1 + n2 * o2) <=
+    (n1 + n2) * (n1 * (o1 * o1) + n2 * (o2 * o2)) := by
+  have hsq : 0 <= (o1 - o2) * (o1 - o2) := int_sq_nonneg (o1 - o2)
+  have hprod : 0 <= n1 * n2 := Int.mul_nonneg hn1 hn2
+  have hterm : 0 <= (n1 * n2) * ((o1 - o2) * (o1 - o2)) := Int.mul_nonneg hprod hsq
+  have hid :
+      (n1 + n2) * (n1 * (o1 * o1) + n2 * (o2 * o2)) - (n1 * o1 + n2 * o2) * (n1 * o1 + n2 * o2) =
+      (n1 * n2) * ((o1 - o2) * (o1 - o2)) := by grind
+  omega
+
 end TupaEpistemicCore

@@ -1,6 +1,6 @@
 # Usage & API Guide (`tupa-epistemic-verifier v0.18.0`)
 
-`tupa-epistemic-verifier` builds cleanly with zero external crates (`[dependencies]` is empty) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (with stable `extern "C"` WebAssembly exports), ships a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `44/44` kernel-checked theorems, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`).
+`tupa-epistemic-verifier` builds cleanly with zero external crates (`[dependencies]` is empty) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (with stable `extern "C"` WebAssembly exports), ships a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `50/50` kernel-checked theorems, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`).
 
 ## 1. CLI Quickstart
 
@@ -8,14 +8,14 @@
 # Run full deterministic release test suite (55/55 unit + WASM + CLI + Lean Lake receipt tests)
 cargo test --release
 
-# Run the 8-engine adversarial meta-verifier (168/168 mutants killed, S_Mayo = 1.0000)
+# Run the 8-engine adversarial meta-verifier (172/172 mutants killed, S_Mayo = 1.0000)
 cargo run --release -- verify-verifiers --json
 
 # Run 18/18 exact-i128 Humanity & Environment proofs + export byte-identical Lean 4.34.1 spec
 cargo run --release -- prove-humanity --json
 cargo run --release -- export-lean-humanity lean/HumanityEnvironmentInvariants.lean
 
-# Machine-check all 44/44 zero-Mathlib Lean 4.34.1 theorems offline (< 10 s, zero Mathlib download)
+# Machine-check all 50/50 zero-Mathlib Lean 4.34.1 theorems offline (< 10 s, zero Mathlib download)
 (cd lean && lake build)
 
 # Run 6-category exact-i128 Tupã Family findings suite, K12 mesh & Uirapuru publicity gates

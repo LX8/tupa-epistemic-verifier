@@ -5,7 +5,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Tupã Humanity, Environment & 6-Arm Family Core — Zero-Mathlib Lean `4.34.1` Package
 
-A self-contained, **zero-Mathlib** Lean `4.34.1` Lake package constructively machine-checking **44/44** exact algebraic and finite-enumeration invariants (`0` errors, `0` `sorry`, `0` custom axioms) — mirrored identically in `LX8/tupa-epistemic-verifier/lean/` and `docs/lean4-humanity/`.
+A self-contained, **zero-Mathlib** Lean `4.34.1` Lake package constructively machine-checking **50/50** exact algebraic and finite-enumeration invariants (`0` errors, `0` `sorry`, `0` custom axioms) — mirrored identically in `LX8/tupa-epistemic-verifier/lean/` and `docs/lean4-humanity/`.
 
 | Module | Declarations | Axioms | SHA-256 | Receipt |
 | :--- | ---: | :--- | :--- | :--- |
@@ -33,3 +33,4 @@ Lean verifies that each mathematical statement follows from its definitions and 
 
 ### Epistemic & Geometric Verifier Core Module (`TupaEpistemicCoreInvariants.lean`, 10/10 Theorems)
 - Machine-checks the verifier's own algebraic foundations in Lean `4.34.1` core (`0 sorry`, `0` custom axioms): `am_gm_exact_int`, `cauchy_schwarz_2d_exact_int`, `cauchy_schwarz_5d_lagrange_identity` (5D Lagrange/Binet–Cauchy identity on `Z^5` certifying exact-`i128` 5D kissing checks), `brier_strict_properness_exact_int`, `tsallis_q2_strict_properness_exact_int`, `mayo_severity_strict_monotone` (0 axioms), `d5_root_kissing_40_angle_cert`, `jtms_monotone_retraction_sound` (0 axioms), `vovk_weight_simplex_bounds`, and `paley_hadamard_single_bit_flip_detect`.
+- Additional verifier-core proofs (#11–#16): `cauchy_schwarz_3d_lagrange_identity`, `parallelogram_triangle_sq_bound_3d`, `quadratic_divergence_symmetric_strict`, `leray_discrete_energy_strict_decay`, `horn_quaternion_norm_multiplicative` (Euler four-square identity certifying Horn `SO(3)` superposition), and `brier_jensen_refinement_convexity`.
