@@ -809,6 +809,7 @@ pub fn parse_mmcif_hetatm_ligand(
 
     let want_comp = target_comp_id.to_ascii_uppercase();
     let mut locked_chain: Option<String> = preferred_chain.map(str::to_string);
+    let mut locked_alt: Option<String> = None;
     let mut out = Vec::new();
 
     for raw_line in mmcif_text.lines() {
@@ -876,15 +877,19 @@ pub fn parse_mmcif_hetatm_ligand(
                     continue;
                 }
             }
-            if let Some(ia) = idx_alt {
-                let alt = toks[ia];
-                if alt != "." && alt != "?" && alt != "A" {
-                    continue;
-                }
-            }
             let comp = idx_comp.map(|i| toks[i]).unwrap_or("");
             if !comp.eq_ignore_ascii_case(&want_comp) {
                 continue;
+            }
+            if let Some(ia) = idx_alt {
+                let alt = toks[ia];
+                if alt != "." && alt != "?" {
+                    match &locked_alt {
+                        Some(la) if la != alt => continue,
+                        None => locked_alt = Some(alt.to_string()),
+                        _ => {}
+                    }
+                }
             }
             let elem = idx_elem.map(|i| toks[i]).unwrap_or("C");
             if elem.eq_ignore_ascii_case("H") || elem.eq_ignore_ascii_case("D") {
@@ -3363,6 +3368,7 @@ pub fn parse_mmcif_hetatm_ligand_named(
 
     let want_comp = target_comp_id.to_ascii_uppercase();
     let mut locked_chain: Option<String> = preferred_chain.map(str::to_string);
+    let mut locked_alt: Option<String> = None;
     let mut out = Vec::new();
 
     for raw_line in mmcif_text.lines() {
@@ -3432,15 +3438,19 @@ pub fn parse_mmcif_hetatm_ligand_named(
                     continue;
                 }
             }
-            if let Some(ia) = idx_alt {
-                let alt = toks[ia];
-                if alt != "." && alt != "?" && alt != "A" {
-                    continue;
-                }
-            }
             let comp = idx_comp.map(|i| toks[i]).unwrap_or("");
             if !comp.eq_ignore_ascii_case(&want_comp) {
                 continue;
+            }
+            if let Some(ia) = idx_alt {
+                let alt = toks[ia];
+                if alt != "." && alt != "?" {
+                    match &locked_alt {
+                        Some(la) if la != alt => continue,
+                        None => locked_alt = Some(alt.to_string()),
+                        _ => {}
+                    }
+                }
             }
             let elem = idx_elem.map(|i| toks[i]).unwrap_or("C");
             if elem.eq_ignore_ascii_case("H") || elem.eq_ignore_ascii_case("D") {
@@ -10247,7 +10257,61 @@ pub fn audit_protein_ligand_interactions(
     let mut idx_y = None;
     let mut idx_z = None;
     let mut idx_elem = None;
+    // Pre-scan requested ligand's first non-blank label_alt_id so partial-occupancy drug adducts
+    // (e.g. TB InhA 4TRO ZID in altLoc B opposite apo NAD in altLoc A) pair with matching protein
+    // altLoc sidechains (e.g. flipped PHE149 B) rather than clashing against altLoc A.
+    let mut preferred_alt = "A".to_string();
+    {
+        let mut p_in_loop = false;
+        let mut p_read_h = false;
+        let mut p_in_rows = false;
+        let mut p_hdrs: Vec<&str> = Vec::new();
+        let (mut p_grp, mut p_comp, mut p_alt) = (None, None, None);
+        for raw_line in mmcif_text.lines() {
+            let line = raw_line.trim();
+            if line.is_empty() { continue; }
+            if line == "loop_" {
+                if p_in_rows { break; }
+                p_in_loop = true; p_read_h = false; p_hdrs.clear(); continue;
+            }
+            if p_in_loop && line.starts_with('_') {
+                if line.starts_with("_atom_site.") { p_read_h = true; p_hdrs.push(line); }
+                else if p_read_h { p_in_loop = false; p_read_h = false; p_hdrs.clear(); }
+                else { p_in_loop = false; }
+                continue;
+            }
+            if p_read_h && !line.starts_with('_') {
+                p_read_h = false; p_in_loop = false; p_in_rows = true;
+                for (i, h) in p_hdrs.iter().enumerate() {
+                    match *h {
+                        "_atom_site.group_PDB" => p_grp = Some(i),
+                        "_atom_site.label_comp_id" => p_comp = Some(i),
+                        "_atom_site.label_alt_id" => p_alt = Some(i),
+                        _ => {}
+                    }
+                }
+            }
+            if p_in_rows {
+                if line.starts_with('#') || line.starts_with("data_") || line.starts_with('_') { break; }
+                let toks = split_mmcif_tokens(line);
+                if toks.len() < p_hdrs.len() { continue; }
+                let g = p_grp.map(|i| toks[i]).unwrap_or("ATOM");
+                let c = p_comp.map(|i| toks[i]).unwrap_or("");
+                if g == "HETATM" && c.eq_ignore_ascii_case(&target_comp) {
+                    if let Some(ia) = p_alt {
+                        let a = toks[ia];
+                        if a != "." && a != "?" {
+                            preferred_alt = a.to_string();
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     let mut idx_model = None;
+    let mut locked_lig_alt: Option<String> = None;
 
     for raw_line in mmcif_text.lines() {
         let line = raw_line.trim();
@@ -10312,12 +10376,7 @@ pub fn audit_protein_ligand_interactions(
                     continue;
                 }
             }
-            if let Some(ia) = idx_alt {
-                let alt = toks[ia];
-                if alt != "." && alt != "?" && alt != "A" {
-                    continue;
-                }
-            }
+            let alt_tok = idx_alt.map(|i| toks[i]).unwrap_or(".");
             let (Some(ix), Some(iy), Some(iz)) = (idx_x, idx_y, idx_z) else {
                 continue;
             };
@@ -10335,6 +10394,13 @@ pub fn audit_protein_ligand_interactions(
             let atom_name = idx_atom.map(|i| toks[i]).unwrap_or("");
             let comp = idx_comp.map(|i| toks[i]).unwrap_or("");
             let comp_up = comp.to_ascii_uppercase();
+            if !(grp == "HETATM" && comp_up == target_comp)
+                && alt_tok != "."
+                && alt_tok != "?"
+                && alt_tok != preferred_alt.as_str()
+            {
+                continue;
+            }
             let elem_raw = idx_elem.map(|i| toks[i]).unwrap_or("");
             let elem = if !elem_raw.is_empty() && elem_raw != "." && elem_raw != "?" {
                 elem_raw.to_ascii_uppercase()
@@ -10359,6 +10425,13 @@ pub fn audit_protein_ligand_interactions(
             let pos = [x, y, z];
 
             if grp == "HETATM" && comp_up == target_comp {
+                if alt_tok != "." && alt_tok != "?" {
+                    match &locked_lig_alt {
+                        Some(la) if la != alt_tok => continue,
+                        None => locked_lig_alt = Some(alt_tok.to_string()),
+                        _ => {}
+                    }
+                }
                 if let Some(req_ch) = chain_opt {
                     if ch != req_ch {
                         continue;
@@ -12622,6 +12695,7 @@ pub fn audit_binding_pockets(
     let mut prot_atoms: Vec<ProtAtom> = Vec::new();
     let mut lig_coords: Vec<[f64; 3]> = Vec::new();
     let mut first_lig_key: Option<(String, i32)> = None;
+    let mut locked_lig_alt: Option<String> = None;
     let target_lig_up = ref_ligand_comp.map(|s| s.trim().to_ascii_uppercase());
 
     let mut in_loop = false;
@@ -12697,12 +12771,7 @@ pub fn audit_binding_pockets(
                     continue;
                 }
             }
-            if let Some(ia) = idx_alt {
-                let alt = toks[ia];
-                if alt != "." && alt != "?" && alt != "A" {
-                    continue;
-                }
-            }
+            let alt_tok = idx_alt.map(|i| toks[i]).unwrap_or(".");
             let (Some(ix), Some(iy), Some(iz)) = (idx_x, idx_y, idx_z) else {
                 continue;
             };
@@ -12719,6 +12788,13 @@ pub fn audit_binding_pockets(
             let grp = idx_group.map(|i| toks[i]).unwrap_or("ATOM");
             let atom_name = idx_atom.map(|i| toks[i]).unwrap_or("");
             let comp_up = idx_comp.map(|i| toks[i]).unwrap_or("").to_ascii_uppercase();
+            let is_target_lig = target_lig_up
+                .as_ref()
+                .map(|w| grp == "HETATM" && comp_up == *w)
+                .unwrap_or(false);
+            if !is_target_lig && alt_tok != "." && alt_tok != "?" && alt_tok != "A" {
+                continue;
+            }
             let elem_raw = idx_elem.map(|i| toks[i]).unwrap_or("");
             let elem = if !elem_raw.is_empty() && elem_raw != "." && elem_raw != "?" {
                 elem_raw.to_ascii_uppercase()
@@ -12744,6 +12820,13 @@ pub fn audit_binding_pockets(
 
             if let Some(ref want_lig) = target_lig_up {
                 if grp == "HETATM" && comp_up == *want_lig {
+                    if alt_tok != "." && alt_tok != "?" {
+                        match &locked_lig_alt {
+                            Some(la) if la != alt_tok => continue,
+                            None => locked_lig_alt = Some(alt_tok.to_string()),
+                            _ => {}
+                        }
+                    }
                     if let Some(ch_f) = chain_opt {
                         if ch != ch_f {
                             // still allow ligand in separate chain if protein chain filter is set
