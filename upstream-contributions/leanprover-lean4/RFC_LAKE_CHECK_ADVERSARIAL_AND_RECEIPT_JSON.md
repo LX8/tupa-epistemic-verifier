@@ -3,11 +3,13 @@ SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@g
 SPDX-License-Identifier: CC-BY-SA-4.0
 -->
 
-# RFC / Discussion Draft for `leanprover/lean4` (Lean FRO): Adversarial Trust-Boundary Regression Fixtures, Zero-Mathlib `grind`/`omega` Benchmark & Optional `--receipt-json` for `lake check`
+# RFC: Optional Tamper-Evident `--receipt-json` Output & Adversarial Trust-Boundary Regression Fixtures for `lake check` / `comparator`
 
-**Suggested Venue:** `github.com/leanprover/lean4` (Discussions / RFC) or Lean Zulip (`#lean4` / `#verification`)  
+**Target Venue (per `leanprover/lean4/CONTRIBUTING.md`):** GitHub Issue on `github.com/leanprover/lean4` with title prefix `RFC:` (external PRs from non-team contributors are closed automatically; Discussions are disabled).  
+**Suggested Issue Title:** `RFC: Optional tamper-evident --receipt-json output and adversarial trust-boundary fixtures for lake check / comparator`  
+**Related Issues Checked (2026-12-09):** Zero existing issues for `receipt`; complements recent `comparator` / `lake check` trust work (e.g., `#15800` evaluator-owned accepted statements, `#16909`, `#17007`).  
 **Proposed By:** Lx8 Labs (`https://github.com/LX8/tupa-epistemic-verifier`, Alexei Lemos Cavalcante Ferreira, ORCID `0009-0009-0139-3700`)  
-**IP & Licensing:** 100% open public-good contribution (dual-compatible with Apache-2.0 upon upstream PR if accepted; no proprietary code or dependencies).
+**IP & Licensing:** 100% open public-good contribution (Apache-2.0 compatible upon upstream integration; no proprietary code or dependencies).
 
 ---
 

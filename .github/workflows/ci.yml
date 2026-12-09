@@ -57,6 +57,7 @@ jobs:
           cargo run --release -- structural-selftest
           cargo run --release -- bench-spatial --residues 256
           cargo run --release -- bench-parallel --entries 8 --residues 64 --threads 2
+          ./upstream-contributions/leanprover-lean4/run_adversarial_suite.sh
       - name: Verify zero-dependency WebAssembly build & live C-ABI exports
         env:
           RUSTFLAGS: "-D warnings"
@@ -142,7 +143,7 @@ jobs:
           echo "Lean 4.34.1 zero-Mathlib Lake package (192/192 declarations across 7 modules) kernel-verified."
       - name: Compile IP-safe upstream contribution Lean 4.34.1 modules (CleanControl, Physlib, Mathlib4)
         run: |
-          lean upstream-contributions/leanprover-lean4/CleanControl.lean
-          lean upstream-contributions/physlib/Lx8PhysicsContributions.lean
-          lean upstream-contributions/mathlib4/SafeTestingOnlineBounds.lean
+          (cd upstream-contributions/leanprover-lean4 && lean CleanControl.lean)
+          (cd upstream-contributions/physlib && lean Lx8PhysicsContributions.lean)
+          (cd upstream-contributions/mathlib4 && lean SafeTestingOnlineBounds.lean)
           echo "Upstream Lean 4.34.1 PR candidate modules (24/24 declarations) kernel-verified."
