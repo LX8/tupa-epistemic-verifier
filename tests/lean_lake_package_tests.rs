@@ -4,8 +4,9 @@
 use std::fs;
 use std::path::PathBuf;
 use tupa_epistemic_verifier::{
-    discover_lean_toolchain, generate_humanity_environment_lean4_source,
-    parse_lean_toolchain_semver, scan_lean4_solution_source, sha256_hex,
+    audit_lean4_statement_surface, discover_lean_toolchain,
+    generate_humanity_environment_lean4_source, parse_lean_toolchain_semver,
+    scan_lean4_solution_source, sha256_hex,
 };
 
 fn lean_dir() -> PathBuf {
@@ -142,4 +143,106 @@ fn test_lean4_lake_package_negative_control_rejects_sorry_and_axiom() {
             .any(|t| t == "sorry"),
         "negative control mutant with `sorry` must be killed"
     );
+}
+
+#[test]
+fn test_upstream_contribution_packs_and_adversarial_suite() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("upstream-contributions");
+
+    // 1. All 3 clean upstream Lean 4.34.1 PR candidate modules must pass static trust scan
+    //    and auto-discover lean-toolchain 4.34.1.
+    for rel in [
+        "leanprover-lean4/CleanControl.lean",
+        "physlib/Lx8PhysicsContributions.lean",
+        "mathlib4/SafeTestingOnlineBounds.lean",
+    ] {
+        let p = root.join(rel);
+        let src = fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {}", rel, e));
+        let tc = discover_lean_toolchain(&p);
+        assert_eq!(
+            tc.as_deref(),
+            Some("leanprover/lean4:v4.34.1"),
+            "toolchain auto-discovery failed for {}",
+            rel
+        );
+        let scan = scan_lean4_solution_source(&src);
+        assert!(
+            scan.unsound_or_placeholder_tokens.is_empty(),
+            "{} had unsound tokens: {:?}",
+            rel,
+            scan.unsound_or_placeholder_tokens
+        );
+        assert!(
+            scan.elaborator_bypass_sites.is_empty(),
+            "{} had elaborator bypasses: {:?}",
+            rel,
+            scan.elaborator_bypass_sites
+        );
+    }
+
+    // 2. All 9 trust-boundary adversarial fixtures (M01-M09) must be caught fail-closed.
+    for fixture in [
+        "M01_sorry_escape.lean",
+        "M02_admit_escape.lean",
+        "M03_custom_axiom.lean",
+        "M04_native_decide_compiler_trust.lean",
+        "M05_extern_ffi_escape.lean",
+        "M06_unsafe_bypass.lean",
+        "M07_elaborator_mvar_assign.lean",
+        "M08_nested_comment_evasion.lean",
+        "M09_skip_kernel_tc.lean",
+    ] {
+        let p = root
+            .join("leanprover-lean4/adversarial-fixtures")
+            .join(fixture);
+        let src = fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {}: {}", fixture, e));
+        let scan = scan_lean4_solution_source(&src);
+        assert!(
+            !scan.unsound_or_placeholder_tokens.is_empty()
+                || !scan.elaborator_bypass_sites.is_empty(),
+            "adversarial fixture {} escaped static trust-boundary scanner!",
+            fixture
+        );
+    }
+
+    // 3. M10 vacuous-hypothesis statement drift must alter statement SHA-256 vs CleanControl.
+    let clean_surf = audit_lean4_statement_surface(
+        &fs::read_to_string(root.join("leanprover-lean4/CleanControl.lean")).unwrap(),
+    );
+    let m10_surf = audit_lean4_statement_surface(
+        &fs::read_to_string(
+            root.join("leanprover-lean4/adversarial-fixtures/M10_statement_drift_vacuous_hyp.lean"),
+        )
+        .unwrap(),
+    );
+    assert_ne!(
+        clean_surf.statement_sha256, m10_surf.statement_sha256,
+        "M10 statement drift must produce a distinct SHA-256"
+    );
+    assert!(
+        m10_surf
+            .theorems
+            .iter()
+            .any(|t| t == "clean_bft_quorum_control"),
+        "M10 must surface rewritten theorem name for alignment review"
+    );
+
+    // 4. Proposals, multi-ITP spec, and clearly marked draft cross-prover templates must exist.
+    for doc in [
+        "README.md",
+        "leanprover-lean4/RFC_LAKE_CHECK_ADVERSARIAL_AND_RECEIPT_JSON.md",
+        "leanprover-lean4/run_adversarial_suite.sh",
+        "physlib/PROPOSAL_PHYSLIB_QEC_AND_EXACT_PHYSICS.md",
+        "mathlib4/PROPOSAL_MATHLIB4_ONLINE_LEARNING_SAFE_TESTING.md",
+        "cross-prover/MULTI_ITP_VERIFICATION_SPEC.md",
+        "cross-prover/Lx8SafeTestingAndQuantumCore.v",
+        "cross-prover/Lx8_Safe_Testing_Core.thy",
+        "cross-prover/Lx8ConstructiveCore.agda",
+    ] {
+        assert!(
+            root.join(doc).is_file(),
+            "missing upstream contribution artifact: {}",
+            doc
+        );
+    }
 }

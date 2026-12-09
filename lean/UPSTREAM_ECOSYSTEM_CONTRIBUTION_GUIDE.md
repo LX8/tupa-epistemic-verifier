@@ -65,3 +65,13 @@ Lx8 Labs never opens unsolicited spam PRs on external repositories. Every upstre
 2. **Audit IP boundary** to confirm zero leakage of proprietary Lx8 Labs platform code or unpublished commercial IP.
 3. **Open a concise Discussion / Issue / RFC first** on the target upstream repository (`leanprover/lean4`, `leanprover-community/physlib`, `rocq-prover/rocq`, etc.) citing this live verified package as reproducible proof of work.
 4. **Submit focused, idiomatic PRs** only after maintainer alignment and human sign-off.
+
+---
+
+## 5. Ready-to-Submit Contribution Packs in This Repository
+
+All four IP-audited upstream packs are packaged in [`../upstream-contributions/`](../upstream-contributions/):
+- [`../upstream-contributions/leanprover-lean4/`](../upstream-contributions/leanprover-lean4/) — `10/10` adversarial trust-boundary fixtures + `CleanControl.lean` + `run_adversarial_suite.sh` + `RFC_LAKE_CHECK_ADVERSARIAL_AND_RECEIPT_JSON.md`.
+- [`../upstream-contributions/physlib/`](../upstream-contributions/physlib/) — Kernel-verified `Lx8PhysicsContributions.lean` (`9/9`) + `PROPOSAL_PHYSLIB_QEC_AND_EXACT_PHYSICS.md`.
+- [`../upstream-contributions/mathlib4/`](../upstream-contributions/mathlib4/) — Kernel-verified `SafeTestingOnlineBounds.lean` (`13/13`) + `PROPOSAL_MATHLIB4_ONLINE_LEARNING_SAFE_TESTING.md`.
+- [`../upstream-contributions/cross-prover/`](../upstream-contributions/cross-prover/) — `MULTI_ITP_VERIFICATION_SPEC.md` + `DRAFT_TEMPLATE` ports for Rocq, Isabelle/HOL, and Agda.

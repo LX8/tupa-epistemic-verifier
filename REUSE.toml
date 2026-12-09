@@ -9,6 +9,11 @@ path = [
     "tests/**",
     "lean/*.lean",
     "lean/lakefile.toml",
+    "upstream-contributions/**/*.lean",
+    "upstream-contributions/**/*.sh",
+    "upstream-contributions/**/*.v",
+    "upstream-contributions/**/*.thy",
+    "upstream-contributions/**/*.agda",
     "Cargo.toml",
     ".github/**",
 ]
@@ -34,6 +39,7 @@ path = [
     "docs/**",
     "lean/*.md",
     "lean/*.bib",
+    "upstream-contributions/**/*.md",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>"
@@ -50,6 +56,7 @@ path = [
     "lean/*.json",
     "lean/lean-toolchain",
     "lean/.gitignore",
+    "upstream-contributions/**/lean-toolchain",
 ]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>"

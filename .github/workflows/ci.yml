@@ -140,3 +140,9 @@ jobs:
           print(f"Comment-stripped zero-sorry/zero-axiom check PASS across {len(files)} Lean 4.34.1 modules.")
           '
           echo "Lean 4.34.1 zero-Mathlib Lake package (192/192 declarations across 7 modules) kernel-verified."
+      - name: Compile IP-safe upstream contribution Lean 4.34.1 modules (CleanControl, Physlib, Mathlib4)
+        run: |
+          lean upstream-contributions/leanprover-lean4/CleanControl.lean
+          lean upstream-contributions/physlib/Lx8PhysicsContributions.lean
+          lean upstream-contributions/mathlib4/SafeTestingOnlineBounds.lean
+          echo "Upstream Lean 4.34.1 PR candidate modules (24/24 declarations) kernel-verified."

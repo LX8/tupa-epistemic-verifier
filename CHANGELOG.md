@@ -21,6 +21,11 @@ The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html
   - `lean/OPEN_QUESTIONS_AND_SOLUTIONS_CATALOG.md` — transparent demarcation of all `192` zero-Mathlib theorems (`+34` companion Mathlib = `226`), `0/6` open Clay Millennium Problems solved, `0/155` All-Sciences Open Questions closed, and explicitly proved no-go/refutation results.
   - `lean/RESEARCH_ATTRIBUTIONS.md` & `lean/research_attributions.bib` — verified attribution registry crediting every mathematician, physicist, computer scientist, statistician, biologist, engineer, and experimental collaboration whose published research was used.
   - `lean/UPSTREAM_ECOSYSTEM_CONTRIBUTION_GUIDE.md` — IP-safe upstream collaboration blueprint for `github.com/leanprover` (`lean4`, `comparator`/`lake check`, `physlib`, `mathlib4`, `nanoda`, `SafeVerify`) and vetted public-interest open-science peer provers (`Rocq`/INRIA, `Isabelle/AFP`, `Agda`, `Metamath`, `Equational Theories`, `PrimeNumberTheoremAnd`).
+- **Ready-to-Submit IP-Safe Upstream Contribution Packs (`upstream-contributions/`):**
+  - `upstream-contributions/leanprover-lean4/` — Executable `10`-fixture adversarial trust-boundary suite (`M01`–`M10`, `10/10` caught + `1/1` `CleanControl.lean` compiled under Lean `4.34.1`, `S_Mayo = 1.0000`) + `RFC_LAKE_CHECK_ADVERSARIAL_AND_RECEIPT_JSON.md` for `lake check --paranoid` / `comparator` / W3C RO-Crate `--receipt-json`.
+  - `upstream-contributions/physlib/` — Kernel-verified `Lx8PhysicsContributions.lean` (`9/9` QEC/relativity/SM/Betz theorems, `0` warnings, `0` custom axioms) + `physlib` PR proposal.
+  - `upstream-contributions/mathlib4/` — Kernel-verified `SafeTestingOnlineBounds.lean` (`13/13` Brier/Murphy/Fixed-Share/Ville/ACI theorems, `0` warnings, `0` custom axioms) + `mathlib4` PR proposal.
+  - `upstream-contributions/cross-prover/` — Unified `MultiItpVerificationReceiptV1` specification + explicitly marked `DRAFT_TEMPLATE` cross-prover ports for Rocq (`INRIA`), Isabelle/AFP (`TU Munich`/`Cambridge`), and Agda (`Chalmers`).
 
 ## [0.18.0] — 2026-12-06
 
