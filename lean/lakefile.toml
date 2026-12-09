@@ -1,12 +1,21 @@
-# SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
+# SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com> (Lx8 Labs)
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Zero-Mathlib Lean 4.34.1 package for the 50 constructively machine-checked
-# Humanity/Environment (18), Tupã Family 6-Arm Core (16), and Epistemic Verifier Core (16) invariants.
+# Zero-Mathlib Lean 4.34.1 package published by Lx8 Labs (https://lx8labs.com)
+# constructively machine-checking 192 exact algebraic, combinatorial, physical, statistical,
+# and sovereign-systems invariants across 7 standalone modules (0 placeholders, 0 custom axioms).
 # Builds in seconds with official Lean 4.34.1 alone (no Mathlib download required).
 name = "tupa_humanity_family_lean"
 version = "0.18.0"
-defaultTargets = ["HumanityEnvironmentInvariants", "TupaFamilyCoreInvariants", "TupaEpistemicCoreInvariants"]
+defaultTargets = [
+  "HumanityEnvironmentInvariants",
+  "TupaFamilyCoreInvariants",
+  "TupaEpistemicCoreInvariants",
+  "MillenniumFrontierSublemmas",
+  "OpenQuestionsPhysicsAndNature",
+  "OnlineLearningStatisticalBounds",
+  "SovereignSystemsContainment",
+]
 
 [[lean_lib]]
 name = "HumanityEnvironmentInvariants"
@@ -16,3 +25,15 @@ name = "TupaFamilyCoreInvariants"
 
 [[lean_lib]]
 name = "TupaEpistemicCoreInvariants"
+
+[[lean_lib]]
+name = "MillenniumFrontierSublemmas"
+
+[[lean_lib]]
+name = "OpenQuestionsPhysicsAndNature"
+
+[[lean_lib]]
+name = "OnlineLearningStatisticalBounds"
+
+[[lean_lib]]
+name = "SovereignSystemsContainment"

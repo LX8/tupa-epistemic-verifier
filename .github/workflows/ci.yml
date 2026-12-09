@@ -98,7 +98,7 @@ jobs:
 
   lean4-kernel:
     runs-on: ubuntu-latest
-    name: Zero-Mathlib Lean 4.34.1 Lake Kernel (50/50 Theorems)
+    name: Zero-Mathlib Lean 4.34.1 Lake Kernel (192/192 Theorems)
     permissions:
       contents: read
     steps:
@@ -109,10 +109,34 @@ jobs:
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: Build zero-Mathlib Lean 4.34.1 Lake package (0 sorry, 0 custom axioms)
+      - name: Build zero-Mathlib Lean 4.34.1 Lake package (192/192 theorems, 0 sorry, 0 custom axioms)
         run: |
           cd lean
           lean --version
           lake build
-          ! grep -rnE "\b(sorry|admit|axiom)\b" HumanityEnvironmentInvariants.lean TupaFamilyCoreInvariants.lean TupaEpistemicCoreInvariants.lean
-          echo "Lean 4.34.1 zero-Mathlib Lake package (50/50 declarations) kernel-verified."
+          python3 -c '
+          import pathlib, re
+          def strip_comments(s):
+              out, i, depth, n = [], 0, 0, len(s)
+              while i < n:
+                  if s[i:i+2] == "/-":
+                      depth += 1; i += 2
+                  elif s[i:i+2] == "-/" and depth > 0:
+                      depth -= 1; i += 2
+                  elif depth == 0 and s[i:i+2] == "--":
+                      j = s.find("\n", i)
+                      i = n if j == -1 else j
+                  elif depth == 0:
+                      out.append(s[i]); i += 1
+                  else:
+                      i += 1
+              return "".join(out)
+          pat = re.compile(r"\b(sorry|admit|axiom|native_decide|unsafe)\b")
+          files = sorted(pathlib.Path(".").glob("*.lean"))
+          assert len(files) == 7, f"Expected 7 Lean modules, got {len(files)}"
+          for p in files:
+              hits = pat.findall(strip_comments(p.read_text(encoding="utf-8")))
+              assert not hits, f"Unsound token in {p}: {hits}"
+          print(f"Comment-stripped zero-sorry/zero-axiom check PASS across {len(files)} Lean 4.34.1 modules.")
+          '
+          echo "Lean 4.34.1 zero-Mathlib Lake package (192/192 declarations across 7 modules) kernel-verified."

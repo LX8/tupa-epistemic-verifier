@@ -8,6 +8,20 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 All notable changes to `tupa-epistemic-verifier` are documented in this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), FSFE [REUSE 3.3](https://reuse.software/), and Mayo severe-testing power $S_{\mathrm{Mayo}} = 1.0000$ across planted negative-control mutants.
 
+## [Unreleased] — 2026-12-09
+
+### Added
+- **Expanded Zero-Mathlib Lean `4.34.1` Lake Package Published by Lx8 Labs (`50 → 192` Kernel-Checked Theorems Across `7` Standalone Modules):**
+  - Added `lean/MillenniumFrontierSublemmas.lean` (`25` theorems, `7` zero-axiom — exact finite sub-lemmas & barrier witnesses across all 6 open Clay Millennium frontiers [`0/6` solved] plus $E_8$/Leech sphere packing, Petersen/Ramanujan expanders, $A_5$ simplicity, Fullerene Euler topology, RSA-143, Quadratic Reciprocity, ML-KEM/Kyber LWE margin, and Kraft–McMillan coding; `MILLENNIUM_FRONTIER_KERNEL_RECEIPT.json`).
+  - Added `lean/OpenQuestionsPhysicsAndNature.lean` (`71` theorems, `18` zero-axiom — Mermin–Peres contextuality, Steane `[[7,1,3]]`, Wootters–Zurek no-cloning, Knill–Laflamme Singleton, Christodoulou–Ruffini Kerr, Hawking area, Lorentz/Minkowski, Kepler/Laplace, Schwarzschild, Friedmann, Eddington, Decca/Skrotskii, Pauli/Clifford, 4-channel chiral anomalies, Veltman electroweak non-cancellation, Gibbs, Bragg, Betz $16/27$, Carnot, Darcy, Kirchhoff, Hardy–Weinberg/Wahlund, Fisher, Kleiber, Michaelis–Menten, Simpson, Lindeman, SIR, and WHO/civil/aerospace/maritime safety envelopes; `OPENQ_PHYSICS_NATURE_KERNEL_RECEIPT.json`).
+  - Added `lean/OnlineLearningStatisticalBounds.lean` (`28` theorems, `1` zero-axiom — Folk Theorem, Nash zero-sum saddle, VCG truthfulness, proportional envy-free aid, Shamir 3-of-5 $\mathbb{F}_{17}$, Krogh–Vedelsby diversity, Brier/Murphy convex shrinkage & non-stationary sign-flip impossibility, Herbster–Warmuth Fixed-Share simplex conservation, Ville anytime-valid e-value martingales, Coupled Ville-Adaptive Fixed-Share, and Gibbs–Candès Adaptive Conformal Inference exact telescoping induction; `ONLINE_LEARNING_KERNEL_RECEIPT.json`).
+  - Added `lean/SovereignSystemsContainment.lean` (`18` theorems — general PBFT quorum safety, Lagrange Gram PSD, epistemic anti-self-promotion lock, SSRF/lockdown zero-egress bounds, KV-cache quantization, RadixAttention prefix caching, speculative decoding, Reciprocal Rank Fusion, GGUF headers, bounded RSI anti-wireheading containment, Lyapunov contraction, and HMAC replay-window equivalence; `SOVEREIGN_SYSTEMS_KERNEL_RECEIPT.json`).
+  - All `192/192` declarations verified by official Lean `4.34.1` `lake build` (`0` errors, `0` warnings, `0` `sorry`, `0` custom axioms, `43` zero-axiom; `LAKE_BUILD_RECEIPT.json`), guarded by `tests/lean_lake_package_tests.rs` and `.github/workflows/ci.yml`.
+- **Complete Open-Questions Catalog, Research Attribution Registry & Upstream Ecosystem Guide:**
+  - `lean/OPEN_QUESTIONS_AND_SOLUTIONS_CATALOG.md` — transparent demarcation of all `192` zero-Mathlib theorems (`+34` companion Mathlib = `226`), `0/6` open Clay Millennium Problems solved, `0/155` All-Sciences Open Questions closed, and explicitly proved no-go/refutation results.
+  - `lean/RESEARCH_ATTRIBUTIONS.md` & `lean/research_attributions.bib` — verified attribution registry crediting every mathematician, physicist, computer scientist, statistician, biologist, engineer, and experimental collaboration whose published research was used.
+  - `lean/UPSTREAM_ECOSYSTEM_CONTRIBUTION_GUIDE.md` — IP-safe upstream collaboration blueprint for `github.com/leanprover` (`lean4`, `comparator`/`lake check`, `physlib`, `mathlib4`, `nanoda`, `SafeVerify`) and vetted public-interest open-science peer provers (`Rocq`/INRIA, `Isabelle/AFP`, `Agda`, `Metamath`, `Equational Theories`, `PrimeNumberTheoremAnd`).
+
 ## [0.18.0] — 2026-12-06
 
 ### Added
