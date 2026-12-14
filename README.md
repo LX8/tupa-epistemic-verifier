@@ -19,6 +19,18 @@ AI models are great at sounding confident even when a math proof has a hidden sh
 
 > New to verification concepts like *falsifiers* or *mutation testing*? Read our kid-friendly glossary at **[lx8labs.com/guide/](https://lx8labs.com/guide/)**.
 
+## How Is This Different From Lean 4 (and Why Use Both)?
+
+**Both Lean 4 and `tupa-epistemic-verifier` are 100% deterministic** — only the *upstream AI/LLM* (or noisy empirical data) is probabilistic. They solve complementary layers rather than competing:
+
+- **Lean 4** proves *deductive mathematical theorems* (`∀ x, P(x)`) inside a minimal type-theory kernel. `tupa-epistemic-verifier` **uses** Lean 4 directly by shipping [`lean/`](./lean/) (`192/192` zero-Mathlib Lean `4.34.1` theorems, `0 sorry`, `0` custom axioms).
+- **`tupa-epistemic-verifier`** wraps the **trust boundary and real-world verification layer around Lean 4**:
+  1. **Audits Lean proofs for hidden cheats** (`sorry`, `admit`, custom `axiom`, `native_decide`, `@[extern]`, `unsafe`, `skipKernelTC`, `MVarId.assign`) and checks **statement fidelity** (`Statement.lean` alignment, `12/12` CMI mutants);
+  2. **Audits empirical scientific files** Lean cannot parse (`.cif`/`.pdb` 3D protein geometry, clashes, pockets, membranes, stability, electrostatics in milliseconds, offline in Rust/Wasm);
+  3. **Meta-verifies itself** with **`172/172` adversarial mutants** ($S_{\mathrm{Mayo}} = 1.0000$) and seals results into tamper-evident **W3C RO-Crate 1.1 `SHA-256`** audit receipts.
+
+See **[docs/TUPA_VS_LEAN4.md](./docs/TUPA_VS_LEAN4.md)** for the full side-by-side comparison table.
+
 ---
 
 ## Try It in 30 Seconds
