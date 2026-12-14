@@ -856,20 +856,20 @@ pub fn audit_protein_stability(
         }
     }
 
-    for r_idx in 0..residues.len() {
-        let has_sc = residues[r_idx]
+    for (r_idx, res) in residues.iter_mut().enumerate() {
+        let has_sc = res
             .atom_indices
             .iter()
             .any(|&ai| !atoms[ai].is_backbone);
         // Exact Tien et al. (2013) whole-residue relative solvent accessibility (RSA)
-        let max_asa = tien2013_max_asa(&residues[r_idx].comp).max(60.0);
-        let rsa = (residues[r_idx].total_sasa / max_asa).clamp(0.0, 1.0);
-        residues[r_idx].burial = (1.0 - rsa).clamp(0.0, 1.0);
+        let max_asa = tien2013_max_asa(&res.comp).max(60.0);
+        let rsa = (res.total_sasa / max_asa).clamp(0.0, 1.0);
+        res.burial = (1.0 - rsa).clamp(0.0, 1.0);
 
         // Sidechain centroid (or CA for GLY) for 6.0 A local packing density
         let mut sc_c = [0.0f64; 3];
         let mut sc_n = 0usize;
-        for &ai in &residues[r_idx].atom_indices {
+        for &ai in &res.atom_indices {
             if !has_sc || !atoms[ai].is_backbone {
                 sc_c[0] += atoms[ai].pos[0];
                 sc_c[1] += atoms[ai].pos[1];
@@ -888,12 +888,12 @@ pub fn audit_protein_stability(
                 pack_cnt += 1;
             }
         });
-        residues[r_idx].packing_factor = ((pack_cnt as f64) / 26.0).clamp(0.0, 1.5);
+        res.packing_factor = ((pack_cnt as f64) / 26.0).clamp(0.0, 1.5);
 
         // Wild-type sidechain H-bonds & salt bridges
         let mut hb_partners: HashSet<usize> = HashSet::new();
         let mut has_sb = false;
-        for &ai in &residues[r_idx].atom_indices {
+        for &ai in &res.atom_indices {
             if atoms[ai].is_backbone || !atoms[ai].is_polar {
                 continue;
             }
@@ -904,23 +904,24 @@ pub fn audit_protein_stability(
                     return;
                 }
                 let d2 = dist_sq(a.pos, b.pos);
-                if b.is_polar && (2.20 * 2.20..=3.50 * 3.50).contains(&d2) {
-                    if !(a.charge_sign != 0 && a.charge_sign == b.charge_sign) {
-                        hb_partners.insert(b.res_idx);
-                    }
+                if b.is_polar
+                    && (2.20 * 2.20..=3.50 * 3.50).contains(&d2)
+                    && !(a.charge_sign != 0 && a.charge_sign == b.charge_sign)
+                {
+                    hb_partners.insert(b.res_idx);
                 }
                 if d2 <= 16.0 && a.charge_sign != 0 && b.charge_sign == -a.charge_sign {
                     has_sb = true;
                 }
             });
         }
-        residues[r_idx].wt_sc_hbonds = hb_partners.len() as u32;
+        res.wt_sc_hbonds = hb_partners.len() as u32;
 
         let mut flags = 0u32;
-        if residues[r_idx].in_disulfide {
+        if res.in_disulfide {
             flags |= DDG_FLAG_DISULFIDE;
         }
-        match residues[r_idx].ss_code {
+        match res.ss_code {
             'H' => flags |= DDG_FLAG_HELIX,
             'E' => flags |= DDG_FLAG_SHEET,
             'L' => flags |= DDG_FLAG_LEFT_HANDED_PHI,
@@ -929,7 +930,7 @@ pub fn audit_protein_stability(
         if has_sb {
             flags |= DDG_FLAG_SALT_BRIDGE;
         }
-        residues[r_idx].flags = flags;
+        res.flags = flags;
     }
 
     let eval_res_mut = |r: &StabResidue, mut_idx: usize| -> VariantDdgResult {

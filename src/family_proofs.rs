@@ -255,10 +255,12 @@ fn paley_hadamard_max_offdiag_i128(q: usize, flip_one: bool) -> (bool, i128) {
     let mut max_off = 0i128;
     for r1 in 0..n {
         for r2 in r1..n {
-            let mut dot = 0i128;
-            for c in 0..n {
-                dot += h[r1][c] * h[r2][c];
-            }
+            let dot: i128 = h[r1]
+                .iter()
+                .zip(h[r2].iter())
+                .take(n)
+                .map(|(&a, &b)| a * b)
+                .sum();
             if r1 == r2 {
                 if dot != n as i128 {
                     diag_ok = false;

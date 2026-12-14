@@ -629,7 +629,7 @@ pub fn audit_protein_allostery(
         if group != "ATOM" {
             continue;
         }
-        if alt_id != "." && alt_id != "?" && alt_id != "A" && alt_id != "" {
+        if alt_id != "." && alt_id != "?" && alt_id != "A" && !alt_id.is_empty() {
             continue;
         }
         if let Some(ref fm) = first_model {
@@ -748,14 +748,12 @@ pub fn audit_protein_allostery(
 
     // 2. Watts-Strogatz (1998) / Atilgan (2004) clustering coefficient C
     let mut c_sum = 0.0f64;
-    for i in 0..n {
-        let deg = adj[i].len();
+    for neighbors in adj.iter().take(n) {
+        let deg = neighbors.len();
         if deg >= 2 {
             let mut tris = 0usize;
-            for a_idx in 0..deg {
-                let u = adj[i][a_idx];
-                for b_idx in (a_idx + 1)..deg {
-                    let v = adj[i][b_idx];
+            for (a_idx, &u) in neighbors.iter().enumerate() {
+                for &v in &neighbors[(a_idx + 1)..] {
                     if adj_mat[u * n + v] {
                         tris += 1;
                     }

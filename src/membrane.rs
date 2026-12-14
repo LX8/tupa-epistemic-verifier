@@ -431,7 +431,7 @@ pub fn audit_membrane_topology(
         if group != "ATOM" {
             continue;
         }
-        if alt_id != "." && alt_id != "?" && alt_id != "A" && alt_id != "" {
+        if alt_id != "." && alt_id != "?" && alt_id != "A" && !alt_id.is_empty() {
             continue;
         }
         if let Some(ref fm) = first_model {
@@ -936,9 +936,7 @@ pub fn audit_membrane_topology(
         && (18.0..=40.0).contains(&hydrophobic_thickness_a)
         && lipid_facing_core_charges <= 2;
 
-    let passed = if require_transmembrane {
-        tm_healthy
-    } else if membrane_class == "TRANSMEMBRANE" {
+    let passed = if require_transmembrane || membrane_class == "TRANSMEMBRANE" {
         tm_healthy
     } else {
         // Soluble or peripheral structures pass in general mode unless an unphysical

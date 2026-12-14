@@ -390,7 +390,7 @@ pub fn audit_protein_anm(
     target_chain_opt: Option<&str>,
     min_co10_opt: Option<f64>,
 ) -> Option<AnmAuditReport> {
-    if !cutoff_angstrom.is_finite() || cutoff_angstrom < 5.0 || cutoff_angstrom > 50.0 {
+    if !cutoff_angstrom.is_finite() || !(5.0..=50.0).contains(&cutoff_angstrom) {
         return None;
     }
     let (raw_res, chain_scope) = parse_ca_residues(src, chain_opt);
@@ -484,8 +484,8 @@ pub fn audit_protein_anm(
         // Yang, Song & Jernigan (2009) parameter-free ANM: gamma_ij = 1 / r_ij^2 for all pairs
         for i in 0..n {
             let pi = residues[i].ca;
-            for j in (i + 1)..n {
-                let pj = residues[j].ca;
+            for (j, rj) in residues.iter().enumerate().skip(i + 1) {
+                let pj = rj.ca;
                 let dx = pj[0] - pi[0];
                 let dy = pj[1] - pi[1];
                 let dz = pj[2] - pi[2];
@@ -522,8 +522,8 @@ pub fn audit_protein_anm(
             // Degenerate/collinear bounding box fallback
             for i in 0..n {
                 let pi = residues[i].ca;
-                for j in (i + 1)..n {
-                    let pj = residues[j].ca;
+                for (j, rj) in residues.iter().enumerate().skip(i + 1) {
+                    let pj = rj.ca;
                     let dx = pj[0] - pi[0];
                     let dy = pj[1] - pi[1];
                     let dz = pj[2] - pi[2];
@@ -1029,13 +1029,13 @@ fn build_synthetic_two_domain_anm_cif(
         // staggered grazing single-residue whiskers along ±x, ±y, ±z (15.5..19.0 A) so all
         // lowest 10 nonzero modes localize onto the whiskers (zero_modes == 6, max_kappa3=0.071,
         // max_kappa10=0.134 < 0.15).
-        for k in 0..42usize {
+        for (k, coord) in coords.iter_mut().enumerate().take(42) {
             let t = (k as f64 + 0.5) / 42.0;
             let y = 1.0 - 2.0 * t;
             let r_xy = (1.0 - y * y).max(0.0).sqrt();
             let theta = golden * (k as f64);
             let rad = if k < 16 { 3.2 } else { 6.8 };
-            coords[k] = [rad * r_xy * theta.cos(), rad * y, rad * r_xy * theta.sin()];
+            *coord = [rad * r_xy * theta.cos(), rad * y, rad * r_xy * theta.sin()];
         }
         coords[42] = [-15.5, 0.0, 0.0];
         coords[43] = [16.2, 0.0, 0.0];

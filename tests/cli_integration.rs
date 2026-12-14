@@ -803,7 +803,7 @@ fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
         for i in 0..10 {
             let a = (i as f64) * 1.745329;
             let ca = [1.8 * a.cos(), 1.8 * a.sin(), (i as f64) * 1.50];
-            pts.push(((i + 1) as i32, ca, [ca[0] + 1.45, ca[1], ca[2]]));
+            pts.push((i + 1, ca, [ca[0] + 1.45, ca[1], ca[2]]));
         }
         let pe = pts[9].1;
         let ps2 = [8.8, 0.0, 13.5];
@@ -814,12 +814,12 @@ fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
                 pe[1] + f * (ps2[1] - pe[1]) + 2.0 * (f * std::f64::consts::PI).sin(),
                 pe[2] + f * (ps2[2] - pe[2]) + 2.2 * (f * std::f64::consts::PI).sin(),
             ];
-            pts.push(((10 + t) as i32, ca, [ca[0], ca[1] + 1.45, ca[2]]));
+            pts.push((10 + t, ca, [ca[0], ca[1] + 1.45, ca[2]]));
         }
         for i in 0..10 {
             let a = (i as f64) * 1.745329;
             let ca = [7.0 + 1.8 * a.cos(), 1.8 * a.sin(), 13.5 - (i as f64) * 1.50];
-            pts.push(((15 + i) as i32, ca, [ca[0] - 1.45, ca[1], ca[2]]));
+            pts.push((15 + i, ca, [ca[0] - 1.45, ca[1], ca[2]]));
         }
         for (idx, &(seq, ca, cb)) in pts.iter().enumerate() {
             let b = if zero_b { 0.0 } else { 18.0 + ((idx as i32 - 12).abs() as f64) * 2.1 };
@@ -867,8 +867,7 @@ fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
         );
         let centers = [[0.0f64, 0.0], [5.8, 0.0], [2.9, 5.02]];
         let mut pts = Vec::new();
-        for h in 0..3usize {
-            let (cx, cy) = (centers[h][0], centers[h][1]);
+        for (h, &[cx, cy]) in centers.iter().enumerate() {
             let sx = if detach && h == 2 { 25.0 } else { 0.0 };
             for k in 0..12usize {
                 let a = (k as f64) * 1.745329;

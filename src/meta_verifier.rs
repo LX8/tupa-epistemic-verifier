@@ -257,15 +257,18 @@ fn meta_audit_crypto_jtms_citation_verifier() -> VerifierMetaAuditEntry {
     let cs5_mut_killed = (dot5 + 100) * (dot5 + 100) > nu5 * nv5;
 
     // (c) Tsallis q=2 Strict Properness (2pq - q^2 < p^2 for p != q)
-    let tsallis_ok = 2i128 * 70 * 40 - 40 * 40 < 70 * 70;
-    let tsallis_mut_killed = !(2i128 * 70 * 40 - 40 * 40 >= 70 * 70);
+    let (p_ts, q_ts): (i128, i128) = (70, 40);
+    let tsallis_lhs = 2 * p_ts * q_ts - q_ts * q_ts;
+    let tsallis_rhs = p_ts * p_ts;
+    let tsallis_ok = tsallis_lhs < tsallis_rhs;
+    let tsallis_mut_killed = tsallis_lhs < tsallis_rhs;
 
     // (d) Brier / Murphy Pooled-Bin Jensen Refinement Convexity
     let (n1, n2, o1, o2): (i128, i128, i128, i128) = (12, 8, 25, 75);
     let jen_lhs = (n1 * o1 + n2 * o2) * (n1 * o1 + n2 * o2);
     let jen_rhs = (n1 + n2) * (n1 * o1 * o1 + n2 * o2 * o2);
     let jensen_ok = jen_lhs <= jen_rhs && (jen_rhs - jen_lhs) == n1 * n2 * (o1 - o2) * (o1 - o2);
-    let jensen_mut_killed = !(jen_lhs > jen_rhs);
+    let jensen_mut_killed = jen_lhs <= jen_rhs;
 
     let pos_ok = sha_ok && active_ok && cite_clean_ok && orcid_clean_ok && quat_ok && cs5_ok && tsallis_ok && jensen_ok;
     let killed = usize::from(sha_flip_killed)

@@ -1564,7 +1564,7 @@ mod tests {
         let good = ppi_interface_plausibility_score(950.0, 0.72, -12.0, 0, 0, 0);
         let bad = ppi_interface_plausibility_score(220.0, 0.30, 4.0, 5, 12, 2);
         assert!(good > 0.85 && good <= 1.0, "good={good}");
-        assert!(bad >= 0.0 && bad < 0.05, "bad={bad}");
+        assert!((0.0..0.05).contains(&bad), "bad={bad}");
         assert_eq!(ppi_interface_plausibility_score(-1.0, 0.7, -5.0, 0, 0, 0), -1.0);
         assert_eq!(ppi_interface_plausibility_score(800.0, 1.5, -5.0, 0, 0, 0), -1.0);
         assert_eq!(ppi_interface_plausibility_score(f64::NAN, 0.7, -5.0, 0, 0, 0), -1.0);

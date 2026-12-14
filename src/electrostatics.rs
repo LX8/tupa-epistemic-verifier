@@ -624,7 +624,7 @@ pub fn audit_protein_electrostatics(
             _ => {}
         }
     }
-    for (_cid, (r_first, r_last)) in &chain_res_bounds {
+    for (r_first, r_last) in chain_res_bounds.values() {
         let first_pos = residues[*r_first]
             .atom_indices
             .iter()
@@ -1209,7 +1209,7 @@ mod tests {
         let good = protein_developability_score(0.10, 0.85, -0.25, 0.12, 2.5, 0.02);
         let bad = protein_developability_score(0.75, 2.40, 0.20, 0.80, 15.0, 0.50);
         assert!(good > 0.85 && good <= 1.0, "good={good}");
-        assert!(bad >= 0.0 && bad < 0.20, "bad={bad}");
+        assert!((0.0..0.20).contains(&bad), "bad={bad}");
         assert_eq!(protein_developability_score(-0.1, 0.8, -0.2, 0.1, 2.0, 0.0), -1.0);
         assert_eq!(protein_developability_score(0.1, 0.8, -0.2, 1.5, 2.0, 0.0), -1.0);
         assert_eq!(protein_developability_score(f64::NAN, 0.8, -0.2, 0.1, 2.0, 0.0), -1.0);

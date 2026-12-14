@@ -351,10 +351,8 @@ pub fn parse_mmcif_backbone_chain(
                         entry.plddt = b_val;
                     }
                 }
-                "C" => {
-                    if entry.c.is_none() {
-                        entry.c = Some([x, y, z]);
-                    }
+                "C" if entry.c.is_none() => {
+                    entry.c = Some([x, y, z]);
                 }
                 _ => {}
             }
@@ -418,7 +416,7 @@ pub fn audit_protein_backbone(residues: &[ProteinBackboneResidue]) -> ProteinPhy
     for i in 0..(n - 1) {
         if residues[i + 1].seq_id == residues[i].seq_id + 1 {
             let d = vec3_dist(residues[i].ca, residues[i + 1].ca);
-            if d > 4.2 || d < 2.7 {
+            if !(2.7..=4.2).contains(&d) {
                 ca_bond_breaks += 1;
             } else if d <= 3.2 {
                 cis_peptide_candidates += 1;
@@ -506,8 +504,7 @@ pub fn compare_model_vs_pdb_lddt_ca(
         let (mi, ri) = pairs[i];
         let m_ca_i = model[mi].ca;
         let r_ca_i = reference[ri].ca;
-        for j in (i + 1)..m {
-            let (mj, rj) = pairs[j];
+        for &(mj, rj) in &pairs[(i + 1)..m] {
             let d_ref = vec3_dist(r_ca_i, reference[rj].ca);
             let d_mod = vec3_dist(m_ca_i, model[mj].ca);
             let err = (d_mod - d_ref).abs();
@@ -946,15 +943,13 @@ pub fn audit_protein_ligand_clashes(
     let mut min_d = f64::INFINITY;
     for lat in ligand {
         for res in backbone {
-            for opt_pt in [res.n, Some(res.ca), res.c] {
-                if let Some(pt) = opt_pt {
-                    let d = vec3_dist(lat.pos, pt);
-                    if d < min_d {
-                        min_d = d;
-                    }
-                    if d < clash_threshold_angstrom {
-                        clashes += 1;
-                    }
+            for pt in [res.n, Some(res.ca), res.c].into_iter().flatten() {
+                let d = vec3_dist(lat.pos, pt);
+                if d < min_d {
+                    min_d = d;
+                }
+                if d < clash_threshold_angstrom {
+                    clashes += 1;
                 }
             }
         }
@@ -987,7 +982,7 @@ pub fn run_protein_severe_testing_battery(
 
     let alt_fold: Vec<ProteinBackboneResidue> = (0..24)
         .map(|i| ProteinBackboneResidue {
-            seq_id: (i as i32) + 1,
+            seq_id: i + 1,
             comp_id: *b"ALA",
             n: None,
             ca: [(i as f64) * 3.45, if i % 2 == 0 { 0.8 } else { -0.8 }, 0.0],
@@ -1381,8 +1376,8 @@ pub fn count_steric_clashes_ca_bruteforce(
     let mut clashes = 0usize;
     for i in 0..n {
         let ca_i = residues[i].ca;
-        for j in (i + 2)..n {
-            let ca_j = residues[j].ca;
+        for rj in residues.iter().skip(i + 2) {
+            let ca_j = rj.ca;
             let dx = ca_i[0] - ca_j[0];
             if dx.abs() >= cutoff_angstrom {
                 continue;
@@ -1914,7 +1909,7 @@ pub fn run_spatial_hpc_severe_testing_battery(
             _ => 60.0 + (k as f64) * 20.0,
         };
         wall_ref.push(ProteinBackboneResidue {
-            seq_id: (k as i32) + 1,
+            seq_id: k + 1,
             comp_id: *b"ALA",
             n: None,
             ca: [x, 0.0, 0.0],
@@ -2499,9 +2494,9 @@ fn jacobi_symmetric_eigen_4x4(mut a: [[f64; 4]; 4]) -> ([f64; 4], [[f64; 4]; 4])
     for _ in 0..40 {
         let (mut p, mut q) = (0usize, 1usize);
         let mut max_off = 0.0f64;
-        for i in 0..4 {
-            for j in (i + 1)..4 {
-                let val = a[i][j].abs();
+        for (i, row) in a.iter().enumerate() {
+            for (j, &cell) in row.iter().enumerate().skip(i + 1) {
+                let val = cell.abs();
                 if val > max_off {
                     max_off = val;
                     p = i;
@@ -2529,6 +2524,7 @@ fn jacobi_symmetric_eigen_4x4(mut a: [[f64; 4]; 4]) -> ([f64; 4], [[f64; 4]; 4])
         a[p][q] = 0.0;
         a[q][p] = 0.0;
 
+        #[allow(clippy::needless_range_loop)]
         for r in 0..4 {
             if r != p && r != q {
                 let arp = a[r][p];
@@ -2539,11 +2535,11 @@ fn jacobi_symmetric_eigen_4x4(mut a: [[f64; 4]; 4]) -> ([f64; 4], [[f64; 4]; 4])
                 a[q][r] = a[r][q];
             }
         }
-        for r in 0..4 {
-            let vrp = v[r][p];
-            let vrq = v[r][q];
-            v[r][p] = c * vrp - s * vrq;
-            v[r][q] = s * vrp + c * vrq;
+        for row in &mut v {
+            let vrp = row[p];
+            let vrq = row[q];
+            row[p] = c * vrp - s * vrq;
+            row[q] = s * vrp + c * vrq;
         }
     }
     ([a[0][0], a[1][1], a[2][2], a[3][3]], v)
@@ -2555,9 +2551,9 @@ fn jacobi_symmetric_eigen_3x3(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3])
     for _ in 0..35 {
         let (mut p, mut q) = (0usize, 1usize);
         let mut max_off = 0.0f64;
-        for i in 0..3 {
-            for j in (i + 1)..3 {
-                let val = a[i][j].abs();
+        for (i, row) in a.iter().enumerate() {
+            for (j, &cell) in row.iter().enumerate().skip(i + 1) {
+                let val = cell.abs();
                 if val > max_off {
                     max_off = val;
                     p = i;
@@ -2585,6 +2581,7 @@ fn jacobi_symmetric_eigen_3x3(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3])
         a[p][q] = 0.0;
         a[q][p] = 0.0;
 
+        #[allow(clippy::needless_range_loop)]
         for r in 0..3 {
             if r != p && r != q {
                 let arp = a[r][p];
@@ -2595,11 +2592,11 @@ fn jacobi_symmetric_eigen_3x3(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3])
                 a[q][r] = a[r][q];
             }
         }
-        for r in 0..3 {
-            let vrp = v[r][p];
-            let vrq = v[r][q];
-            v[r][p] = c * vrp - s * vrq;
-            v[r][q] = s * vrp + c * vrq;
+        for row in &mut v {
+            let vrp = row[p];
+            let vrq = row[q];
+            row[p] = c * vrp - s * vrq;
+            row[q] = s * vrp + c * vrq;
         }
     }
     ([a[0][0], a[1][1], a[2][2]], v)
@@ -2890,7 +2887,8 @@ pub fn compute_lddt_pli(
         all_tgt.push(rr.ca);
 
         let mut in_pocket = false;
-        let atom_pairs: [(Option<[f64; 3]>, Option<[f64; 3]>); 3] = [
+        type OptCoordPair = (Option<[f64; 3]>, Option<[f64; 3]>);
+        let atom_pairs: [OptCoordPair; 3] = [
             (mr.n, rr.n),
             (Some(mr.ca), Some(rr.ca)),
             (mr.c, rr.c),
@@ -3721,7 +3719,14 @@ pub fn enumerate_ligand_automorphisms(
     }
 
     // Refine vertex invariants with sorted neighbor element+degree multiset to prune backtracking
-    let sigs: Vec<(String, usize, Vec<(String, usize)>)> = (0..n)
+    type AtomGraphSig = (String, usize, Vec<(String, usize)>);
+    struct AutomorphismCtx<'a> {
+        n: usize,
+        adj: &'a [Vec<bool>],
+        sigs: &'a [AtomGraphSig],
+        max_out: usize,
+    }
+    let sigs: Vec<AtomGraphSig> = (0..n)
         .map(|u| {
             let mut ns: Vec<(String, usize)> = (0..n)
                 .filter(|&v| adj_mat[u][v])
@@ -3738,28 +3743,25 @@ pub fn enumerate_ligand_automorphisms(
 
     fn backtrack(
         u: usize,
-        n: usize,
-        adj: &[Vec<bool>],
-        sigs: &[(String, usize, Vec<(String, usize)>)],
+        ctx: &AutomorphismCtx<'_>,
         perm: &mut [usize],
         used: &mut [bool],
-        max_out: usize,
         out: &mut Vec<Vec<usize>>,
     ) {
-        if out.len() >= max_out {
+        if out.len() >= ctx.max_out {
             return;
         }
-        if u == n {
+        if u == ctx.n {
             out.push(perm.to_vec());
             return;
         }
-        for cand in 0..n {
-            if used[cand] || sigs[cand] != sigs[u] {
+        for cand in 0..ctx.n {
+            if used[cand] || ctx.sigs[cand] != ctx.sigs[u] {
                 continue;
             }
             let mut ok = true;
-            for prev in 0..u {
-                if adj[u][prev] != adj[cand][perm[prev]] {
+            for (prev, &p_prev) in perm.iter().enumerate().take(u) {
+                if ctx.adj[u][prev] != ctx.adj[cand][p_prev] {
                     ok = false;
                     break;
                 }
@@ -3767,17 +3769,23 @@ pub fn enumerate_ligand_automorphisms(
             if ok {
                 perm[u] = cand;
                 used[cand] = true;
-                backtrack(u + 1, n, adj, sigs, perm, used, max_out, out);
+                backtrack(u + 1, ctx, perm, used, out);
                 used[cand] = false;
                 perm[u] = usize::MAX;
-                if out.len() >= max_out {
+                if out.len() >= ctx.max_out {
                     return;
                 }
             }
         }
     }
 
-    backtrack(0, n, &adj_mat, &sigs, &mut perm, &mut used, max_automorphisms, &mut out);
+    let ctx = AutomorphismCtx {
+        n,
+        adj: &adj_mat,
+        sigs: &sigs,
+        max_out: max_automorphisms,
+    };
+    backtrack(0, &ctx, &mut perm, &mut used, &mut out);
     if out.is_empty() {
         out.push(identity);
     }
@@ -3820,7 +3828,8 @@ pub fn compute_symmetry_corrected_lddt_pli(
         all_tgt.push(rr.ca);
 
         let mut in_pocket = false;
-        let atom_pairs: [(Option<[f64; 3]>, Option<[f64; 3]>); 3] = [
+        type OptCoordPair = (Option<[f64; 3]>, Option<[f64; 3]>);
+        let atom_pairs: [OptCoordPair; 3] = [
             (mr.n, rr.n),
             (Some(mr.ca), Some(rr.ca)),
             (mr.c, rr.c),
@@ -3964,11 +3973,10 @@ pub fn run_symmetry_topology_severe_testing_battery(
     let r_ring = 1.40f64;
     let make_ring = |elems: [&str; 6], phase_shift: usize, buckle0: f64| -> Vec<NamedLigandAtom> {
         let mut out = Vec::with_capacity(6);
-        for k in 0..6 {
+        for (k, &el) in elems.iter().enumerate() {
             let slot = (k + phase_shift) % 6;
             let (sa, ca) = ((slot as f64) * core::f64::consts::FRAC_PI_3).sin_cos();
             let b = if k == 0 { buckle0 } else { 0.0 };
-            let el = elems[k];
             out.push(NamedLigandAtom {
                 atom_id: format!("{}{}", el, k + 1),
                 element: el.to_string(),
@@ -4182,7 +4190,7 @@ pub fn classify_capri_dockq(dockq: f64) -> CapriQuality {
 /// `1.0` for `d <= 5.0 A`, `exp(-2 * ((d - 5.0) / 4.28)^2)` for `5.0 < d <= 12.0 A`, `0.0` otherwise.
 #[inline]
 pub fn qs_contact_weight(dist_angstrom: f64) -> f64 {
-    if !dist_angstrom.is_finite() || dist_angstrom < 0.0 || dist_angstrom > 12.0 {
+    if !dist_angstrom.is_finite() || !(0.0..=12.0).contains(&dist_angstrom) {
         return 0.0;
     }
     if dist_angstrom <= 5.0 {
@@ -5552,8 +5560,7 @@ pub fn compare_nucleic_model_vs_ref(
     let mut total_pairs = 0u64;
     for a in 0..m {
         let (ma, ra) = pairs[a];
-        for b in (a + 1)..m {
-            let (mb, rb) = pairs[b];
+        for &(mb, rb) in &pairs[(a + 1)..m] {
             let d_ref_c3 = vec3_dist(reference[ra].c3_prime, reference[rb].c3_prime);
             if d_ref_c3 < inclusion_radius {
                 let err = (vec3_dist(model[ma].c3_prime, model[mb].c3_prime) - d_ref_c3).abs();
@@ -5666,10 +5673,11 @@ pub fn audit_protein_nucleic_interface(
     let mut clashes = 0usize;
     let mut min_dist = f64::INFINITY;
 
+    type OptCoordPair = (Option<[f64; 3]>, Option<[f64; 3]>);
     for &(mp_i, rp_i) in &prot_pairs {
         let mp = &mod_prot[mp_i];
         let rp = &ref_prot[rp_i];
-        let p_atoms: [(Option<[f64; 3]>, Option<[f64; 3]>); 3] = [
+        let p_atoms: [OptCoordPair; 3] = [
             (mp.n, rp.n),
             (Some(mp.ca), Some(rp.ca)),
             (mp.c, rp.c),
@@ -5677,7 +5685,7 @@ pub fn audit_protein_nucleic_interface(
         for &(mn_j, rn_j) in &na_pairs {
             let mn = &mod_na[mn_j];
             let rn = &ref_na[rn_j];
-            let na_anchors: [(Option<[f64; 3]>, Option<[f64; 3]>); 3] = [
+            let na_anchors: [OptCoordPair; 3] = [
                 (mn.p, rn.p),
                 (Some(mn.c3_prime), Some(rn.c3_prime)),
                 (mn.c1_prime, rn.c1_prime),
@@ -7115,7 +7123,7 @@ pub fn run_peptide_omega_and_assembly_shard_battery(
             ca_pos = next_ca;
             c_pos = next_c;
             out.push(ProteinBackboneResidue {
-                seq_id: (i as i32) + 1,
+                seq_id: i + 1,
                 comp_id: if i == 5 { res6_comp } else { *b"ALA" },
                 n: Some(n_pos), ca: ca_pos, c: Some(c_pos), plddt: 95.0,
             });
@@ -7281,8 +7289,8 @@ pub fn pdb_to_mmcif_normalized(pdb_src: &str) -> String {
     );
     let mut model_num: i32 = 1;
     for raw in pdb_src.lines() {
-        if raw.starts_with("MODEL") {
-            if let Some(tok) = raw[5..].split_whitespace().next() {
+        if let Some(rest) = raw.strip_prefix("MODEL") {
+            if let Some(tok) = rest.split_whitespace().next() {
                 if let Ok(m) = tok.parse::<i32>() {
                     model_num = m.max(1);
                 }
@@ -7500,7 +7508,7 @@ pub fn parse_ensemble_backbones(
             match atom_name {
                 "N" => if res.n.is_none() { res.n = Some([x, y, z]); },
                 "CA" => if res.ca.is_none() { res.ca = Some([x, y, z]); res.plddt = b_val; },
-                "C" => if res.c.is_none() { res.c = Some([x, y, z]); },
+                "C" if res.c.is_none() => { res.c = Some([x, y, z]); }
                 _ => {}
             }
         }
@@ -7698,7 +7706,7 @@ pub fn audit_conformational_ensemble(
                 best_lddt = Some(best_lddt.map_or(cmp.lddt_ca, |v| v.max(cmp.lddt_ca)));
             }
             if let Some(tm) = compute_tm_score_and_rmsd_ca(ch, ref_ch) {
-                if best_tm.map_or(true, |v| tm.tm_score > v) {
+                if best_tm.is_none_or(|v| tm.tm_score > v) {
                     best_tm = Some(tm.tm_score);
                     best_mid = Some(*mid);
                 }
@@ -7717,7 +7725,7 @@ pub fn audit_conformational_ensemble(
         _ => None,
     };
 
-    let state_a_ok = best_tm_state_a.map_or(true, |t| t >= 0.50);
+    let state_a_ok = best_tm_state_a.is_none_or(|t| t >= 0.50);
     let dual_ok = dual_state_recall_ok.unwrap_or(true);
     let ensemble_passed =
         models_physically_clean == k && !mode_collapse_detected && state_a_ok && dual_ok;
@@ -9423,8 +9431,7 @@ pub fn audit_hbond_and_sasa(
     }
     for a in 0..bridges.len() {
         let (i1, j1, p1) = bridges[a];
-        for b in (a + 1)..bridges.len() {
-            let (i2, j2, p2) = bridges[b];
+        for &(i2, j2, p2) in &bridges[(a + 1)..] {
             if p1 != p2 {
                 continue;
             }
@@ -9436,13 +9443,9 @@ pub fn audit_hbond_and_sasa(
                 (1..=2).contains(&di) && (-2..=-1).contains(&dj)
             };
             if linked {
-                for k in i1..=i2 {
-                    in_ladder[k] = true;
-                }
+                in_ladder[i1..=i2].fill(true);
                 let (jlo, jhi) = if j1 <= j2 { (j1, j2) } else { (j2, j1) };
-                for k in jlo..=jhi {
-                    in_ladder[k] = true;
-                }
+                in_ladder[jlo..=jhi].fill(true);
             }
         }
     }
@@ -9450,9 +9453,7 @@ pub fn audit_hbond_and_sasa(
     // Priority per Kabsch & Sander (1983): H > B/E > G > I > T > C
     for i in 1..n_res {
         if turn4[i - 1] && turn4[i] {
-            for k in i..=(i + 3).min(n_res - 1) {
-                ss[k] = b'H';
-            }
+            ss[i..=(i + 3).min(n_res - 1)].fill(b'H');
         }
     }
     for i in 0..n_res {
@@ -9466,36 +9467,37 @@ pub fn audit_hbond_and_sasa(
     }
     for i in 1..n_res {
         if turn3[i - 1] && turn3[i] {
-            for k in i..=(i + 2).min(n_res - 1) {
-                if ss[k] == b'C' {
-                    ss[k] = b'G';
+            for c in &mut ss[i..=(i + 2).min(n_res - 1)] {
+                if *c == b'C' {
+                    *c = b'G';
                 }
             }
         }
     }
     for i in 1..n_res {
         if turn5[i - 1] && turn5[i] {
-            for k in i..=(i + 4).min(n_res - 1) {
-                if ss[k] == b'C' {
-                    ss[k] = b'I';
+            for c in &mut ss[i..=(i + 4).min(n_res - 1)] {
+                if *c == b'C' {
+                    *c = b'I';
                 }
             }
         }
     }
     for i in 0..n_res {
+        let start = (i + 1).min(n_res);
         if turn3[i] {
-            for k in (i + 1)..=(i + 2).min(n_res - 1) {
-                if ss[k] == b'C' { ss[k] = b'T'; }
+            for c in &mut ss[start..(i + 3).min(n_res)] {
+                if *c == b'C' { *c = b'T'; }
             }
         }
         if turn4[i] {
-            for k in (i + 1)..=(i + 3).min(n_res - 1) {
-                if ss[k] == b'C' { ss[k] = b'T'; }
+            for c in &mut ss[start..(i + 4).min(n_res)] {
+                if *c == b'C' { *c = b'T'; }
             }
         }
         if turn5[i] {
-            for k in (i + 1)..=(i + 4).min(n_res - 1) {
-                if ss[k] == b'C' { ss[k] = b'T'; }
+            for c in &mut ss[start..(i + 5).min(n_res)] {
+                if *c == b'C' { *c = b'T'; }
             }
         }
     }
@@ -9845,7 +9847,8 @@ pub fn run_hbond_and_sasa_severe_testing_battery(
     allow_hbond_fault: bool,
     allow_sasa_elec_fault: bool,
 ) -> StructuralSevereTestReceipt {
-    let format_backbone_cif = |chains: &[(&str, &[(String, [f64; 3], [f64; 3], [f64; 3], [f64; 3])])],
+    type BackboneAtomTuple = (String, [f64; 3], [f64; 3], [f64; 3], [f64; 3]);
+    let format_backbone_cif = |chains: &[(&str, &[BackboneAtomTuple])],
                                extra_lines: &str|
      -> String {
         let mut s = String::from(
@@ -9883,7 +9886,7 @@ pub fn run_hbond_and_sasa_severe_testing_battery(
     };
 
     let attach_carbonyl_o = |chain: &[ProteinBackboneResidue], flip_o: bool, comp: &str|
-     -> Vec<(String, [f64; 3], [f64; 3], [f64; 3], [f64; 3])> {
+     -> Vec<BackboneAtomTuple> {
         let mut out = Vec::with_capacity(chain.len());
         let sign = if flip_o { 1.0 } else { -1.0 };
         for i in 0..chain.len() {
@@ -9937,7 +9940,7 @@ pub fn run_hbond_and_sasa_severe_testing_battery(
             let nca = nerf_place(ca_p, c_p, nn, l_nca, ang_cnca, 180.0);
             let nc = nerf_place(c_p, nn, nca, l_cac, ang_ncac, -139.0);
             n_p = nn; ca_p = nca; c_p = nc;
-            s1_bb.push(ProteinBackboneResidue { seq_id: (i as i32) + 1, comp_id: *b"VAL", n: Some(n_p), ca: ca_p, c: Some(c_p), plddt: 92.0 });
+            s1_bb.push(ProteinBackboneResidue { seq_id: i + 1, comp_id: *b"VAL", n: Some(n_p), ca: ca_p, c: Some(c_p), plddt: 92.0 });
         }
     }
     let s1 = attach_carbonyl_o(&s1_bb, false, "VAL");
@@ -9955,7 +9958,7 @@ pub fn run_hbond_and_sasa_severe_testing_battery(
         let pn = vec3_dot(p, e_n);
         [2.0 * pn * e_n[0] - p[0], 2.0 * pn * e_n[1] - p[1], 2.0 * pn * e_n[2] - p[2]]
     };
-    let build_sheet_pair = |extra_sep: f64| -> Vec<(String, [f64; 3], [f64; 3], [f64; 3], [f64; 3])> {
+    let build_sheet_pair = |extra_sep: f64| -> Vec<BackboneAtomTuple> {
         // Align rotated even S2[4].N directly facing even S1[2].O along +e_h at 2.90 + extra_sep A
         // (both O_S1[2]..N_S2[4] and O_S2[4]..N_S1[2] pair simultaneously in antiparallel beta-sheet!)
         let target_n4 = [
@@ -10162,8 +10165,8 @@ fn ring_centroid_and_normal(pts: &[[f64; 3]]) -> Option<([f64; 3], [f64; 3])> {
     let mut best_len = 0.0f64;
     for i in 0..pts.len() {
         let va = vec3_sub(pts[i], c);
-        for j in (i + 1)..pts.len() {
-            let vb = vec3_sub(pts[j], c);
+        for &pb in &pts[(i + 1)..] {
+            let vb = vec3_sub(pb, c);
             let cr = vec3_cross(va, vb);
             let l = vec3_norm(cr);
             if l > best_len {
@@ -10520,7 +10523,9 @@ pub fn audit_protein_ligand_interactions(
     }
 
     // Collect protein aromatic rings & cation centers inside the pocket
-    let mut pocket_res_atoms: BTreeMap<(String, i32, String), Vec<(&str, &str, [f64; 3])>> = BTreeMap::new();
+    type PocketResKey = (String, i32, String);
+    type PocketAtomRef<'a> = (&'a str, &'a str, [f64; 3]);
+    let mut pocket_res_atoms: BTreeMap<PocketResKey, Vec<PocketAtomRef<'_>>> = BTreeMap::new();
     for &pi in &pocket_indices {
         let pa = &prot_atoms[pi];
         pocket_res_atoms
@@ -10704,7 +10709,7 @@ pub fn audit_protein_ligand_interactions(
     for pr in &prot_rings {
         for (lc, ln, lname) in &lig_rings {
             let d_cc = vec3_dist(pr.centroid, *lc);
-            if d_cc > 5.50 || d_cc < 1.50 {
+            if !(1.50..=5.50).contains(&d_cc) {
                 continue;
             }
             let cos_th = vec3_dot(pr.normal, *ln).abs().clamp(0.0, 1.0);
@@ -10738,7 +10743,7 @@ pub fn audit_protein_ligand_interactions(
     for (ch, seq, comp, cname, cpos) in &prot_cations {
         for (lc, ln, lname) in &lig_rings {
             let d = vec3_dist(*cpos, *lc);
-            if d > 6.00 || d < 2.00 {
+            if !(2.00..=6.00).contains(&d) {
                 continue;
             }
             let u = vec3_sub(*cpos, *lc);
@@ -11068,8 +11073,7 @@ pub fn run_plif_and_covalent_severe_testing_battery(
 pub fn classify_relative_contact_order(rco: f64, mean_wcn: f64) -> i32 {
     if !rco.is_finite()
         || !mean_wcn.is_finite()
-        || rco < 0.05
-        || rco > 0.60
+        || !(0.05..=0.60).contains(&rco)
         || mean_wcn < 0.15
     {
         0
@@ -11402,11 +11406,11 @@ pub fn audit_structure_quality(
         b_vec[i] = residues[i].ca_b;
         let mut wcn = 0.0f64;
         let mut cn = 0usize;
-        for j in 0..n_res {
+        for (j, rj) in residues.iter().enumerate() {
             if i == j {
                 continue;
             }
-            let cj = residues[j].ca.unwrap();
+            let cj = rj.ca.unwrap();
             let d2 = (ci[0] - cj[0]).powi(2) + (ci[1] - cj[1]).powi(2) + (ci[2] - cj[2]).powi(2);
             if d2 > 1.0e-6 {
                 wcn += 1.0 / d2;
@@ -11591,14 +11595,14 @@ pub fn run_structure_quality_severe_testing_battery(
                 let z = (i as f64) * 3.80;
                 let ca = [0.0, 0.0, z];
                 let cb = [1.52, 0.0, z];
-                ca_pts.push(((i + 1) as i32, ca, cb));
+                ca_pts.push((i + 1, ca, cb));
             }
         } else {
             for i in 0..10 {
                 let ang = (i as f64) * 1.745329;
                 let ca = [1.8 * ang.cos(), 1.8 * ang.sin(), (i as f64) * 1.50];
                 let cb = [ca[0] + 1.45, ca[1], ca[2]];
-                ca_pts.push(((i + 1) as i32, ca, cb));
+                ca_pts.push((i + 1, ca, cb));
             }
             let p_end = ca_pts[9].1;
             let p_start2 = [7.0 + 1.8, 0.0, 13.5];
@@ -11610,19 +11614,19 @@ pub fn run_structure_quality_severe_testing_battery(
                     p_end[2] + frac * (p_start2[2] - p_end[2]) + 2.2 * (frac * std::f64::consts::PI).sin(),
                 ];
                 let cb = [ca[0], ca[1] + 1.45, ca[2]];
-                ca_pts.push(((10 + t) as i32, ca, cb));
+                ca_pts.push((10 + t, ca, cb));
             }
             for i in 0..10 {
                 let ang = (i as f64) * 1.745329;
                 let ca = [7.0 + 1.8 * ang.cos(), 1.8 * ang.sin(), 13.5 - (i as f64) * 1.50];
                 let cb = [ca[0] - 1.45, ca[1], ca[2]];
-                ca_pts.push(((15 + i) as i32, ca, cb));
+                ca_pts.push((15 + i, ca, cb));
             }
             if floating_tail {
                 for k in 0..6 {
                     let ca = [42.0 + (k as f64) * 3.80, 0.0, 0.0];
                     let cb = [ca[0], 1.50, 0.0];
-                    ca_pts.push(((25 + k) as i32, ca, cb));
+                    ca_pts.push((25 + k, ca, cb));
                 }
             }
         }
@@ -12081,7 +12085,7 @@ pub fn audit_gnm_dynamics(
     cutoff_angstrom: f64,
     mode_hint: Option<&str>,
 ) -> Option<GnmDynamicsReport> {
-    let cutoff = if cutoff_angstrom.is_finite() && cutoff_angstrom >= 4.0 && cutoff_angstrom <= 20.0 {
+    let cutoff = if cutoff_angstrom.is_finite() && (4.0..=20.0).contains(&cutoff_angstrom) {
         cutoff_angstrom
     } else {
         7.0
@@ -12273,9 +12277,7 @@ pub fn audit_gnm_dynamics(
     } else {
         // Fallback inverse-degree MSF approximation for giant >600-res chains
         let mut fake_eigs = vec![0.0f64; n];
-        for i in connected_components..n {
-            fake_eigs[i] = 1.0;
-        }
+        fake_eigs[connected_components.min(n)..n].fill(1.0);
         (fake_eigs, Vec::new())
     };
 
@@ -12458,8 +12460,7 @@ pub fn run_gnm_dynamics_severe_testing_battery(
         } else {
             // 3 packed antiparallel helices centered on an equilateral triangle (side 5.8 A)
             let centers = [[0.0f64, 0.0], [5.8, 0.0], [2.9, 5.02]];
-            for h in 0..3usize {
-                let (cx, cy) = (centers[h][0], centers[h][1]);
+            for (h, &[cx, cy]) in centers.iter().enumerate() {
                 let shift_x = if detach_helix3 && h == 2 { 25.0 } else { 0.0 };
                 for k in 0..12usize {
                     let a = (k as f64) * 1.745329;

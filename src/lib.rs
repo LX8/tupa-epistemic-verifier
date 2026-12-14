@@ -293,7 +293,6 @@ pub fn vovk_ctw_compress_rate_bpb(data: &[u8], dirichlet_alpha: f64) -> (f64, f6
     let ln2 = LN2;
     let alpha = dirichlet_alpha.clamp(0.01, 4.0);
     let mut order0_counts = [0u32; 256];
-    let mut order0_total: u64 = 0;
     let mut ctx_totals: std::collections::HashMap<u64, u32> = std::collections::HashMap::new();
     let mut sym_counts: std::collections::HashMap<u64, u32> = std::collections::HashMap::new();
 
@@ -313,8 +312,8 @@ pub fn vovk_ctw_compress_rate_bpb(data: &[u8], dirichlet_alpha: f64) -> (f64, f6
             w_norm[d] = (log_weights[d] - max_lw).exp();
             w_sum += w_norm[d];
         }
-        for d in 0..5 {
-            w_norm[d] /= w_sum;
+        for w in &mut w_norm {
+            *w /= w_sum;
         }
 
         let mut d_ctx_key = [0u64; 5];
@@ -327,7 +326,7 @@ pub fn vovk_ctw_compress_rate_bpb(data: &[u8], dirichlet_alpha: f64) -> (f64, f6
         }
 
         let mut p_d = [0.0f64; 5];
-        p_d[0] = ((order0_counts[sym] as f64) + alpha) / ((order0_total as f64) + 256.0 * alpha);
+        p_d[0] = ((order0_counts[sym] as f64) + alpha) / ((t as f64) + 256.0 * alpha);
         for d in 1..=4 {
             if t < d {
                 p_d[d] = p_d[d - 1];
@@ -357,11 +356,10 @@ pub fn vovk_ctw_compress_rate_bpb(data: &[u8], dirichlet_alpha: f64) -> (f64, f6
         }
 
         order0_counts[sym] += 1;
-        order0_total += 1;
-        for d in 1..=4 {
+        for (d, &ctx_key) in d_ctx_key.iter().enumerate().skip(1) {
             if t >= d {
-                *ctx_totals.entry(d_ctx_key[d]).or_insert(0) += 1;
-                let skey = d_ctx_key[d].wrapping_mul(257) ^ (sym as u64);
+                *ctx_totals.entry(ctx_key).or_insert(0) += 1;
+                let skey = ctx_key.wrapping_mul(257) ^ (sym as u64);
                 *sym_counts.entry(skey).or_insert(0) += 1;
             }
         }
@@ -710,7 +708,7 @@ pub fn audit_cmi_statement_fidelity(problem_id: &str, src: &str) -> CmiStatement
             let redefines_zeta = surface
                 .definitions
                 .iter()
-                .any(|d| d.to_ascii_lowercase().contains("riemannzeta") || d.to_ascii_lowercase() == "zeta");
+                .any(|d| d.to_ascii_lowercase().contains("riemannzeta") || d.eq_ignore_ascii_case("zeta"));
             if redefines_zeta {
                 flags.push("rh_custom_redefined_zeta_bypasses_mathlib_spec".to_string());
             }
@@ -2244,7 +2242,7 @@ fn check_vovk_weights_normalized(raw: &str) -> bool {
         let Ok(v) = val_str.parse::<f64>() else {
             return false;
         };
-        if !v.is_finite() || v < 0.0 || v > 1.0 {
+        if !v.is_finite() || !(0.0..=1.0).contains(&v) {
             return false;
         }
         sum += v;
