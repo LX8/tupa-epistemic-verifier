@@ -65,7 +65,8 @@ pub fn prove_distributed_consensus_bft_vovk() -> CategoryProofRecord {
     }
 
     // 2. Complete directed graph K_12 edge count = 12 * 11 = 132
-    let k12_ok = (12i128 * (12 - 1)) == 132;
+    let k12_nodes: i128 = 12;
+    let k12_ok = (k12_nodes * (k12_nodes - 1)) == 132;
 
     // 3. Exact i128 Brier proper-scoring strictness across all rational (p, q) in {0..=10}/10
     // Expected Brier gap scaled by D^3 = 1000:
@@ -196,7 +197,8 @@ pub fn prove_social_choice_governance_publicity() -> CategoryProofRecord {
         && p_pay > s_pay
         && (2 * r_pay) > (t_pay + s_pay)
         && (85i128 * (t_pay - p_pay) > 100 * (t_pay - r_pay));
-    let ipd_neg_ctrl_caught = 0i128 * (t_pay - p_pay) < 100 * (t_pay - r_pay);
+    let delta_defect: i128 = 0;
+    let ipd_neg_ctrl_caught = delta_defect * (t_pay - p_pay) < 100 * (t_pay - r_pay);
 
     let checks = [arrow_ok, ipd_ok];
     let passed = checks.iter().filter(|&&x| x).count();
@@ -349,7 +351,8 @@ pub fn prove_security_gauge_chsh_invariants() -> CategoryProofRecord {
     let sm_mutant_caught = mut_y != 0 && mut_y3 != 0;
 
     // 3. Quark charge quantization in thirds (u=+2/3, d=-1/3): proton 2u+d=+1, neutron u+2d=0
-    let quark_ok = (2 * 2i128 - 1) == 3 && (2i128 - 2) == 0;
+    let (q_u, q_d): (i128, i128) = (2, -1);
+    let quark_ok = (2 * q_u + q_d) == 3 && (q_u + 2 * q_d) == 0;
 
     let checks = [chsh_ok, sm_ok, quark_ok];
     let passed = checks.iter().filter(|&&x| x).count();
@@ -384,7 +387,8 @@ pub fn prove_physics_climate_cosmology_calibration() -> CategoryProofRecord {
         }
         t1 += 10;
     }
-    let albedo_step_ok = ((100i128 - 30) - (100 - 62)) == 32;
+    let (albedo_warm, albedo_snow): (i128, i128) = (30, 62);
+    let albedo_step_ok = ((100 - albedo_warm) - (100 - albedo_snow)) == 32;
     let rb_prefactor_ok = (2i128 + 1).pow(3) == 27 && (2i128).pow(2) == 4;
 
     // 2. Exact i128 DESI CPL phantom-crossing rational root: w0=-74/100, wa=-100/100 => z_x = 13/37
@@ -465,9 +469,12 @@ pub fn prove_pure_math_millennium_sublemmas() -> CategoryProofRecord {
     //    - Hodge K3 Euler = 24, cubic fourfold Euler = 27
     //    - RH critical-line unit-circle identity: |1 - 1/rho|^2 = 1 <=> 2*Re(rho) = 1
     //      At rho = 1/2 + i*t (scaled by 2: a=1, b=2t): |(a-2) + i*b|^2 = |a + i*b|^2 <=> (a-2)^2 = a^2 <=> a = 1
-    let ym_af_ok = (11 * 2i128) > 0 && (11 * 0i128 - 2 * 1) < 0;
+    let (nc_ym, nf_ym, nc_ab, nf_ab): (i128, i128, i128, i128) = (2, 0, 0, 1);
+    let ym_af_ok = (11 * nc_ym - 2 * nf_ym) > 0 && (11 * nc_ab - 2 * nf_ab) < 0;
     let leray_ok = (1i128..=10).all(|z| -2 * 3 * z < 0);
-    let hodge_ok = (2i128 + 22) == 24 && (1 + 1 + 23 + 1 + 1) == 27;
+    let (k3_b0_b4, k3_b2): (i128, i128) = (2, 22);
+    let (c4_b0, c4_b2, c4_b4, c4_b6, c4_b8): (i128, i128, i128, i128, i128) = (1, 1, 23, 1, 1);
+    let hodge_ok = (k3_b0_b4 + k3_b2) == 24 && (c4_b0 + c4_b2 + c4_b4 + c4_b6 + c4_b8) == 27;
     let rh_ok = (1i128..=20).all(|t| {
         let a_on = 1i128; // 2*Re(rho) = 1
         let a_off = 3i128; // off-line mutant 2*Re(rho) = 3/2

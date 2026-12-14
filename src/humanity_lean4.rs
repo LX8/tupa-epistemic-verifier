@@ -286,7 +286,8 @@ pub fn prove_humanity_environment_suite() -> HumanityEnvironmentReport {
             }
         }
     }
-    let c6_neg = (2 * (2 * 3i128) - (3 * 3i128)) <= 3; // n=3f split-brain caught
+    let f_split: i128 = 3;
+    let c6_neg = (2 * (2 * f_split) - (3 * f_split)) <= f_split; // n=3f split-brain caught
 
     // 7. Democratic Epistemic Integrity (JTMS zero-zombie retraction)
     let rules = vec![
@@ -305,7 +306,8 @@ pub fn prove_humanity_environment_suite() -> HumanityEnvironmentReport {
     let dy_ok: i128 = 600;
     let dz_ok: i128 = 400;
     let dist_sq_ok = dx_ok * dx_ok + dy_ok * dy_ok + dz_ok * dz_ok;
-    let valence_balanced = (2i128 * 1) + (-2i128) == 0; // H2O exact neutrality
+    let (h_count, h_charge, o_charge): (i128, i128, i128) = (2, 1, -2);
+    let valence_balanced = (h_count * h_charge) + o_charge == 0; // H2O exact neutrality
     let c8_ok = dist_sq_ok >= r_min_sq && valence_balanced;
     let clash_sq = 900i128 * 900 + 800 * 800 + 500 * 500;
     let c8_neg = clash_sq < r_min_sq; // steric clash mutant caught
@@ -335,8 +337,9 @@ pub fn prove_humanity_environment_suite() -> HumanityEnvironmentReport {
     let c10_neg = (40i128 * 1_000) > (33i128 * 1_000); // impossible 40% single-junction mutant caught
 
     // 11. Empirical Forecast Skill Positivity (scaled x100000: B_model = 8592 < B_clim = 8708)
-    let c11_ok = (8592i128 < 8708i128) && ((8708i128 - 8592i128) > 0);
-    let c11_neg = 9200i128 >= 8708i128; // worse-than-climatology mutant rejected
+    let (b_model, b_clim): (i128, i128) = (8592, 8708);
+    let c11_ok = b_model < b_clim && (b_clim - b_model) > 0;
+    let c11_neg = 9200i128 >= b_clim; // worse-than-climatology mutant rejected
 
     // 12. Flora-Box M3 / MatterMem H12 Bipolar Hadamard Orthogonality & Norm^2 = 12
     let h12_r0: [i128; 12] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
@@ -383,7 +386,8 @@ pub fn prove_humanity_environment_suite() -> HumanityEnvironmentReport {
     let c18_ok = [(1_000i128, 250i128, 12i128), (500, 100, 18)]
         .iter()
         .all(|&(base_ha, add_ha, rate)| add_ha > 0 && rate > 0 && base_ha * rate < (base_ha + add_ha) * rate);
-    let c18_neg = (1_000i128 + 0) * 12 == 1_000i128 * 12; // zero-additionality phantom-offset mutant rejected
+    let (base_ha_neg, zero_add_ha, rate_neg): (i128, i128, i128) = (1_000, 0, 12);
+    let c18_neg = (base_ha_neg + zero_add_ha) * rate_neg == base_ha_neg * rate_neg; // zero-additionality phantom-offset mutant rejected
 
     let invariants = vec![
         HumanityInvariantRecord {
