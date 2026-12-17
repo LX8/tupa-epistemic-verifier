@@ -3,7 +3,7 @@
 
 name: 'Tupã Epistemic Verifier'
 author: 'Lx8 Labs'
-description: 'Zero-dependency Rust fail-closed verifier for Lean 4 anti-leanslop & Challenge.lean locks, mmCIF/PDB biophysics, and 8-engine meta-verification.'
+description: 'Zero-dependency Rust verifier for Lean 4 anti-leanslop & Challenge.lean locks, 3D biophysics, and 180/180 checks.'
 branding:
   icon: 'shield'
   color: 'blue'
