@@ -2,7 +2,7 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24476043.svg)](https://doi.org/10.5281/zenodo.24476043) [![ORCID](https://img.shields.io/badge/ORCID-0009--0009--0139--3700-A6CE39)](https://orcid.org/0009-0009-0139-3700) [![CI](https://github.com/LX8/tupa-epistemic-verifier/actions/workflows/ci.yml/badge.svg)](https://github.com/LX8/tupa-epistemic-verifier/actions/workflows/ci.yml) [![REUSE status](https://img.shields.io/badge/REUSE-3.3%20compliant-2563eb)](./REUSE.toml)
 
-**A free, offline scientific fact-checker & zero-Mathlib Lean 4.34.1 theorem package running in pure Rust & WebAssembly — zero dependencies, zero cloud uploads, zero GPU required (`v0.18.0`, `GPL-3.0-or-later`).**
+**A free, offline scientific fact-checker, anti-"leanslop" Lean 4 CI verifier & zero-Mathlib Lean 4.34.1 theorem package running in pure Rust & WebAssembly — zero dependencies, zero cloud uploads, zero GPU required (`v0.19.0`, `GPL-3.0-or-later`).**
 
 **Lokale Open-Source-Prüfbank gegen KI-Halluzinationen, Zitationsfälschungen, fehlerhafte Proteinstrukturen und nicht-reproduzierbare Datenanalysen — ohne Cloud-Zwang, ohne GPU und ohne Datenabfluss.**
 
@@ -12,10 +12,10 @@
 
 AI models are great at sounding confident even when a math proof has a hidden shortcut or a 3D protein model breaks basic physics. **`tupa-epistemic-verifier`** acts like a strict, transparent lab scale on your own computer:
 
-1. **Catches shortcuts in AI math proofs & ships 192/192 zero-Mathlib Lean 4.34.1 kernel theorems:** Inspects Lean 4 formal proofs for hidden escape hatches (`sorry`, `admit`, unverified axioms) with automatic sibling `lean-toolchain` discovery, verifies that the problem statement wasn't silently rewritten, and ships a self-contained [`lean/`](./lean/) Lake package published by **Lx8 Labs** (`7` standalone modules · `192` kernel-checked theorems covering Humanity/Environment, Tupã Family Core, Epistemic Verifier Core, Clay Millennium frontier sub-lemmas [`0/6` solved], Open-Questions Physics & Nature [`0/155` closed], Online Learning/Safe-Testing/ACI, and Sovereign Systems Containment — `lake build` in `< 15 s`, `0` `sorry`, `0` custom axioms, with full author attributions in [`lean/RESEARCH_ATTRIBUTIONS.md`](./lean/RESEARCH_ATTRIBUTIONS.md) and [`lean/OPEN_QUESTIONS_AND_SOLUTIONS_CATALOG.md`](./lean/OPEN_QUESTIONS_AND_SOLUTIONS_CATALOG.md)).
+1. **Catches "leanslop" shortcuts in AI math proofs & ships 192/192 zero-Mathlib Lean 4.34.1 kernel theorems:** Recursively audits entire Lean 4 repositories (`audit-lean-project` + reusable GitHub Action `action.yml`) for hidden escape hatches (`sorry`, `admit`, `axiom`, `native_decide`, combined `@[inline, implemented_by]`, post-declaration `attribute [implemented_by]`, `@[csimp]`, `@[export]`, `Lean.ofReduceBool`/`ofReduceNat`/`trustCompiler`, `macro_rules`/`addDecl`/`initialize`) with automatic sibling `lean-toolchain` discovery, locks solution theorem signatures against a trusted `Challenge.lean` (`--challenge`), and ships a self-contained [`lean/`](./lean/) Lake package published by **Lx8 Labs** (`7` standalone modules · `192` kernel-checked theorems covering Humanity/Environment, Tupã Family Core, Epistemic Verifier Core, Clay Millennium frontier sub-lemmas [`0/6` solved], Open-Questions Physics & Nature [`0/155` closed], Online Learning/Safe-Testing/ACI, and Sovereign Systems Containment — `lake build` in `< 15 s`, `0` `sorry`, `0` custom axioms, with full author attributions in [`lean/RESEARCH_ATTRIBUTIONS.md`](./lean/RESEARCH_ATTRIBUTIONS.md) and [`lean/OPEN_QUESTIONS_AND_SOLUTIONS_CATALOG.md`](./lean/OPEN_QUESTIONS_AND_SOLUTIONS_CATALOG.md)).
 2. **Checks 3D protein & molecule models against real physics:** Reads standard `.cif` and `.pdb` files and tests geometry, stability, pockets, electrical charge, membranes, allostery, and 3D motion — offline, in milliseconds (validated on Dengue `2FOM`, Chagas `3KKU+B95`, and Leishmaniasis `2BFO+NDP`, honestly flagging real missing crystallographic loops).
-3. **Verifies the verifiers themselves (`8/8` engines · `172/172` adversarial mutants killed):** `verify-verifiers` runs an automated mutation gauntlet spanning biomolecular physics (`115`), Clay Millennium statement fidelity (`12`), Lean 4 trust boundaries, K₁₂ family mesh & Uirapuru publicity hygiene, exact-`i128` 6-arm findings, and Humanity/Environment invariants (`18`) to prove **100%** detection ($S_{\mathrm{Mayo}} = 1.0000$).
-4. **Runs anywhere with zero external crates:** 100% Rust standard library, native CLI + **`22/22` live WebAssembly (`wasm32`) exports** for browsers, and tamper-evident W3C RO-Crate `SHA-256` audit receipts.
+3. **Verifies the verifiers themselves (`8/8` engines · `180/180` adversarial mutants killed):** `verify-verifiers` runs an automated mutation gauntlet spanning biomolecular physics (`115`), Clay Millennium statement fidelity (`12`), Lean 4 anti-"leanslop" & Challenge-lock (`12`), K₁₂ family mesh & Uirapuru publicity hygiene, exact-`i128` 6-arm findings, and Humanity/Environment invariants (`18`) to prove **100%** detection ($S_{\mathrm{Mayo}} = 1.0000$).
+4. **Runs anywhere with zero external crates:** 100% Rust standard library (`0` `unsafe`), native CLI + **`23/23` live WebAssembly (`wasm32`) exports** for browsers, reusable GitHub Action ([`action.yml`](./action.yml)), and tamper-evident W3C RO-Crate `SHA-256` audit receipts.
 
 > New to verification concepts like *falsifiers* or *mutation testing*? Read our kid-friendly glossary at **[lx8labs.com/guide/](https://lx8labs.com/guide/)**.
 
@@ -25,9 +25,9 @@ AI models are great at sounding confident even when a math proof has a hidden sh
 
 - **Lean 4** proves *deductive mathematical theorems* (`∀ x, P(x)`) inside a minimal type-theory kernel. `tupa-epistemic-verifier` **uses** Lean 4 directly by shipping [`lean/`](./lean/) (`192/192` zero-Mathlib Lean `4.34.1` theorems, `0 sorry`, `0` custom axioms).
 - **`tupa-epistemic-verifier`** wraps the **trust boundary and real-world verification layer around Lean 4**:
-  1. **Audits Lean proofs for hidden cheats** (`sorry`, `admit`, custom `axiom`, `native_decide`, `@[extern]`, `unsafe`, `skipKernelTC`, `MVarId.assign`) and checks **statement fidelity** (`Statement.lean` alignment, `12/12` CMI mutants);
+  1. **Audits Lean proofs for hidden cheats** (`sorry`, `admit`, custom `axiom`, `native_decide`, combined `@[inline, implemented_by]`, post-declaration `attribute [implemented_by]`, `@[csimp]`, `@[extern]`, `unsafe`, `Lean.ofReduceBool`/`trustCompiler`, `skipKernelTC`, `MVarId.assign`, `macro_rules`/`addDecl`/`initialize`) and locks **statement fidelity** (`Challenge.lean` signature lock via `audit-lean-project --challenge`, `12/12` Lean + `12/12` CMI mutants);
   2. **Audits empirical scientific files** Lean cannot parse (`.cif`/`.pdb` 3D protein geometry, clashes, pockets, membranes, stability, electrostatics in milliseconds, offline in Rust/Wasm);
-  3. **Meta-verifies itself** with **`172/172` adversarial mutants** ($S_{\mathrm{Mayo}} = 1.0000$) and seals results into tamper-evident **W3C RO-Crate 1.1 `SHA-256`** audit receipts.
+  3. **Meta-verifies itself** with **`180/180` adversarial mutants** ($S_{\mathrm{Mayo}} = 1.0000$) and seals results into tamper-evident **W3C RO-Crate 1.1 `SHA-256`** audit receipts.
 
 See **[docs/TUPA_VS_LEAN4.md](./docs/TUPA_VS_LEAN4.md)** for the full side-by-side comparison table.
 
@@ -44,10 +44,20 @@ tupa-epistemic-verifier verify-verifiers
 
 **Option B — Build & run from source (only needs Rust — zero external downloads):**
 ```bash
-cargo test --release                          # runs all 55/55 release tests
-cargo run --release -- verify-verifiers       # proves 8/8 engines · 172/172 mutants caught
-cargo run --release -- prove-humanity         # runs 18/18 exact-i128 Humanity & Environment proofs
-cd lean && lake build                         # machine-checks all 192/192 zero-Mathlib Lean 4.34.1 theorems
+cargo test --release                                       # runs all 58/58 release tests
+cargo run --release -- verify-verifiers                    # proves 8/8 engines · 180/180 mutants caught
+cargo run --release -- audit-lean-project ./lean --json    # recursive anti-leanslop audit on 7 modules
+cargo run --release -- prove-humanity                      # runs 18/18 exact-i128 Humanity & Environment proofs
+cd lean && lake build                                      # machine-checks all 192/192 zero-Mathlib Lean 4.34.1 theorems
+```
+
+**Option C — Drop into any GitHub Actions workflow (`action.yml`):**
+```yaml
+- uses: LX8/tupa-epistemic-verifier@v0.19.0
+  with:
+    mode: audit-lean-project
+    target: ./my-lean-project
+    challenge: ./my-lean-project/Challenge.lean
 ```
 
 ---
@@ -56,21 +66,22 @@ cd lean && lake build                         # machine-checks all 192/192 zero-
 
 | Pillar | What it checks (plain words) | Key CLI commands |
 | :--- | :--- | :--- |
-| **1. AI Math & Lean 4 Proofs** | Catches hidden proof shortcuts (`sorry`, `admit`, `axiom`, `native_decide`, `@[extern]`, `unsafe`), auto-discovers `lean-toolchain`, checks `Statement.lean` alignment (`12/12` CMI mutants), and ships `192/192` zero-Mathlib Lean `4.34.1` theorems + full author attribution registry in [`lean/`](./lean/). | `audit-lean`, `audit-lean-statement`, `audit-cmi-statement`, `cmi-fidelity-selftest`, `prove-humanity`, `export-lean-humanity`, `prove-findings`, `riemann-audit` |
-| **2. Meta-Verification & Governance** | Verifies all `8/8` verification engines against `172/172` adversarial mutants ($S_{\mathrm{Mayo}} = 1.0000$), audits K₁₂ mesh Vovk weights, and gates Uirapuru publicity briefs (`Lx8 Labs`, `outbound=false`, zero PII/overclaims). | `verify-verifiers`, `audit-family-mesh`, `audit-publicity-brief` |
+| **1. AI Math & Lean 4 Proofs** | Catches "leanslop" proof shortcuts (`sorry`, `admit`, `axiom`, `native_decide`, combined/post-decl `implemented_by`, `@[csimp]`, `@[extern]`, `ofReduceBool`/`trustCompiler`, `macro_rules`/`addDecl`/`initialize`), locks `Challenge.lean` theorem signatures across whole repos (`audit-lean-project`), checks `Statement.lean` alignment (`12/12` Lean + `12/12` CMI mutants), and ships `192/192` zero-Mathlib Lean `4.34.1` theorems in [`lean/`](./lean/). | `audit-lean-project`, `audit-lean`, `audit-lean-statement`, `audit-cmi-statement`, `cmi-fidelity-selftest`, `prove-humanity`, `export-lean-humanity`, `prove-findings`, `riemann-audit` |
+| **2. Meta-Verification & Governance** | Verifies all `8/8` verification engines against `180/180` adversarial mutants ($S_{\mathrm{Mayo}} = 1.0000$), audits K₁₂ mesh Vovk weights, and gates Uirapuru publicity briefs (`Lx8 Labs`, `outbound=false`, zero PII/overclaims). | `verify-verifiers`, `audit-family-mesh`, `audit-publicity-brief` |
 | **3. 3D Proteins & Molecules** | Audits `.cif` and legacy `.pdb` structures for bond/angle chemistry, clashes, H-bonds, pockets, binding interactions, charge/aggregation, folding stability, membranes, allosteric hubs, and 3D motion (`115/115` mutants). | `inspect-mmcif`, `audit-protein`, `audit-chemistry`, `audit-hbond`, `audit-interactions`, `audit-quality`, `audit-dynamics`, `audit-pocket`, `audit-ppi`, `audit-electrostatics`, `audit-stability`, `audit-membrane`, `audit-allostery`, `audit-anm`, `audit-ensemble`, `audit-assembly` |
 | **4. Scoring, Receipts & Speed** | Calibrated probability scoring (`LogSumExp`, Tsallis-$q$), Vovk/CTW compression, Doyle truth maintenance, ISO 7064 ORCID checks, W3C RO-Crate 1.1 `SHA-256` manifests, and lock-free multi-core shard verification (`5.93×` on 6C/12T). | `compress`, `ro-crate`, `audit-shard`, `bench-spatial`, `bench-parallel` |
 
 ---
 
 <details>
-<summary><strong>All CLI Quickstart Commands (26 commands)</strong></summary>
+<summary><strong>All CLI Quickstart Commands (27 commands)</strong></summary>
 
 ```bash
 cargo test --release
 cargo run --release
 cargo run --release -- riemann-audit
-cargo run --release -- audit-lean-statement path/to/Statement.lean
+cargo run --release -- audit-lean-project ./lean --json
+cargo run --release -- audit-lean-statement path/to/Statement.lean --json
 cargo run --release -- structural-selftest
 cargo run --release -- bench-spatial --residues 1863
 cargo run --release -- bench-parallel --entries 48 --residues 1024
@@ -102,8 +113,8 @@ cargo run --release -- audit-shard path/to/models.cif --assembly --threads 4 --j
 <details>
 <summary><strong>Full Scientific Benchmarks, Wave 1–78 Physics Methods & Literature Citations (For Researchers)</strong></summary>
 
-### 1. Lean 4 Formal-Proof Soundness & Trust-Boundary Auditing
-Strips comments/strings, detects soundness holes (`sorry`, `admit`, `axiom`, `native_decide`, `@[extern]`, `unsafe`, `skipKernelTC`) and elaborator bypasses (`MVarId.assign`, `kexactB`, `kcopy`), extracts `Statement.lean` custom definitions/imports/SHA-256 for human mathematical alignment review, audits Clay Millennium statement fidelity (`12/12` CMI mutants), checks `lean-toolchain` advisories, and enforces multi-kernel (`leanprover/comparator` + `nanoda`) demarcation.
+### 1. Lean 4 Anti-"Leanslop", Challenge-Lock & Trust-Boundary Auditing
+Strips comments/strings, parses bracketed `@[...]` and post-declaration `attribute [...]` blocks, detects soundness/compiler-trust holes (`sorry`, `admit`, `axiom`, `native_decide`, combined/post-decl `implemented_by`, `@[csimp]`, `@[extern]`, `@[export]`, `unsafe`, `skipKernelTC`, `Lean.ofReduceBool`/`ofReduceNat`/`trustCompiler`) and elaborator bypasses (`MVarId.assign`, `kexactB`, `kcopy`, `macro_rules`, `addDecl`, `addAndCompile`, `initialize`), locks solution theorem signatures recursively against a trusted `Challenge.lean` (`audit-lean-project`), extracts `Statement.lean` custom definitions/imports/SHA-256 for human mathematical alignment review (`lsernau/grh-lean` entry boundary: `4` custom defs extracted in `1.12 ms`, `5/5` `Challenge.lean` theorems locked against `Main.lean` in `14.88 ms`), audits Clay Millennium statement fidelity (`12/12` CMI + `12/12` Lean mutants), checks `lean-toolchain` advisories, and enforces multi-kernel (`leanprover/comparator` + `nanoda`) demarcation.
 
 ### 2. Biomolecular & Biophysical Verification Suite (`.cif` / `.pdb` Bit-Identical Parity)
 - **3D ANM / pfANM Motion & Conformational Transitions (`audit-anm`, `src/anm.rs`):** Atilgan 2001 / Eyal 2006 $O(N)$ `SpatialVoxelGrid3D` $3N \times 3N$ Hessian & Yang–Song–Jernigan 2009 $r_{ij}^{-2}$ `--pfanm` with cache-contiguous BLAS-2 Householder+QL eigensolver, exact 6 rigid-body zero-mode nullity guard, Brüschweiler 1995 collectivity $\kappa_k$, Eyal $3 \times 3$ thermal ellipsoid anisotropy $A_i$, Hinsen 1998 deformation-energy hinges, and Tama & Sanejouand 2001 Horn-aligned `--target` overlap $\mathrm{CO}(m)$. Verified live on `4AKE↔1AKE` (`7.13 Å` RMSD: `I_1=0.799`, `CO(3)=0.852`, `CO(10)=0.966`, `r=+0.809`, `ρ=+0.840`, hinge `GLY10` `Z=+8.48`), `1GGG↔1WDN` (`CO(10)=0.942` in `4.56 s`), `1OMP↔1ANF` (`CO(10)=0.957`, hinge `TRP230` `Z=+8.00`), and `1UBQ` (`ρ=+0.701` in `155.8 ms`).
@@ -114,7 +125,7 @@ Strips comments/strings, detects soundness holes (`sorry`, `admit`, `axiom`, `na
 - **Reference-Free PPI Biophysics (`audit-ppi`, `src/ppi.rs`):** Lawrence–Colman 1993 Shape Complementarity $S_c$, Shrake–Rupley $\mathrm{BSA}_{\text{int}}$, Eisenberg–McLachlan 1986 / PDBePISA $\Delta^i G$, Fleming–Rose $\Delta\mathrm{BUNS}_{\text{int}}$, Jones–Thornton gap index. Verified on `1BRS` (`3/3` biological dimers separated from crystal contacts), `1HSG` (`1,816.9 Å²`, `Sc=0.522`), `4HHB`, `1VFB`, and `1UBQ` monomer (`0` interfaces `exit 2`).
 - **Blind 3D Pockets & Druggability (`audit-pocket`):** Hendlich 1997 LIGSITE 7-axis PSP enclosure, Connolly voxel grid, SiteMap/Fpocket/DoGSiteScorer $D \in [0,1]$. Verified Rank #1 recovery on `1HSG` (`DCC=0.483 Å`, `D=0.970`), `4TZK` (`D=0.965`), `6OIM` (`D=0.951`), `1CA2` (`D=0.870`), and `1UBQ` (`0` pockets).
 - **GNM Dynamics, Quality, H-Bonds, PLIF, Chemistry & Ensembles:** Bahar/Haliloglu 1997 `GNM` & Fiedler $\lambda_2$ (`audit-dynamics`), Plaxco `RCO` / Halle–Lin `WCN` / `pLDDT` (`audit-quality`), Kabsch–Sander DSSP + SASA + `BUNS` (`audit-hbond`), covalent/non-covalent `PLIF` + `BSA` + halogen bonds (`audit-interactions`), MolProbity `Cβ`/`χ1`/disulfides + CheckMyMetal BVS (`audit-chemistry`), IRLS Horn `SO(3)` ensembles (`audit-ensemble`), CASP15–16 `lDDT-PLI`/`BiSyRMSD`/`DockQ v2`/`QS-score`/`lDDT-RNA` + PoseBusters `PB-Valid` (`audit-assembly`, `audit-complex`, `audit-interface`, `audit-nucleic`, `audit-shard`).
-- **Performance & Provenance:** $O(N)$ flat-CSR `SpatialVoxelGrid3D` (`9.1×–16.8×` single-core speedup), lock-free `std::thread::scope` (`5.93×` on 6C/12T), W3C RO-Crate 1.1 manifests (`ro-crate`), **`46/46` release tests**, **`115/115` structural + `12/12` CMI mutants (`S_Mayo = 1.0000`)**, **`22/22` WASM C-ABI exports**.
+- **Performance & Provenance:** $O(N)$ flat-CSR `SpatialVoxelGrid3D` (`9.1×–16.8×` single-core speedup), lock-free `std::thread::scope` (`5.93×` on 6C/12T), W3C RO-Crate 1.1 manifests (`ro-crate`), **`58/58` release tests**, **`180/180` meta-verifier mutants (`115` structural + `12` CMI + `12` Lean 4 anti-leanslop + `41` governance/crypto/humanity, `S_Mayo = 1.0000`)**, **`23/23` WASM C-ABI exports**.
 
 </details>
 

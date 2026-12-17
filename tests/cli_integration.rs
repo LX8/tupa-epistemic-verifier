@@ -1170,3 +1170,82 @@ fn test_cli_audit_nucleic_and_ro_crate_fail_closed() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_cli_audit_lean_project_passes_clean_lake_pkg_and_kills_leanslop_and_drift() {
+    let lean_pkg = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("lean");
+    let ok = Command::new(bin_path())
+        .args(["audit-lean-project", lean_pkg.to_str().unwrap(), "--json"])
+        .output()
+        .expect("audit-lean-project on repo lean/");
+    let ok_out = String::from_utf8_lossy(&ok.stdout);
+    assert!(ok.status.success(), "repo lean/ audit failed: out={} err={}", ok_out, String::from_utf8_lossy(&ok.stderr));
+    assert!(ok_out.contains("\"schemaVersion\":\"TupaLeanProjectAuditV1\""), "got: {}", ok_out);
+    assert!(ok_out.contains("\"filesScanned\":7"), "got: {}", ok_out);
+    assert!(ok_out.contains("\"acceptedAsMachineVerified\":true"), "got: {}", ok_out);
+    assert!(!ok_out.contains("/Users/"), "PII path leaked in JSON: {}", ok_out);
+
+    // Negative controls: combined attribute bypass & Challenge.lean signature drift must fail closed exit 2
+    let dir = std::env::temp_dir().join("tupa_cli_lean_project_neg_test");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("lean-toolchain"), "leanprover/lean4:v4.34.1\n").unwrap();
+    fs::write(dir.join("Challenge.lean"), "theorem goal_id (n : Nat) : n = n := by sorry\n").unwrap();
+    fs::write(dir.join("src/Sol.lean"), "theorem goal_id (n : Nat) : n = n := rfl\n").unwrap();
+
+    let lock_pass = Command::new(bin_path())
+        .args([
+            "audit-lean-project",
+            dir.to_str().unwrap(),
+            "--challenge",
+            dir.join("Challenge.lean").to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .expect("challenge lock pass");
+    let lock_pass_out = String::from_utf8_lossy(&lock_pass.stdout);
+    assert!(lock_pass.status.success(), "expected pass: {}", lock_pass_out);
+    assert!(lock_pass_out.contains("\"lockOk\":true"), "got: {}", lock_pass_out);
+
+    // Mutant A: combined @[inline, implemented_by evil] bypass
+    fs::write(
+        dir.join("src/Sol.lean"),
+        "@[inline, implemented_by evil_fn]\ndef sneak : Nat := 0\ntheorem goal_id (n : Nat) : n = n := rfl\n",
+    )
+    .unwrap();
+    let bad_attr = Command::new(bin_path())
+        .args([
+            "audit-lean-project",
+            dir.to_str().unwrap(),
+            "--challenge",
+            dir.join("Challenge.lean").to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .expect("combined attr mutant");
+    let bad_attr_out = String::from_utf8_lossy(&bad_attr.stdout);
+    assert_eq!(bad_attr.status.code(), Some(2), "combined implemented_by must fail closed exit 2: {}", bad_attr_out);
+    assert!(bad_attr_out.contains("@[implemented_by]"), "got: {}", bad_attr_out);
+
+    // Mutant B: weakened hypothesis signature drift against Challenge.lean
+    fs::write(
+        dir.join("src/Sol.lean"),
+        "theorem goal_id (n : Nat) (h : False) : n = n := False.elim h\n",
+    )
+    .unwrap();
+    let bad_lock = Command::new(bin_path())
+        .args([
+            "audit-lean-project",
+            dir.to_str().unwrap(),
+            "--challenge",
+            dir.join("Challenge.lean").to_str().unwrap(),
+            "--json",
+        ])
+        .output()
+        .expect("challenge drift mutant");
+    let bad_lock_out = String::from_utf8_lossy(&bad_lock.stdout);
+    assert_eq!(bad_lock.status.code(), Some(2), "challenge signature drift must fail closed exit 2: {}", bad_lock_out);
+    assert!(bad_lock_out.contains("\"status\":\"REJECTED_CHALLENGE_LOCK_MISMATCH\""), "got: {}", bad_lock_out);
+
+    let _ = fs::remove_dir_all(&dir);
+}

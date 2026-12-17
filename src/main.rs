@@ -8,7 +8,7 @@ use tupa_epistemic_verifier::{
     adjudicate_lean4_submission_trust_boundary, align_named_ligand_atoms,
     audit_all_atom_chemistry, audit_all_to_all_family_mesh_json, audit_arm_snapshot_json, audit_binding_pockets, audit_cmi_statement_fidelity, audit_uirapuru_publicity_brief_json,
     audit_conformational_ensemble, audit_gnm_dynamics, audit_hbond_and_sasa,
-    audit_lean4_statement_surface, audit_macromolecular_assembly, audit_membrane_topology,
+    audit_lean4_project_dir, audit_lean4_statement_surface, audit_macromolecular_assembly, audit_membrane_topology,
     audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
     audit_mmcif_shard_stream_parallel, audit_nucleic_backbone, audit_peptide_omega_and_bonds,
     audit_posebusters_validity, audit_ppi_biophysics, audit_protein_allostery, audit_protein_anm,
@@ -79,14 +79,15 @@ fn print_help() {
     println!("  tupa-epistemic-verifier                              Run core epistemic self-check");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified] [--json]");
-    println!("  tupa-epistemic-verifier audit-lean-statement <Statement.lean>  Audit Statement.lean definition surface & human-alignment obligations");
+    println!("  tupa-epistemic-verifier audit-lean-project <dir> [--challenge <Challenge.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified] [--json]  Recursive anti-leanslop & Challenge.lean lock audit");
+    println!("  tupa-epistemic-verifier audit-lean-statement <Statement.lean> [--json]  Audit Statement.lean definition surface & human-alignment obligations");
     println!("  tupa-epistemic-verifier audit-cmi-statement <problem> <Statement.lean> [--json]  Audit Clay Millennium statement fidelity (arXiv:2610.08144 traps)");
     println!("  tupa-epistemic-verifier cmi-fidelity-selftest [--json]  Offline 12-mutant CMI statement-fidelity severe-testing battery across 6 open CMI problems");
     println!("  tupa-epistemic-verifier structural-selftest [--json] Offline Wave-56..78 severe-testing battery (115/115 mutants)");
     println!("  tupa-epistemic-verifier prove-findings [--json]      Exact-i128 6-category Tupã Family proof suite with fail-closed negative controls");
-    println!("  tupa-epistemic-verifier prove-humanity [--json]      Exact-i128 14-invariant Humanity & Environment proof suite + Lean 4.34.1 static audit");
+    println!("  tupa-epistemic-verifier prove-humanity [--json]      Exact-i128 18-invariant Humanity & Environment proof suite + Lean 4.34.1 static audit");
     println!("  tupa-epistemic-verifier export-lean-humanity <file>  Export pure Lean 4.34.1 HumanityEnvironmentInvariants.lean (0 sorry, 0 axiom, zero Mathlib)");
-    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 8 verifier engines (164/164 mutants, S_Mayo=1.0000)");
+    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 8 verifier engines (180/180 mutants, S_Mayo=1.0000)");
     println!("  tupa-epistemic-verifier audit-family-mesh [path] [--json]      Audit K12 Tupã Family mesh invariants, Vovk weights & zero-PII locks");
     println!("  tupa-epistemic-verifier audit-publicity-brief [path] [--json]  Audit Uirapuru publicity brief & campaigns for Lx8 Labs brand & epistemic locks");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
@@ -3363,6 +3364,7 @@ fn main() {
 
     if args.len() >= 3 && args[1] == "audit-lean-statement" {
         let path = &args[2];
+        let json_mode = has_flag(&args, "--json");
         let src = match fs::read_to_string(path) {
             Ok(s) => s,
             Err(e) => {
@@ -3372,32 +3374,173 @@ fn main() {
         };
         let audit = audit_lean4_statement_surface(&src);
         let static_ok = statement_surface_passes_static_gate(&audit);
-        println!("Tupã Epistemic Verifier v{} — Lean 4 Statement-Surface & Alignment Audit", VERSION);
-        println!("  File                 : {}", path);
-        println!("  SHA-256 (FIPS 180-4) : {}", audit.statement_sha256);
-        println!("  Imports ({})          : {:?}", audit.imports.len(), audit.imports);
-        println!("  Non-Mathlib Imports  : {:?}", audit.non_mathlib_imports);
-        println!("  Custom Defs ({})      : {:?}", audit.definitions.len(), audit.definitions);
-        println!("  Noncomputable Defs   : {:?}", audit.noncomputable_defs);
-        println!("  Theorems ({})         : {:?}", audit.theorems.len(), audit.theorems);
-        println!("  Declared Axioms      : {:?}", audit.declared_axioms);
-        println!(
-            "  Uses Classical / Sorry: classical={} · sorry_or_admit={}",
-            audit.uses_classical, audit.contains_sorry_or_admit
-        );
-        println!(
-            "  Gate Status          : {}",
-            if !static_ok {
-                "REJECTED_UNSOUND_STATEMENT"
-            } else if audit.human_alignment_review_required {
-                "STATIC_CLEAN_PENDING_HUMAN_STATEMENT_ALIGNMENT"
-            } else {
-                "STATIC_CLEAN"
-            }
-        );
-        println!("  Epistemic Scope      : Kernel replay proves logical entailment only; a human mathematician must verify every custom definition against the intended conjecture.");
-        println!("  Elapsed              : {:.2} µs", t0.elapsed().as_secs_f64() * 1e6);
+        let gate_status = if !static_ok {
+            "REJECTED_UNSOUND_STATEMENT"
+        } else if audit.human_alignment_review_required {
+            "STATIC_CLEAN_PENDING_HUMAN_STATEMENT_ALIGNMENT"
+        } else {
+            "STATIC_CLEAN"
+        };
+        let elapsed_us = t0.elapsed().as_secs_f64() * 1e6;
+        if json_mode {
+            let basename = std::path::Path::new(path)
+                .file_name()
+                .and_then(|f| f.to_str())
+                .unwrap_or(path);
+            let arr = |xs: &[String]| -> String {
+                xs.iter()
+                    .map(|s| format!("\"{}\"", json_escape(s)))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            };
+            println!(
+                "{{\"schemaVersion\":\"TupaLeanStatementSurfaceV1\",\"verifierVersion\":\"{}\",\"file\":\"{}\",\"statementSha256\":\"{}\",\"imports\":[{}],\"nonMathlibImports\":[{}],\"definitions\":[{}],\"noncomputableDefs\":[{}],\"theorems\":[{}],\"declaredAxioms\":[{}],\"usesClassical\":{},\"containsSorryOrAdmit\":{},\"humanAlignmentReviewRequired\":{},\"staticOk\":{},\"gateStatus\":\"{}\",\"elapsedUs\":{:.2}}}",
+                VERSION,
+                json_escape(basename),
+                audit.statement_sha256,
+                arr(&audit.imports),
+                arr(&audit.non_mathlib_imports),
+                arr(&audit.definitions),
+                arr(&audit.noncomputable_defs),
+                arr(&audit.theorems),
+                arr(&audit.declared_axioms),
+                audit.uses_classical,
+                audit.contains_sorry_or_admit,
+                audit.human_alignment_review_required,
+                static_ok,
+                gate_status,
+                elapsed_us
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — Lean 4 Statement-Surface & Alignment Audit", VERSION);
+            println!("  File                 : {}", path);
+            println!("  SHA-256 (FIPS 180-4) : {}", audit.statement_sha256);
+            println!("  Imports ({})          : {:?}", audit.imports.len(), audit.imports);
+            println!("  Non-Mathlib Imports  : {:?}", audit.non_mathlib_imports);
+            println!("  Custom Defs ({})      : {:?}", audit.definitions.len(), audit.definitions);
+            println!("  Noncomputable Defs   : {:?}", audit.noncomputable_defs);
+            println!("  Theorems ({})         : {:?}", audit.theorems.len(), audit.theorems);
+            println!("  Declared Axioms      : {:?}", audit.declared_axioms);
+            println!(
+                "  Uses Classical / Sorry: classical={} · sorry_or_admit={}",
+                audit.uses_classical, audit.contains_sorry_or_admit
+            );
+            println!("  Gate Status          : {}", gate_status);
+            println!("  Epistemic Scope      : Kernel replay proves logical entailment only; a human mathematician must verify every custom definition against the intended conjecture.");
+            println!("  Elapsed              : {:.2} µs", elapsed_us);
+        }
         if !static_ok {
+            std::process::exit(2);
+        }
+        return;
+    }
+
+    if args.len() >= 3 && args[1] == "audit-lean-project" {
+        let dir_path = &args[2];
+        let json_mode = has_flag(&args, "--json");
+        let challenge_path = flag_value(&args, "--challenge").map(std::path::Path::new);
+        let explicit_tc = flag_value(&args, "--toolchain");
+        let comp_ok = has_flag(&args, "--comparator-verified");
+        let nanoda_ok = has_flag(&args, "--nanoda-verified");
+
+        let rep = match audit_lean4_project_dir(
+            std::path::Path::new(dir_path),
+            challenge_path,
+            explicit_tc,
+            comp_ok,
+            nanoda_ok,
+        ) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("error: {}", e);
+                std::process::exit(1);
+            }
+        };
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+        if json_mode {
+            let arr = |xs: &[String]| -> String {
+                xs.iter()
+                    .map(|s| format!("\"{}\"", json_escape(s)))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            };
+            let files_json: Vec<String> = rep
+                .files
+                .iter()
+                .map(|f| {
+                    format!(
+                        "{{\"path\":\"{}\",\"sha256\":\"{}\",\"theoremCount\":{},\"unsoundTokens\":[{}],\"elabBypass\":[{}],\"mutualReflexiveInductiveHint\":{}}}",
+                        json_escape(&f.rel_path),
+                        f.sha256,
+                        f.theorem_count,
+                        arr(&f.unsound_tokens),
+                        arr(&f.elab_bypass_sites),
+                        f.mutual_reflexive_inductive_hint
+                    )
+                })
+                .collect();
+            let lock_json = match &rep.challenge_lock {
+                Some(l) => format!(
+                    "{{\"challengeSha256\":\"{}\",\"requiredTheorems\":{},\"matchedTheorems\":{},\"missingTheorems\":[{}],\"mismatchedTheorems\":[{}],\"lockOk\":{}}}",
+                    l.challenge_sha256,
+                    l.required_theorems,
+                    l.matched_theorems,
+                    arr(&l.missing_theorems),
+                    arr(&l.mismatched_theorems),
+                    l.lock_ok
+                ),
+                None => "null".to_string(),
+            };
+            println!(
+                "{{\"ok\":{},\"schemaVersion\":\"TupaLeanProjectAuditV1\",\"verifierVersion\":\"{}\",\"project\":\"{}\",\"toolchain\":\"{}\",\"toolchainAutoDetected\":{},\"filesScanned\":{},\"totalTheoremsFound\":{},\"unsoundFiles\":[{}],\"bypassFiles\":[{}],\"challengeLock\":{},\"status\":\"{}\",\"acceptedAsMachineVerified\":{},\"kernelRuntimeCveExposed\":{},\"requiresExternalKernelReplay\":{},\"reasons\":[{}],\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2},\"files\":[{}]}}",
+                rep.verdict.accepted_as_machine_verified,
+                VERSION,
+                json_escape(&rep.project_label),
+                json_escape(&rep.toolchain),
+                rep.toolchain_auto_detected,
+                rep.files_scanned,
+                rep.total_theorems_found,
+                arr(&rep.unsound_files),
+                arr(&rep.bypass_files),
+                lock_json,
+                rep.verdict.status,
+                rep.verdict.accepted_as_machine_verified,
+                rep.verdict.kernel_runtime_cve_exposed,
+                rep.verdict.requires_external_kernel_replay,
+                arr(&rep.verdict.reasons),
+                rep.receipt_sha256,
+                elapsed_ms,
+                files_json.join(",")
+            );
+        } else {
+            println!("Tupã Epistemic Verifier v{} — Lean 4 Project Anti-Leanslop & Challenge-Lock Audit", VERSION);
+            println!("  Project      : {} ({} .lean files · {} theorems)", rep.project_label, rep.files_scanned, rep.total_theorems_found);
+            println!(
+                "  Toolchain    : {}{}",
+                rep.toolchain,
+                if rep.toolchain_auto_detected { " (auto-detected)" } else { "" }
+            );
+            println!("  Unsound Files: {:?}", rep.unsound_files);
+            println!("  Bypass Files : {:?}", rep.bypass_files);
+            if let Some(ref l) = rep.challenge_lock {
+                println!(
+                    "  ChallengeLock: ok={} ({}/{} matched · missing={:?} · mismatched={:?} · sha256={})",
+                    l.lock_ok,
+                    l.matched_theorems,
+                    l.required_theorems,
+                    l.missing_theorems,
+                    l.mismatched_theorems,
+                    &l.challenge_sha256[..12]
+                );
+            }
+            println!("  ReceiptSHA256: {}", rep.receipt_sha256);
+            println!("  Verdict      : {} (accepted={})", rep.verdict.status, rep.verdict.accepted_as_machine_verified);
+            for r in &rep.verdict.reasons {
+                println!("  • {}", r);
+            }
+            println!("  Elapsed      : {:.2} ms", elapsed_ms);
+        }
+        if !rep.verdict.accepted_as_machine_verified {
             std::process::exit(2);
         }
         return;

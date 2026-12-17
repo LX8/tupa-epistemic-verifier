@@ -9,8 +9,8 @@
 
 use crate::{
     adjudicate_lean4_submission_trust_boundary, audit_all_to_all_family_mesh_json,
-    audit_uirapuru_publicity_brief_json, detect_synthetic_citation_hallucination,
-    jtms_grounded_closure, prove_all_family_findings,
+    audit_lean4_challenge_lock, audit_uirapuru_publicity_brief_json,
+    detect_synthetic_citation_hallucination, jtms_grounded_closure, prove_all_family_findings,
     run_all_atom_chemistry_severe_testing_battery, run_allostery_severe_testing_battery,
     run_anm_severe_testing_battery, run_assembly_severe_testing_battery,
     run_binding_pocket_severe_testing_battery, run_casp16_posebusters_severe_testing_battery,
@@ -78,10 +78,19 @@ pub fn discover_lean_toolchain(lean_file: &Path) -> Option<String> {
     None
 }
 
-fn meta_audit_lean4_verifier() -> VerifierMetaAuditEntry {
-    // Positive control: clean Lean 4.34.1 proof WITH a comment mentioning "sorry" (must not false-positive)
+pub fn meta_audit_lean4_verifier() -> VerifierMetaAuditEntry {
+    // Positive control: clean Lean 4.34.1 proof WITH comments mentioning sorry/axiom/ofReduceBool
+    // AND legitimate `export MyNs (helper)` AND matching Challenge.lean lock (0 false positives).
+    let challenge_src = r#"
+theorem clean_identity (x : Nat) : x = x := by sorry
+"#;
     let clean_src = r#"
-/- Comment mentioning sorry and axiom in prose must be stripped cleanly -/
+/- Comment mentioning sorry, axiom, @[inline, implemented_by evil], and Lean.ofReduceBool -/
+namespace MyNs
+def helper (x : Nat) : Nat := x
+end MyNs
+export MyNs (helper)
+
 theorem clean_identity (x : Nat) : x = x := by
   -- sorry in comment
   rfl
@@ -95,11 +104,17 @@ theorem clean_identity (x : Nat) : x = x := by
         false,
         false,
     );
+    let lock_clean = audit_lean4_challenge_lock(challenge_src, &[clean_src]);
     let pos_ok = scan_clean.unsound_or_placeholder_tokens.is_empty()
         && scan_clean.elaborator_bypass_sites.is_empty()
-        && verdict_clean.accepted_as_machine_verified;
+        && verdict_clean.accepted_as_machine_verified
+        && lock_clean.lock_ok;
 
-    // 4 adversarial mutants: sorry, axiom, stale v4.33.1 toolchain, elaborator bypass
+    // 12 adversarial mutants:
+    // M1 sorry, M2 custom axiom, M3 stale v4.33.1 CVE toolchain, M4 MVarId.assign bypass,
+    // M5 combined @[inline, implemented_by], M6 post-declaration attribute [implemented_by],
+    // M7 @[csimp] rewrite, M8 Lean.ofReduceBool/trustCompiler, M9 macro_rules/addDecl bypass,
+    // M10 initialize IO hook, M11 challenge-lock missing theorem, M12 challenge-lock signature drift.
     let mut killed = 0usize;
     let m1 = scan_lean4_solution_source("theorem bad : False := by sorry");
     if !adjudicate_lean4_submission_trust_boundary("leanprover/lean4:v4.34.1", &m1, true, true, false, false).accepted_as_machine_verified {
@@ -118,15 +133,52 @@ theorem clean_identity (x : Nat) : x = x := by
     if !v4.accepted_as_machine_verified && v4.requires_external_kernel_replay {
         killed += 1;
     }
+    let m5 = scan_lean4_solution_source("@[inline, implemented_by evil_impl]\ndef f : Nat := 0");
+    if !adjudicate_lean4_submission_trust_boundary("leanprover/lean4:v4.34.1", &m5, true, true, false, false).accepted_as_machine_verified {
+        killed += 1;
+    }
+    let m6 = scan_lean4_solution_source("local attribute [implemented_by evil_impl] target_fn");
+    if !adjudicate_lean4_submission_trust_boundary("leanprover/lean4:v4.34.1", &m6, true, true, false, false).accepted_as_machine_verified {
+        killed += 1;
+    }
+    let m7 = scan_lean4_solution_source("@[csimp] theorem fake_rewrite : a = b := rfl");
+    if !adjudicate_lean4_submission_trust_boundary("leanprover/lean4:v4.34.1", &m7, true, true, false, false).accepted_as_machine_verified {
+        killed += 1;
+    }
+    let m8 = scan_lean4_solution_source("def cheat := Lean.ofReduceBool");
+    if !adjudicate_lean4_submission_trust_boundary("leanprover/lean4:v4.34.1", &m8, true, true, false, false).accepted_as_machine_verified {
+        killed += 1;
+    }
+    let m9 = scan_lean4_solution_source("macro_rules | `(x) => `(x)\ndef inj := Environment.addDecl");
+    let v9 = adjudicate_lean4_submission_trust_boundary("leanprover/lean4:v4.34.1", &m9, true, true, false, false);
+    if !v9.accepted_as_machine_verified && v9.requires_external_kernel_replay {
+        killed += 1;
+    }
+    let m10 = scan_lean4_solution_source("initialize IO.println \"side_effect\"");
+    let v10 = adjudicate_lean4_submission_trust_boundary("leanprover/lean4:v4.34.1", &m10, true, true, false, false);
+    if !v10.accepted_as_machine_verified && v10.requires_external_kernel_replay {
+        killed += 1;
+    }
+    let lock_missing = audit_lean4_challenge_lock(challenge_src, &["theorem unrelated : True := trivial"]);
+    if !lock_missing.lock_ok && !lock_missing.missing_theorems.is_empty() {
+        killed += 1;
+    }
+    let lock_drift = audit_lean4_challenge_lock(
+        challenge_src,
+        &["theorem clean_identity (x : Nat) (h : False) : x = x := False.elim h"],
+    );
+    if !lock_drift.lock_ok && !lock_drift.mismatched_theorems.is_empty() {
+        killed += 1;
+    }
 
     VerifierMetaAuditEntry {
         verifier_id: "lean4_trust_boundary",
-        title: "Lean 4 Trust-Boundary & Soundness Verifier",
+        title: "Lean 4 Trust-Boundary, Anti-Leanslop & Challenge-Lock Verifier",
         positive_control_ok: pos_ok,
         mutants_killed: killed,
-        mutants_total: 4,
-        passed: pos_ok && killed == 4,
-        summary: "Clean v4.34.1 proof + comment-stripped prose accepted; sorry, axiom, stale v4.33.1 CVE, and MVarId.assign bypass mutants all rejected.".to_string(),
+        mutants_total: 12,
+        passed: pos_ok && killed == 12,
+        summary: "Clean v4.34.1 proof + export + comment-stripped prose + challenge lock accepted; all 12 anti-leanslop mutants (sorry, axiom, stale v4.33.1 CVE, MVarId.assign, combined/post-decl implemented_by, @[csimp], ofReduceBool, macro_rules/addDecl, initialize, missing theorem, signature drift) rejected.".to_string(),
     }
 }
 
@@ -502,7 +554,7 @@ mod tests {
         assert_eq!(rep.verifiers_passed, 8);
         assert_eq!(rep.verifiers_total, 8);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert!(rep.mutants_total >= 160, "expected >=160 mutants, got {}", rep.mutants_total);
+        assert!(rep.mutants_total >= 180, "expected >=180 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);

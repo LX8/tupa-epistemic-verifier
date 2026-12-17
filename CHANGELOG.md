@@ -8,9 +8,24 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 All notable changes to `tupa-epistemic-verifier` are documented in this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), FSFE [REUSE 3.3](https://reuse.software/), and Mayo severe-testing power $S_{\mathrm{Mayo}} = 1.0000$ across planted negative-control mutants.
 
-## [Unreleased] — 2026-12-09
+## [0.19.0] — 2026-12-17
 
 ### Added
+- **Anti-"Leanslop" Lean 4 Attribute/Compiler Scanner Hardening (`src/lib.rs`, `src/meta_verifier.rs`):**
+  - Added balanced bracket attribute-block parser (`extract_lean4_attribute_blocks`) closing real soundness-scanner bypasses: combined attributes (`@[inline, implemented_by evil]`), spaced attributes (`@[ extern "c" ]`), post-declaration attribute commands (`attribute [implemented_by evil] fn`, `local attribute [csimp] lem`), `@[csimp]` compiler rewrites, and `@[export]` C-symbol attributes (without false-positiving legitimate Lean 4 `export Namespace (ident)` statements).
+  - Added detection for compiler-trust axioms (`Lean.ofReduceBool`, `Lean.ofReduceNat`, `Lean.trustCompiler`) and elaborator/metaprogramming bypasses (`macro_rules`, `addDecl`, `addAndCompile`, and line-leading `initialize` / `builtin_initialize` IO hooks).
+  - Expanded `lean4_trust_boundary` in `verify-verifiers` from `4 → 12` adversarial mutants, lifting the 8-engine meta-verifier to **`180/180` mutants killed ($S_{\mathrm{Mayo}} = 1.0000$)** with zero false positives.
+- **Whole-Repository `Challenge.lean` Signature-Lock & Recursive Project Auditor (`audit_lean4_challenge_lock`, `audit_lean4_project_dir`, CLI `audit-lean-project`):**
+  - Added `extract_lean4_theorem_signatures` (with delimiter-depth tracking for default-value binders like `(x : Nat := 0)` and `namespace`/`section` qualification) and `audit_lean4_challenge_lock` to fail closed (`exit 2`, `REJECTED_CHALLENGE_LOCK_MISMATCH`) on dropped theorems, renamed stubs, weakened conclusions, or vacuous-hypothesis statement drift.
+  - Added `audit-lean-project <dir> [--challenge <Challenge.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified] [--json]` skipping `.lake`/`.git`/`target`/`build`/`node_modules`, auto-discovering `lean-toolchain`, excluding `--challenge` from solution scans, and emitting content-addressed `TupaLeanProjectAuditV1` SHA-256 receipts (`34.07 ms` on bundled `lean/` `7` modules).
+  - Added `--json` output mode (`TupaLeanStatementSurfaceV1`) to `audit-lean-statement` and refined CMI `RH-2` zeta-redefinition detection so canonical `Prop` wrappers (`RiemannZetaZerosOnLine` in live `lsernau/grh-lean/grh/src/Statements.lean`) pass without false positives while still killing `def riemannZeta` redefinitions.
+  - Live empirical entry-boundary audit of `lsernau/grh-lean`: `grh/src/Statements.lean` (`SHA-256 79ef7ca776e4...`, `1.12 ms`, `Mathlib`-only imports, `4` custom defs extracted, `STATIC_CLEAN_PENDING_HUMAN_STATEMENT_ALIGNMENT`) and `grh/Challenge.lean` vs. `grh/src/Main.lean` (`leanprover/lean4:v4.35.0`, `5/5` theorems locked in `14.88 ms`).
+- **Reusable Composite GitHub Action (`action.yml`) & 23rd Live WebAssembly C-ABI Export:**
+  - Added zero-external-dependency root `action.yml` (`LX8/tupa-epistemic-verifier@v0.19.0`) with strict `env:` input isolation, `$GITHUB_STEP_SUMMARY` reporting, and REUSE 3.3 SPDX coverage (`REUSE.toml`).
+  - Added `wasm_lean4_trust_boundary_selftest` (`23/23` WASM C-ABI exports, `0` `unsafe`, `wasm_verifier_version_hex() = 0x0013_0000`, `58/58` release tests passing, `0` clippy warnings).
+- **JOSS Paper Parity Fix (`paper/paper.md`):**
+  - Updated `paper/paper.md` from `50/50` to the live `192/192` zero-Mathlib Lean `4.34.1` theorem count across `7` modules, `v0.19.0`, `180/180` mutants, `23/23` WASM exports, and `lsernau/grh-lean` empirical audit receipts.
+- **Included from 2026-12-09 (first released in `v0.19.0`):**
 - **Expanded Zero-Mathlib Lean `4.34.1` Lake Package Published by Lx8 Labs (`50 → 192` Kernel-Checked Theorems Across `7` Standalone Modules):**
   - Added `lean/MillenniumFrontierSublemmas.lean` (`25` theorems, `7` zero-axiom — exact finite sub-lemmas & barrier witnesses across all 6 open Clay Millennium frontiers [`0/6` solved] plus $E_8$/Leech sphere packing, Petersen/Ramanujan expanders, $A_5$ simplicity, Fullerene Euler topology, RSA-143, Quadratic Reciprocity, ML-KEM/Kyber LWE margin, and Kraft–McMillan coding; `MILLENNIUM_FRONTIER_KERNEL_RECEIPT.json`).
   - Added `lean/OpenQuestionsPhysicsAndNature.lean` (`71` theorems, `18` zero-axiom — Mermin–Peres contextuality, Steane `[[7,1,3]]`, Wootters–Zurek no-cloning, Knill–Laflamme Singleton, Christodoulou–Ruffini Kerr, Hawking area, Lorentz/Minkowski, Kepler/Laplace, Schwarzschild, Friedmann, Eddington, Decca/Skrotskii, Pauli/Clifford, 4-channel chiral anomalies, Veltman electroweak non-cancellation, Gibbs, Bragg, Betz $16/27$, Carnot, Darcy, Kirchhoff, Hardy–Weinberg/Wahlund, Fisher, Kleiber, Michaelis–Menten, Simpson, Lindeman, SIR, and WHO/civil/aerospace/maritime safety envelopes; `OPENQ_PHYSICS_NATURE_KERNEL_RECEIPT.json`).

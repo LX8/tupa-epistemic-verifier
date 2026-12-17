@@ -1,0 +1,202 @@
+# SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: 'Tupã Epistemic Verifier'
+author: 'Lx8 Labs'
+description: 'Zero-dependency Rust fail-closed verifier for Lean 4 anti-leanslop & Challenge.lean locks, mmCIF/PDB biophysics, and 8-engine meta-verification.'
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  mode:
+    description: 'Verification mode: audit-lean-project, audit-lean, audit-lean-statement, audit-cmi-statement, audit-assembly, or verify-verifiers'
+    required: false
+    default: 'audit-lean-project'
+  target:
+    description: 'Target Lean project directory, .lean file, or .cif/.pdb structure path'
+    required: false
+    default: '.'
+  challenge:
+    description: 'Optional trusted Challenge.lean specification path for audit-lean-project signature locking'
+    required: false
+    default: ''
+  statement:
+    description: 'Optional Statement.lean path for audit-lean'
+    required: false
+    default: ''
+  problem:
+    description: 'Clay Millennium problem id (for audit-cmi-statement: riemann, navier-stokes, yang-mills, p-vs-np, bsd, hodge)'
+    required: false
+    default: ''
+  toolchain:
+    description: 'Optional Lean toolchain override (auto-discovered from lean-toolchain when omitted)'
+    required: false
+    default: ''
+  comparator-verified:
+    description: 'Set to true only after independent leanprover/comparator kernel replay passed'
+    required: false
+    default: 'false'
+  nanoda-verified:
+    description: 'Set to true only after independent nanoda kernel replay passed'
+    required: false
+    default: 'false'
+  json:
+    description: 'Emit machine-readable JSON receipt (true/false)'
+    required: false
+    default: 'true'
+  receipt-out:
+    description: 'Optional path to write the verifier receipt output'
+    required: false
+    default: ''
+
+outputs:
+  exit-code:
+    description: 'Exit code from tupa-epistemic-verifier (0 = pass, 2 = fail-closed rejection, 1 = usage/IO error)'
+    value: ${{ steps.run-verifier.outputs.exit_code }}
+  status:
+    description: 'Parsed status or verdict string from JSON output (when --json is enabled)'
+    value: ${{ steps.run-verifier.outputs.status }}
+  receipt-sha256:
+    description: 'Content-addressed FIPS 180-4 SHA-256 receipt digest (when available)'
+    value: ${{ steps.run-verifier.outputs.receipt_sha256 }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Build zero-dependency tupa-epistemic-verifier binary
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        BIN="$ACTION_PATH/target/release/tupa-epistemic-verifier"
+        if [ ! -x "$BIN" ]; then
+          cargo build --release --manifest-path "$ACTION_PATH/Cargo.toml"
+        fi
+
+    - name: Execute fail-closed verification gate
+      id: run-verifier
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_MODE: ${{ inputs.mode }}
+        INPUT_TARGET: ${{ inputs.target }}
+        INPUT_CHALLENGE: ${{ inputs.challenge }}
+        INPUT_STATEMENT: ${{ inputs.statement }}
+        INPUT_PROBLEM: ${{ inputs.problem }}
+        INPUT_TOOLCHAIN: ${{ inputs.toolchain }}
+        INPUT_COMP: ${{ inputs.comparator-verified }}
+        INPUT_NANODA: ${{ inputs.nanoda-verified }}
+        INPUT_JSON: ${{ inputs.json }}
+        INPUT_RECEIPT_OUT: ${{ inputs.receipt-out }}
+      run: |
+        set -uo pipefail
+        BIN="$ACTION_PATH/target/release/tupa-epistemic-verifier"
+        CMD=("$BIN")
+
+        case "$INPUT_MODE" in
+          audit-lean-project)
+            CMD+=("audit-lean-project" "$INPUT_TARGET")
+            if [ -n "$INPUT_CHALLENGE" ]; then
+              CMD+=("--challenge" "$INPUT_CHALLENGE")
+            fi
+            if [ -n "$INPUT_TOOLCHAIN" ]; then
+              CMD+=("--toolchain" "$INPUT_TOOLCHAIN")
+            fi
+            if [ "$INPUT_COMP" = "true" ]; then
+              CMD+=("--comparator-verified")
+            fi
+            if [ "$INPUT_NANODA" = "true" ]; then
+              CMD+=("--nanoda-verified")
+            fi
+            if [ "$INPUT_JSON" = "true" ]; then
+              CMD+=("--json")
+            fi
+            ;;
+          audit-lean)
+            CMD+=("audit-lean" "$INPUT_TARGET")
+            if [ -n "$INPUT_STATEMENT" ]; then
+              CMD+=("--statement" "$INPUT_STATEMENT")
+            fi
+            if [ -n "$INPUT_TOOLCHAIN" ]; then
+              CMD+=("--toolchain" "$INPUT_TOOLCHAIN")
+            fi
+            if [ "$INPUT_COMP" = "true" ]; then
+              CMD+=("--comparator-verified")
+            fi
+            if [ "$INPUT_NANODA" = "true" ]; then
+              CMD+=("--nanoda-verified")
+            fi
+            if [ "$INPUT_JSON" = "true" ]; then
+              CMD+=("--json")
+            fi
+            ;;
+          audit-lean-statement)
+            CMD+=("audit-lean-statement" "$INPUT_TARGET")
+            if [ "$INPUT_JSON" = "true" ]; then
+              CMD+=("--json")
+            fi
+            ;;
+          audit-cmi-statement)
+            if [ -z "$INPUT_PROBLEM" ]; then
+              echo "::error::inputs.problem is required for mode=audit-cmi-statement"
+              exit 1
+            fi
+            CMD+=("audit-cmi-statement" "$INPUT_PROBLEM" "$INPUT_TARGET")
+            if [ "$INPUT_JSON" = "true" ]; then
+              CMD+=("--json")
+            fi
+            ;;
+          audit-assembly)
+            CMD+=("audit-assembly" "$INPUT_TARGET")
+            if [ "$INPUT_JSON" = "true" ]; then
+              CMD+=("--json")
+            fi
+            ;;
+          verify-verifiers)
+            CMD+=("verify-verifiers")
+            if [ "$INPUT_JSON" = "true" ]; then
+              CMD+=("--json")
+            fi
+            ;;
+          *)
+            echo "::error::Unsupported mode '$INPUT_MODE'"
+            exit 1
+            ;;
+        esac
+
+        OUT_FILE="$(mktemp)"
+        "${CMD[@]}" > "$OUT_FILE"
+        EC=$?
+        cat "$OUT_FILE"
+
+        if [ -n "$INPUT_RECEIPT_OUT" ]; then
+          mkdir -p "$(dirname "$INPUT_RECEIPT_OUT")"
+          cp "$OUT_FILE" "$INPUT_RECEIPT_OUT"
+        fi
+
+        STATUS="UNKNOWN"
+        SHA=""
+        if [ "$INPUT_JSON" = "true" ] && command -v jq >/dev/null 2>&1; then
+          STATUS="$(jq -r '.status // .gateStatus // (if .allVerifiersOk == true then "ALL_VERIFIERS_OK" elif .passed == true then "PASSED" elif .ok == true then "PASSED" else "FAILED" end)' "$OUT_FILE" 2>/dev/null || echo "UNKNOWN")"
+          SHA="$(jq -r '.receiptSha256 // .metaReceiptSha256 // .statementSha256 // .statement_sha256 // ""' "$OUT_FILE" 2>/dev/null || echo "")"
+        fi
+
+        {
+          echo "exit_code=$EC"
+          echo "status=$STATUS"
+          echo "receipt_sha256=$SHA"
+        } >> "$GITHUB_OUTPUT"
+
+        {
+          echo "### Tupã Epistemic Verifier (\`$INPUT_MODE\`)"
+          echo "- **Exit code:** \`$EC\`"
+          echo "- **Status:** \`$STATUS\`"
+          if [ -n "$SHA" ]; then
+            echo "- **Receipt SHA-256:** \`$SHA\`"
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"
+
+        rm -f "$OUT_FILE"
+        exit "$EC"

@@ -691,7 +691,7 @@ pub fn audit_cmi_statement_fidelity(problem_id: &str, src: &str) -> CmiStatement
                 flags.push("ns_missing_3d_positive_viscosity_or_incompressibility".to_string());
             }
         }
-        "riemann" | "rh" => {
+        "riemann" | "rh" | "riemann_hypothesis" | "riemann-hypothesis" => {
             // Trap RH-1: Truncated critical-strip height or weakened real-part bound (0 < Re(s) < 1 instead of Re(s) = 1/2).
             let truncated = lower.contains("s.im <")
                 || lower.contains("|s.im| <")
@@ -704,11 +704,17 @@ pub fn audit_cmi_statement_fidelity(problem_id: &str, src: &str) -> CmiStatement
             if truncated || !has_half {
                 flags.push("rh_truncated_height_or_missing_critical_line_half".to_string());
             }
-            // Trap RH-2: Local custom redefinition of riemannZeta instead of Mathlib's canonical definition.
-            let redefines_zeta = surface
-                .definitions
-                .iter()
-                .any(|d| d.to_ascii_lowercase().contains("riemannzeta") || d.eq_ignore_ascii_case("zeta"));
+            // Trap RH-2: Local custom redefinition of riemannZeta instead of Mathlib's canonical definition
+            // (must not false-positive on Prop wrappers like `RiemannZetaZerosOnLine` that call Mathlib's `riemannZeta`).
+            let redefines_zeta = surface.definitions.iter().any(|d| {
+                let dl = d.to_ascii_lowercase();
+                dl == "riemannzeta"
+                    || dl == "zeta"
+                    || dl.ends_with(".riemannzeta")
+                    || dl.ends_with("_riemannzeta")
+                    || dl.starts_with("myriemannzeta")
+                    || dl.starts_with("fakeriemannzeta")
+            });
             if redefines_zeta {
                 flags.push("rh_custom_redefined_zeta_bypasses_mathlib_spec".to_string());
             }
@@ -1052,55 +1058,155 @@ fn contains_ident_word(haystack: &str, word: &str) -> bool {
     false
 }
 
-/// Scans an untrusted Lean 4 solution module (outside the trusted `Challenge.lean` spec).
-pub fn scan_lean4_solution_source(src: &str) -> LeanSourceStaticScan {
-    let stripped = strip_lean4_comments_and_strings(src);
-    // Also strip comments while retaining quoted tactic syntax names (e.g. `elab "kexactB"`)
+fn strip_lean4_comments_keep_strings(src: &str) -> String {
     let mut no_comments = String::with_capacity(src.len());
-    {
-        let bytes = src.as_bytes();
-        let mut i = 0usize;
-        let mut block_depth = 0usize;
-        let mut in_line = false;
-        while i < bytes.len() {
-            if in_line {
-                if bytes[i] == b'\n' {
-                    in_line = false;
-                    no_comments.push('\n');
-                }
-                i += 1;
-                continue;
+    let bytes = src.as_bytes();
+    let mut i = 0usize;
+    let mut block_depth = 0usize;
+    let mut in_line = false;
+    let mut in_string = false;
+    while i < bytes.len() {
+        if in_line {
+            if bytes[i] == b'\n' {
+                in_line = false;
+                no_comments.push('\n');
             }
-            if block_depth > 0 {
-                if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'-' {
-                    block_depth += 1;
-                    i += 2;
-                    continue;
-                }
-                if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'/' {
-                    block_depth -= 1;
-                    i += 2;
-                    no_comments.push(' ');
-                    continue;
-                }
-                i += 1;
-                continue;
-            }
-            if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'-' {
-                in_line = true;
-                i += 2;
-                continue;
-            }
+            i += 1;
+            continue;
+        }
+        if block_depth > 0 {
             if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'-' {
-                block_depth = 1;
+                block_depth += 1;
                 i += 2;
                 continue;
+            }
+            if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'/' {
+                block_depth -= 1;
+                i += 2;
+                no_comments.push(' ');
+                continue;
+            }
+            if bytes[i] == b'\n' {
+                no_comments.push('\n');
+            }
+            i += 1;
+            continue;
+        }
+        if in_string {
+            if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                no_comments.push(bytes[i] as char);
+                let next_ch = src[i + 1..].chars().next().unwrap_or(' ');
+                no_comments.push(next_ch);
+                i += 1 + next_ch.len_utf8();
+                continue;
+            }
+            if bytes[i] == b'"' {
+                in_string = false;
             }
             let ch = src[i..].chars().next().unwrap_or(' ');
             no_comments.push(ch);
             i += ch.len_utf8();
+            continue;
         }
+        if i + 1 < bytes.len() && bytes[i] == b'-' && bytes[i + 1] == b'-' {
+            in_line = true;
+            i += 2;
+            continue;
+        }
+        if i + 1 < bytes.len() && bytes[i] == b'/' && bytes[i + 1] == b'-' {
+            block_depth = 1;
+            i += 2;
+            continue;
+        }
+        if bytes[i] == b'"' {
+            in_string = true;
+        }
+        let ch = src[i..].chars().next().unwrap_or(' ');
+        no_comments.push(ch);
+        i += ch.len_utf8();
     }
+    no_comments
+}
+
+/// Extracts bracketed attribute payloads from comment/string-stripped Lean 4 source:
+/// handles both `@[ ... ]` (including combined/spaced forms like `@[inline, implemented_by f]`)
+/// and post-declaration `attribute [ ... ]` (`local`/`scoped attribute [ ... ]`).
+pub fn extract_lean4_attribute_blocks(stripped: &str) -> Vec<&str> {
+    let bytes = stripped.as_bytes();
+    let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'\'';
+    let mut blocks = Vec::new();
+    let mut i = 0usize;
+
+    let scan_bracket_block = |start_bracket: usize| -> Option<(&str, usize)> {
+        if start_bracket >= bytes.len() || bytes[start_bracket] != b'[' {
+            return None;
+        }
+        let mut depth = 0usize;
+        let mut j = start_bracket;
+        while j < bytes.len() {
+            match bytes[j] {
+                b'[' => depth += 1,
+                b']' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some((&stripped[start_bracket + 1..j], j + 1));
+                    }
+                }
+                _ => {}
+            }
+            j += 1;
+        }
+        Some((&stripped[start_bracket + 1..], bytes.len()))
+    };
+
+    while i < bytes.len() {
+        // Pattern 1: `@[` ... `]`
+        if i + 1 < bytes.len() && bytes[i] == b'@' && bytes[i + 1] == b'[' {
+            if let Some((payload, next_i)) = scan_bracket_block(i + 1) {
+                blocks.push(payload);
+                i = next_i;
+                continue;
+            }
+        }
+        // Pattern 2: standalone `attribute` keyword followed by whitespace and `[` ... `]`
+        const KW: &[u8] = b"attribute";
+        if i + KW.len() < bytes.len()
+            && &bytes[i..i + KW.len()] == KW
+            && (i == 0 || !is_ident(bytes[i - 1]))
+            && !is_ident(bytes[i + KW.len()])
+        {
+            let mut k = i + KW.len();
+            while k < bytes.len() && bytes[k].is_ascii_whitespace() {
+                k += 1;
+            }
+            if k < bytes.len() && bytes[k] == b'[' {
+                if let Some((payload, next_i)) = scan_bracket_block(k) {
+                    blocks.push(payload);
+                    i = next_i;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+    blocks
+}
+
+fn push_unique(vec: &mut Vec<String>, item: &str) {
+    if !vec.iter().any(|existing| existing == item) {
+        vec.push(item.to_string());
+    }
+}
+
+/// Scans an untrusted Lean 4 solution module (outside the trusted `Challenge.lean` spec).
+/// Catches placeholder/axiom/compiler-trust tokens, combined or post-declaration attribute
+/// escapes (`@[inline, implemented_by ...]`, `attribute [implemented_by ...]`, `@[extern]`,
+/// `@[csimp]`, `@[export]` without false-positiving bare `export Namespace (ident)`), and
+/// elaborator/metaprogramming bypasses (`MVarId.assign`, `kexactB`, `kcopy`, `elab`, `run_cmd`,
+/// `run_tac`, `partial def`, `macro_rules`, `addDecl`, `addAndCompile`, `initialize`).
+pub fn scan_lean4_solution_source(src: &str) -> LeanSourceStaticScan {
+    let stripped = strip_lean4_comments_and_strings(src);
+    let no_comments = strip_lean4_comments_keep_strings(src);
 
     let mut unsound = Vec::new();
     for kw in [
@@ -1113,31 +1219,64 @@ pub fn scan_lean4_solution_source(src: &str) -> LeanSourceStaticScan {
         "native_decide",
         "skipKernelTC",
         "unsafe",
+        "ofReduceBool",
+        "ofReduceNat",
+        "trustCompiler",
     ] {
         if contains_ident_word(&stripped, kw) {
-            unsound.push(kw.to_string());
+            push_unique(&mut unsound, kw);
         }
     }
-    for attr in ["@[extern", "@[implemented_by", "debug.skipKernelTC"] {
-        if stripped.contains(attr) {
-            unsound.push(attr.to_string());
+    for block in extract_lean4_attribute_blocks(&stripped) {
+        for (attr_kw, label) in [
+            ("extern", "@[extern]"),
+            ("implemented_by", "@[implemented_by]"),
+            ("csimp", "@[csimp]"),
+            ("export", "@[export]"),
+        ] {
+            if contains_ident_word(block, attr_kw) {
+                push_unique(&mut unsound, label);
+            }
         }
+    }
+    if stripped.contains("debug.skipKernelTC") {
+        push_unique(&mut unsound, "debug.skipKernelTC");
     }
 
     let mut bypass = Vec::new();
-    for meta_kw in ["MVarId.assign", "kexactB", "kcopy", "run_cmd", "run_tac"] {
+    for meta_kw in [
+        "MVarId.assign",
+        "kexactB",
+        "kcopy",
+        "run_cmd",
+        "run_tac",
+        "macro_rules",
+        "addDecl",
+        "addAndCompile",
+    ] {
         if contains_ident_word(&stripped, meta_kw)
             || stripped.contains(meta_kw)
             || no_comments.contains(&format!("\"{}\"", meta_kw))
         {
-            bypass.push(meta_kw.to_string());
+            push_unique(&mut bypass, meta_kw);
         }
     }
     if contains_ident_word(&stripped, "elab") {
-        bypass.push("elab".to_string());
+        push_unique(&mut bypass, "elab");
     }
     if stripped.contains("partial def ") {
-        bypass.push("partial def".to_string());
+        push_unique(&mut bypass, "partial def");
+    }
+    for raw_line in stripped.lines() {
+        let trimmed = strip_leading_lean_attributes(raw_line).trim_start();
+        if trimmed == "initialize"
+            || trimmed.starts_with("initialize ")
+            || trimmed == "builtin_initialize"
+            || trimmed.starts_with("builtin_initialize ")
+        {
+            push_unique(&mut bypass, "initialize");
+            break;
+        }
     }
 
     let mutual_reflexive = stripped.contains("mutual") && stripped.contains("inductive ");
@@ -1146,6 +1285,564 @@ pub fn scan_lean4_solution_source(src: &str) -> LeanSourceStaticScan {
         elaborator_bypass_sites: bypass,
         mutual_reflexive_inductive_hint: mutual_reflexive,
     }
+}
+
+/// Extracted Lean 4 theorem/lemma (or challenge axiom) signature normalized for deterministic
+/// challenge-lock comparison across `Challenge.lean` and solution modules.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeanTheoremSignature {
+    pub name: String,
+    pub qualified_name: String,
+    pub is_axiom: bool,
+    pub normalized_signature: String,
+}
+
+fn normalize_lean_signature(raw: &str) -> String {
+    let mut collapsed = String::with_capacity(raw.len());
+    let mut prev_ws = true;
+    for ch in raw.chars() {
+        if ch.is_ascii_whitespace() {
+            if !prev_ws {
+                collapsed.push(' ');
+                prev_ws = true;
+            }
+        } else {
+            collapsed.push(ch);
+            prev_ws = false;
+        }
+    }
+    let trimmed = collapsed.trim();
+    let mut out = String::with_capacity(trimmed.len());
+    let chars: Vec<char> = trimmed.chars().collect();
+    for (idx, &ch) in chars.iter().enumerate() {
+        if ch == ' ' {
+            let prev = if idx > 0 { Some(chars[idx - 1]) } else { None };
+            let next = chars.get(idx + 1).copied();
+            if matches!(prev, Some('(' | '[' | '{')) || matches!(next, Some(')' | ']' | '}' | ',')) {
+                continue;
+            }
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn is_lean_toplevel_command_start(line: &str) -> bool {
+    let t = strip_leading_lean_attributes(line).trim_start();
+    if t.is_empty() {
+        return false;
+    }
+    if t.starts_with('#') {
+        return true;
+    }
+    let first = t.split_whitespace().next().unwrap_or("");
+    matches!(
+        first,
+        "theorem"
+            | "lemma"
+            | "def"
+            | "abbrev"
+            | "axiom"
+            | "structure"
+            | "inductive"
+            | "class"
+            | "instance"
+            | "namespace"
+            | "section"
+            | "end"
+            | "import"
+            | "open"
+            | "set_option"
+            | "variable"
+            | "universe"
+            | "attribute"
+            | "private"
+            | "protected"
+            | "noncomputable"
+            | "local"
+            | "scoped"
+            | "partial"
+            | "unsafe"
+            | "mutual"
+    )
+}
+
+/// Extracts theorem/lemma signatures (and optionally `axiom` target specs for `Challenge.lean`)
+/// with balanced delimiter tracking so default-value binders like `(x : Nat := 0)` do not
+/// prematurely terminate the signature before the outer `:=`.
+pub fn extract_lean4_theorem_signatures(src: &str, include_axioms: bool) -> Vec<LeanTheoremSignature> {
+    let no_comments = strip_lean4_comments_keep_strings(src);
+    let bytes = no_comments.as_bytes();
+    let mut sigs = Vec::new();
+    let mut scope_stack: Vec<Option<String>> = Vec::new();
+
+    let mut line_start = 0usize;
+    while line_start < bytes.len() {
+        let line_end = no_comments[line_start..]
+            .find('\n')
+            .map(|rel| line_start + rel)
+            .unwrap_or(bytes.len());
+        let raw_line = &no_comments[line_start..line_end];
+        let trimmed = strip_leading_lean_attributes(raw_line).trim_start();
+        let tokens: Vec<&str> = trimmed.split_whitespace().collect();
+
+        if !tokens.is_empty() {
+            if tokens[0] == "namespace" && tokens.len() >= 2 {
+                if let Some(ns) = clean_lean_decl_ident(tokens[1]) {
+                    scope_stack.push(Some(ns));
+                }
+            } else if tokens[0] == "section" {
+                scope_stack.push(None);
+            } else if tokens[0] == "end" {
+                scope_stack.pop();
+            } else {
+                let mut idx = 0usize;
+                while idx < tokens.len()
+                    && matches!(
+                        tokens[idx],
+                        "private" | "protected" | "local" | "scoped" | "noncomputable" | "partial" | "unsafe"
+                    )
+                {
+                    idx += 1;
+                }
+                if idx + 1 < tokens.len() {
+                    let kw = tokens[idx];
+                    let matched_kw = kw == "theorem" || kw == "lemma" || (include_axioms && kw == "axiom");
+                    if matched_kw {
+                        if let Some(name) = clean_lean_decl_ident(tokens[idx + 1]) {
+                            // Locate end of `name` inside `raw_line`
+                            let kw_pos_in_raw = raw_line.find(kw).unwrap_or(0);
+                            let after_kw = kw_pos_in_raw + kw.len();
+                            let name_rel = raw_line[after_kw..].find(&name).unwrap_or(0);
+                            let sig_start = line_start + after_kw + name_rel + name.len();
+
+                            // Scan forward to outer `:=`, `where`, match arm `|`, or next top-level command
+                            let mut j = sig_start;
+                            let mut paren_depth = 0usize;
+                            let mut bracket_depth = 0usize;
+                            let mut brace_depth = 0usize;
+                            let mut in_string = false;
+                            let mut sig_end = bytes.len();
+
+                            while j < bytes.len() {
+                                if in_string {
+                                    if bytes[j] == b'\\' && j + 1 < bytes.len() {
+                                        j += 2;
+                                        continue;
+                                    }
+                                    if bytes[j] == b'"' {
+                                        in_string = false;
+                                    }
+                                    j += 1;
+                                    continue;
+                                }
+                                match bytes[j] {
+                                    b'"' => {
+                                        in_string = true;
+                                        j += 1;
+                                        continue;
+                                    }
+                                    b'(' => paren_depth += 1,
+                                    b')' => paren_depth = paren_depth.saturating_sub(1),
+                                    b'[' => bracket_depth += 1,
+                                    b']' => bracket_depth = bracket_depth.saturating_sub(1),
+                                    b'{' => brace_depth += 1,
+                                    b'}' => brace_depth = brace_depth.saturating_sub(1),
+                                    _ => {}
+                                }
+                                if paren_depth == 0 && bracket_depth == 0 && brace_depth == 0 {
+                                    if j + 1 < bytes.len() && bytes[j] == b':' && bytes[j + 1] == b'=' {
+                                        sig_end = j;
+                                        break;
+                                    }
+                                    if bytes[j] == b'\n' {
+                                        let next_start = j + 1;
+                                        let next_end = no_comments[next_start..]
+                                            .find('\n')
+                                            .map(|r| next_start + r)
+                                            .unwrap_or(bytes.len());
+                                        let next_line = &no_comments[next_start..next_end];
+                                        let next_trim = next_line.trim_start();
+                                        if next_trim.starts_with('|')
+                                            || next_trim.starts_with("where ")
+                                            || next_trim == "where"
+                                            || (!next_line.starts_with(' ')
+                                                && !next_line.starts_with('\t')
+                                                && is_lean_toplevel_command_start(next_line))
+                                        {
+                                            sig_end = j;
+                                            break;
+                                        }
+                                    }
+                                    // Inline ` where` at depth 0
+                                    if j + 6 <= bytes.len()
+                                        && &bytes[j..j + 6] == b" where"
+                                        && (j + 6 == bytes.len() || bytes[j + 6].is_ascii_whitespace())
+                                    {
+                                        sig_end = j;
+                                        break;
+                                    }
+                                }
+                                j += 1;
+                            }
+
+                            let ns_prefix: Vec<&str> = scope_stack
+                                .iter()
+                                .filter_map(|opt| opt.as_deref())
+                                .collect();
+                            let qualified_name = if ns_prefix.is_empty() {
+                                name.clone()
+                            } else {
+                                format!("{}.{}", ns_prefix.join("."), name)
+                            };
+                            let norm = normalize_lean_signature(&no_comments[sig_start..sig_end]);
+                            if !norm.is_empty() {
+                                sigs.push(LeanTheoremSignature {
+                                    name,
+                                    qualified_name,
+                                    is_axiom: kw == "axiom",
+                                    normalized_signature: norm,
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        line_start = if line_end < bytes.len() { line_end + 1 } else { bytes.len() };
+    }
+    sigs
+}
+
+/// Result of locking an untrusted Lean 4 solution against a trusted `Challenge.lean` spec.
+/// Catches dropped theorems, renamed stubs, weakened conclusions, and vacuous-hypothesis drift.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeanChallengeLockAudit {
+    pub challenge_sha256: String,
+    pub required_theorems: usize,
+    pub matched_theorems: usize,
+    pub missing_theorems: Vec<String>,
+    pub mismatched_theorems: Vec<String>,
+    pub lock_ok: bool,
+}
+
+fn lean_ident_leaf(name: &str) -> &str {
+    name.rsplit('.').next().unwrap_or(name)
+}
+
+/// Verifies that every theorem/lemma/axiom specified in `challenge_src` is present in
+/// `solution_sources` as a proved `theorem`/`lemma` (never `axiom`) with an identical
+/// normalized signature.
+pub fn audit_lean4_challenge_lock(
+    challenge_src: &str,
+    solution_sources: &[&str],
+) -> LeanChallengeLockAudit {
+    let challenge_sha256 = sha256_hex(challenge_src.as_bytes());
+    let req_sigs = extract_lean4_theorem_signatures(challenge_src, true);
+    let mut sol_sigs: Vec<LeanTheoremSignature> = Vec::new();
+    for &src in solution_sources {
+        sol_sigs.extend(extract_lean4_theorem_signatures(src, false));
+    }
+
+    let mut matched = 0usize;
+    let mut missing = Vec::new();
+    let mut mismatched = Vec::new();
+
+    for req in &req_sigs {
+        let exact_candidates: Vec<&LeanTheoremSignature> = sol_sigs
+            .iter()
+            .filter(|s| s.qualified_name == req.qualified_name || s.name == req.qualified_name)
+            .collect();
+        let candidates: Vec<&LeanTheoremSignature> = if !exact_candidates.is_empty() {
+            exact_candidates
+        } else {
+            let req_leaf = lean_ident_leaf(&req.qualified_name);
+            sol_sigs
+                .iter()
+                .filter(|s| {
+                    s.name == req.name
+                        || (req.qualified_name == req.name && lean_ident_leaf(&s.qualified_name) == req_leaf)
+                })
+                .collect()
+        };
+
+        if candidates.is_empty() {
+            missing.push(req.qualified_name.clone());
+        } else if candidates
+            .iter()
+            .any(|c| c.normalized_signature == req.normalized_signature)
+        {
+            matched += 1;
+        } else {
+            mismatched.push(req.qualified_name.clone());
+        }
+    }
+
+    let lock_ok = !req_sigs.is_empty() && missing.is_empty() && mismatched.is_empty();
+    LeanChallengeLockAudit {
+        challenge_sha256,
+        required_theorems: req_sigs.len(),
+        matched_theorems: matched,
+        missing_theorems: missing,
+        mismatched_theorems: mismatched,
+        lock_ok,
+    }
+}
+
+/// Per-file static audit record produced by `audit_lean4_project_dir`.
+#[derive(Debug, Clone)]
+pub struct LeanProjectFileAudit {
+    pub rel_path: String,
+    pub sha256: String,
+    pub unsound_tokens: Vec<String>,
+    pub elab_bypass_sites: Vec<String>,
+    pub mutual_reflexive_inductive_hint: bool,
+    pub theorem_count: usize,
+}
+
+/// Whole-repository deterministic Lean 4 anti-"leanslop" & challenge-lock audit report.
+#[derive(Debug, Clone)]
+pub struct LeanProjectAuditReport {
+    pub project_label: String,
+    pub toolchain: String,
+    pub toolchain_auto_detected: bool,
+    pub files_scanned: usize,
+    pub total_theorems_found: usize,
+    pub unsound_files: Vec<String>,
+    pub bypass_files: Vec<String>,
+    pub files: Vec<LeanProjectFileAudit>,
+    pub challenge_lock: Option<LeanChallengeLockAudit>,
+    pub verdict: LeanFormalSubmissionVerdict,
+    pub receipt_sha256: String,
+}
+
+fn collect_lean_files_recursive(
+    dir: &std::path::Path,
+    out: &mut Vec<std::path::PathBuf>,
+) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        if path.is_dir() {
+            if matches!(
+                name_str.as_ref(),
+                ".git" | ".lake" | "target" | "build" | "node_modules" | ".venv" | "__pycache__"
+            ) || name_str.starts_with('.')
+            {
+                continue;
+            }
+            collect_lean_files_recursive(&path, out)?;
+        } else if path.extension().and_then(|e| e.to_str()) == Some("lean") {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+/// Recursively audits an entire Lean 4 project directory (skipping `.lake`, `.git`, `target`,
+/// `build`, `node_modules`), checking every `.lean` file for anti-"leanslop" soundness holes,
+/// attribute/compiler-trust escapes, and elaborator bypasses, optionally locking solution
+/// signatures against a trusted `Challenge.lean` specification.
+pub fn audit_lean4_project_dir(
+    root: &std::path::Path,
+    challenge_path: Option<&std::path::Path>,
+    toolchain_override: Option<&str>,
+    external_comparator_passed: bool,
+    external_nanoda_passed: bool,
+) -> Result<LeanProjectAuditReport, String> {
+    if !root.is_dir() {
+        return Err(format!("project path '{}' is not a readable directory", root.display()));
+    }
+
+    let project_label = root
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|s| !s.is_empty() && *s != ".")
+        .unwrap_or("lean-project")
+        .to_string();
+
+    let discovered_tc = if toolchain_override.is_none() {
+        let direct = root.join("lean-toolchain");
+        if let Ok(raw) = std::fs::read_to_string(&direct) {
+            let trimmed = raw.trim();
+            if !trimmed.is_empty() {
+                Some(trimmed.to_string())
+            } else {
+                None
+            }
+        } else {
+            discover_lean_toolchain(&root.join("lakefile.toml"))
+        }
+    } else {
+        None
+    };
+    let toolchain_auto_detected = discovered_tc.is_some();
+    let toolchain = toolchain_override
+        .map(|s| s.to_string())
+        .or(discovered_tc)
+        .unwrap_or_else(|| "leanprover/lean4:v4.33.1".to_string());
+
+    let challenge_canon = challenge_path.and_then(|p| std::fs::canonicalize(p).ok());
+    let challenge_src = match challenge_path {
+        Some(cp) => Some(
+            std::fs::read_to_string(cp)
+                .map_err(|e| format!("failed to read challenge file '{}': {}", cp.display(), e))?,
+        ),
+        None => None,
+    };
+
+    let mut raw_paths = Vec::new();
+    collect_lean_files_recursive(root, &mut raw_paths)
+        .map_err(|e| format!("failed to scan Lean project '{}': {}", root.display(), e))?;
+    raw_paths.sort();
+
+    let mut files = Vec::new();
+    let mut solution_sources_owned: Vec<String> = Vec::new();
+    let mut agg_unsound = Vec::new();
+    let mut agg_bypass = Vec::new();
+    let mut agg_mutual = false;
+    let mut unsound_files = Vec::new();
+    let mut bypass_files = Vec::new();
+    let mut total_theorems_found = 0usize;
+
+    for path in raw_paths {
+        if let Some(ref c_canon) = challenge_canon {
+            if std::fs::canonicalize(&path).ok().as_ref() == Some(c_canon) {
+                continue;
+            }
+        }
+        let rel_path = path
+            .strip_prefix(root)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let src = std::fs::read_to_string(&path)
+            .map_err(|e| format!("failed to read '{}': {}", rel_path, e))?;
+        let digest = sha256_hex(src.as_bytes());
+        let scan = scan_lean4_solution_source(&src);
+        let thm_count = extract_lean4_theorem_signatures(&src, false).len();
+        total_theorems_found += thm_count;
+
+        if !scan.unsound_or_placeholder_tokens.is_empty() {
+            unsound_files.push(rel_path.clone());
+            for tok in &scan.unsound_or_placeholder_tokens {
+                push_unique(&mut agg_unsound, tok);
+            }
+        }
+        if !scan.elaborator_bypass_sites.is_empty() {
+            bypass_files.push(rel_path.clone());
+            for site in &scan.elaborator_bypass_sites {
+                push_unique(&mut agg_bypass, site);
+            }
+        }
+        if scan.mutual_reflexive_inductive_hint {
+            agg_mutual = true;
+        }
+
+        files.push(LeanProjectFileAudit {
+            rel_path,
+            sha256: digest,
+            unsound_tokens: scan.unsound_or_placeholder_tokens,
+            elab_bypass_sites: scan.elaborator_bypass_sites,
+            mutual_reflexive_inductive_hint: scan.mutual_reflexive_inductive_hint,
+            theorem_count: thm_count,
+        });
+        solution_sources_owned.push(src);
+    }
+
+    let challenge_lock = challenge_src.as_deref().map(|csrc| {
+        let refs: Vec<&str> = solution_sources_owned.iter().map(String::as_str).collect();
+        audit_lean4_challenge_lock(csrc, &refs)
+    });
+
+    let mut verdict = if files.is_empty() {
+        LeanFormalSubmissionVerdict {
+            status: "REJECTED_EMPTY_PROJECT",
+            accepted_as_machine_verified: false,
+            kernel_runtime_cve_exposed: false,
+            requires_external_kernel_replay: true,
+            reasons: vec!["No .lean solution files discovered in project directory".to_string()],
+        }
+    } else {
+        let agg_scan = LeanSourceStaticScan {
+            unsound_or_placeholder_tokens: agg_unsound,
+            elaborator_bypass_sites: agg_bypass,
+            mutual_reflexive_inductive_hint: agg_mutual,
+        };
+        adjudicate_lean4_submission_trust_boundary(
+            &toolchain,
+            &agg_scan,
+            true,
+            true,
+            external_comparator_passed,
+            external_nanoda_passed,
+        )
+    };
+
+    if let Some(ref lock) = challenge_lock {
+        if !lock.lock_ok {
+            verdict.accepted_as_machine_verified = false;
+            verdict.requires_external_kernel_replay = true;
+            if verdict.status == "MACHINE_VERIFIED_MULTI_KERNEL"
+                || verdict.status == "UNVERIFIED_PENDING_EXTERNAL_KERNEL_REPLAY"
+            {
+                verdict.status = "REJECTED_CHALLENGE_LOCK_MISMATCH";
+            }
+            if lock.required_theorems == 0 {
+                verdict
+                    .reasons
+                    .push("Challenge.lean contains zero theorem/lemma/axiom signatures".to_string());
+            }
+            if !lock.missing_theorems.is_empty() {
+                verdict.reasons.push(format!(
+                    "Missing challenge theorems: {}",
+                    lock.missing_theorems.join(", ")
+                ));
+            }
+            if !lock.mismatched_theorems.is_empty() {
+                verdict.reasons.push(format!(
+                    "Challenge signature drift detected: {}",
+                    lock.mismatched_theorems.join(", ")
+                ));
+            }
+        }
+    }
+
+    // Content-addressed deterministic SHA-256 receipt across toolchain, sorted file hashes & lock
+    let mut manifest = String::new();
+    manifest.push_str(&toolchain);
+    manifest.push('|');
+    manifest.push_str(verdict.status);
+    manifest.push('|');
+    for f in &files {
+        manifest.push_str(&f.rel_path);
+        manifest.push(':');
+        manifest.push_str(&f.sha256);
+        manifest.push('|');
+    }
+    if let Some(ref lock) = challenge_lock {
+        manifest.push_str("challenge:");
+        manifest.push_str(&lock.challenge_sha256);
+        manifest.push(':');
+        manifest.push_str(if lock.lock_ok { "LOCK_OK" } else { "LOCK_FAIL" });
+    }
+    let receipt_sha256 = sha256_hex(manifest.as_bytes());
+
+    Ok(LeanProjectAuditReport {
+        project_label,
+        toolchain,
+        toolchain_auto_detected,
+        files_scanned: files.len(),
+        total_theorems_found,
+        unsound_files,
+        bypass_files,
+        files,
+        challenge_lock,
+        verdict,
+        receipt_sha256,
+    })
 }
 
 /// Parses a `lean-toolchain` string such as `"leanprover/lean4:v4.33.1"` or `"v4.34.1"` into `(major, minor, patch)`.
@@ -1439,8 +2136,106 @@ elab "kexactB" t:term : tactic => do
     }
 
     #[test]
+    fn test_lean4_anti_leanslop_attribute_compiler_and_challenge_lock() {
+        // Positive control: legitimate `export Namespace (ident)` and comment prose must NOT false-positive
+        let clean = r#"
+/- prose mentioning @[inline, implemented_by evil] and Lean.ofReduceBool and macro_rules -/
+namespace MyNs
+def helper (x : Nat) : Nat := x
+end MyNs
+export MyNs (helper)
+
+theorem target_eq (x : Nat := 0) :
+    x + 0 = x := by
+  exact Nat.add_zero x
+"#;
+        let scan_clean = scan_lean4_solution_source(clean);
+        assert!(scan_clean.unsound_or_placeholder_tokens.is_empty(), "got {:?}", scan_clean.unsound_or_placeholder_tokens);
+        assert!(scan_clean.elaborator_bypass_sites.is_empty(), "got {:?}", scan_clean.elaborator_bypass_sites);
+
+        // Combined attribute bypass `@[inline, implemented_by evil]` and spaced `@[ extern "c" ]`
+        let m_comb = scan_lean4_solution_source("@[inline, implemented_by evil_impl]\ndef f : Nat := 0");
+        assert!(m_comb.unsound_or_placeholder_tokens.contains(&"@[implemented_by]".to_string()));
+
+        // Post-declaration `local attribute [implemented_by evil] f` and `attribute [csimp]` and `@[export foo]`
+        let m_post = scan_lean4_solution_source("local attribute [implemented_by evil] f\nattribute [csimp] eq_lem\n@[export my_c_sym] def g := 1");
+        assert!(m_post.unsound_or_placeholder_tokens.contains(&"@[implemented_by]".to_string()));
+        assert!(m_post.unsound_or_placeholder_tokens.contains(&"@[csimp]".to_string()));
+        assert!(m_post.unsound_or_placeholder_tokens.contains(&"@[export]".to_string()));
+
+        // Compiler-trust axioms `Lean.ofReduceBool`, `Lean.ofReduceNat`, `Lean.trustCompiler`
+        let m_comp = scan_lean4_solution_source("def p := Lean.ofReduceBool\ndef q := Lean.ofReduceNat\ndef r := Lean.trustCompiler");
+        assert!(m_comp.unsound_or_placeholder_tokens.contains(&"ofReduceBool".to_string()));
+        assert!(m_comp.unsound_or_placeholder_tokens.contains(&"ofReduceNat".to_string()));
+        assert!(m_comp.unsound_or_placeholder_tokens.contains(&"trustCompiler".to_string()));
+
+        // Metaprogramming bypasses: `macro_rules`, `initialize`, `Environment.addDecl`
+        let m_meta = scan_lean4_solution_source("macro_rules | `(t) => `(t)\ninitialize IO.println \"hi\"\ndef inject := Environment.addDecl");
+        assert!(m_meta.elaborator_bypass_sites.contains(&"macro_rules".to_string()));
+        assert!(m_meta.elaborator_bypass_sites.contains(&"initialize".to_string()));
+        assert!(m_meta.elaborator_bypass_sites.contains(&"addDecl".to_string()));
+
+        // Challenge-lock positive control: default-value binder `(x : Nat := 0)` & multi-line wrapping match exactly
+        let challenge = "theorem target_eq (x : Nat := 0) : x + 0 = x := by sorry\n";
+        let lock_ok = audit_lean4_challenge_lock(challenge, &[clean]);
+        assert!(lock_ok.lock_ok, "expected challenge lock pass, got {:?}", lock_ok);
+        assert_eq!(lock_ok.matched_theorems, 1);
+
+        // Challenge-lock negative control 1: missing theorem
+        let lock_missing = audit_lean4_challenge_lock(challenge, &["theorem other : True := trivial"]);
+        assert!(!lock_missing.lock_ok);
+        assert_eq!(lock_missing.missing_theorems, vec!["target_eq".to_string()]);
+
+        // Challenge-lock negative control 2: vacuous hypothesis / weakened conclusion signature drift
+        let drifted_sol = "theorem target_eq (x : Nat := 0) (h : False) : x + 0 = x := False.elim h\n";
+        let lock_drift = audit_lean4_challenge_lock(challenge, &[drifted_sol]);
+        assert!(!lock_drift.lock_ok);
+        assert_eq!(lock_drift.mismatched_theorems, vec!["target_eq".to_string()]);
+
+        // Recursive project dir auditor skips `.lake` and excludes Challenge.lean from solution scan
+        let tmp_root = std::env::temp_dir().join("tupa_lean_project_audit_unit_test");
+        let _ = std::fs::remove_dir_all(&tmp_root);
+        std::fs::create_dir_all(tmp_root.join(".lake/packages/bad")).unwrap();
+        std::fs::create_dir_all(tmp_root.join("src")).unwrap();
+        std::fs::write(tmp_root.join("lean-toolchain"), "leanprover/lean4:v4.34.1\n").unwrap();
+        std::fs::write(tmp_root.join(".lake/packages/bad/Junk.lean"), "theorem x : False := by sorry\n").unwrap();
+        std::fs::write(tmp_root.join("Challenge.lean"), challenge).unwrap();
+        std::fs::write(tmp_root.join("src/Solution.lean"), clean).unwrap();
+
+        let proj_ok = audit_lean4_project_dir(
+            &tmp_root,
+            Some(&tmp_root.join("Challenge.lean")),
+            None,
+            false,
+            false,
+        )
+        .expect("project audit should succeed");
+        assert!(proj_ok.verdict.accepted_as_machine_verified, "verdict: {:?}", proj_ok.verdict);
+        assert_eq!(proj_ok.files_scanned, 1);
+        assert_eq!(proj_ok.toolchain, "leanprover/lean4:v4.34.1");
+        assert!(proj_ok.challenge_lock.as_ref().is_some_and(|l| l.lock_ok));
+
+        // Poisoning `src/Solution.lean` with signature drift must fail closed
+        std::fs::write(tmp_root.join("src/Solution.lean"), drifted_sol).unwrap();
+        let proj_bad = audit_lean4_project_dir(
+            &tmp_root,
+            Some(&tmp_root.join("Challenge.lean")),
+            None,
+            false,
+            false,
+        )
+        .expect("project audit should return report");
+        assert!(!proj_bad.verdict.accepted_as_machine_verified);
+        assert_eq!(proj_bad.verdict.status, "REJECTED_CHALLENGE_LOCK_MISMATCH");
+
+        let _ = std::fs::remove_dir_all(&tmp_root);
+    }
+
+    #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
-        assert_eq!(wasm_verifier_version_hex(), 0x0012_0000);
+        assert_eq!(wasm_verifier_version_hex(), 0x0013_0000);
+        assert_eq!(wasm_lean4_trust_boundary_selftest(0), 12);
+        assert!(wasm_lean4_trust_boundary_selftest(1) < 0);
         assert_eq!(wasm_structural_severe_testing_selftest(0), 115);
         assert!(wasm_structural_severe_testing_selftest(1) < 0);
         assert!((wasm_tm_score_d0(21) - 0.5).abs() < 1.0e-12);
@@ -1735,10 +2530,27 @@ pub fn build_ro_crate_metadata_json(
 // WebAssembly / C-ABI Stable Exports (`wasm32-unknown-unknown` & FFI)
 // =============================================================================
 
-/// Packed semantic version (`0x00MM_mmpp` -> `0x0012_0000` for `v0.18.0`).
+/// Packed semantic version (`0x00MM_mmpp` -> `0x0013_0000` for `v0.19.0`).
 #[no_mangle]
 pub extern "C" fn wasm_verifier_version_hex() -> u32 {
-    0x0012_0000
+    0x0013_0000
+}
+
+/// Runs the 12-mutant Lean 4 anti-"leanslop" trust-boundary & challenge-lock severe-testing
+/// battery (`sorry`, `axiom`, stale CVE toolchain, `MVarId.assign`, combined `@[inline, implemented_by]`,
+/// post-declaration `attribute [implemented_by]`, `@[csimp]`, `Lean.ofReduceBool`/`trustCompiler`,
+/// `macro_rules`/`addDecl`, `initialize`, missing challenge theorem, and challenge signature drift).
+/// Returns `12` (`S_Mayo = 1.0000`) on full pass, or `-1` fail-closed if sabotaged (`allow_faults != 0`).
+#[no_mangle]
+pub extern "C" fn wasm_lean4_trust_boundary_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let entry = meta_audit_lean4_verifier();
+    if !entry.passed || entry.mutants_killed != entry.mutants_total {
+        return -1;
+    }
+    entry.mutants_killed as i32
 }
 
 /// Runs all twenty-three biomolecular, spatial/parallel HPC, CASP16/PoseBusters, symmetry/topology,

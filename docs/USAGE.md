@@ -1,15 +1,19 @@
-# Usage & API Guide (`tupa-epistemic-verifier v0.18.0`)
+# Usage & API Guide (`tupa-epistemic-verifier v0.19.0`)
 
-`tupa-epistemic-verifier` builds cleanly with zero external crates (`[dependencies]` is empty) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (with stable `extern "C"` WebAssembly exports), ships a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `192/192` kernel-checked theorems across `7` modules, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`). For a side-by-side comparison with Lean 4, see [TUPA_VS_LEAN4.md](./TUPA_VS_LEAN4.md).
+`tupa-epistemic-verifier` builds cleanly with zero external crates (`[dependencies]` is empty, `0` `unsafe`) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (`23/23` stable `extern "C"` WebAssembly exports), ships a reusable GitHub Action ([`action.yml`](../action.yml)) and a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `192/192` kernel-checked theorems across `7` modules, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`). For a side-by-side comparison with Lean 4, see [TUPA_VS_LEAN4.md](./TUPA_VS_LEAN4.md).
 
 ## 1. CLI Quickstart
 
 ```bash
-# Run full deterministic release test suite (55/55 unit + WASM + CLI + Lean Lake receipt tests)
+# Run full deterministic release test suite (58/58 unit + WASM + CLI + Lean Lake receipt tests)
 cargo test --release
 
-# Run the 8-engine adversarial meta-verifier (172/172 mutants killed, S_Mayo = 1.0000)
+# Run the 8-engine adversarial meta-verifier (180/180 mutants killed, S_Mayo = 1.0000)
 cargo run --release -- verify-verifiers --json
+
+# Recursively audit an entire Lean 4 project (anti-leanslop + optional Challenge.lean signature lock)
+cargo run --release -- audit-lean-project ./lean --json
+cargo run --release -- audit-lean-project ./my-proof --challenge ./my-proof/Challenge.lean --json
 
 # Run 18/18 exact-i128 Humanity & Environment proofs + export byte-identical Lean 4.34.1 spec
 cargo run --release -- prove-humanity --json

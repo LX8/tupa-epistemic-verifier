@@ -15,6 +15,7 @@ path = [
     "upstream-contributions/**/*.thy",
     "upstream-contributions/**/*.agda",
     "Cargo.toml",
+    "action.yml",
     ".github/**",
 ]
 precedence = "aggregate"
