@@ -3,14 +3,14 @@
 
 name: 'Tupã Epistemic Verifier'
 author: 'Lx8 Labs'
-description: 'Zero-dependency Rust verifier for Lean 4 anti-leanslop & Challenge.lean locks, 3D biophysics, and 180/180 checks.'
+description: 'Zero-dependency Rust verifier for Lean 4 anti-leanslop locks, AF3/v6/Kinome/ipSAE2, 3D biophysics & 214/214 checks.'
 branding:
   icon: 'shield'
   color: 'blue'
 
 inputs:
   mode:
-    description: 'Verification mode: audit-lean-project, audit-lean, audit-lean-statement, audit-cmi-statement, audit-assembly, or verify-verifiers'
+    description: 'Verification mode: audit-lean-project, audit-lean, audit-lean-statement, audit-cmi-statement, audit-assembly, audit-alphafold, or verify-verifiers'
     required: false
     default: 'audit-lean-project'
   target:
@@ -150,6 +150,16 @@ runs:
             ;;
           audit-assembly)
             CMD+=("audit-assembly" "$INPUT_TARGET")
+            if [ "$INPUT_JSON" = "true" ]; then
+              CMD+=("--json")
+            fi
+            ;;
+          audit-alphafold)
+            if [ -n "$INPUT_TARGET" ] && [ "$INPUT_TARGET" != "." ]; then
+              CMD+=("audit-alphafold" "$INPUT_TARGET")
+            else
+              CMD+=("audit-alphafold")
+            fi
             if [ "$INPUT_JSON" = "true" ]; then
               CMD+=("--json")
             fi

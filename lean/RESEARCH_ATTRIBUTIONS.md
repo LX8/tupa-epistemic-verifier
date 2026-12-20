@@ -5,7 +5,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 # Research Attributions & Cited Authors Registry — Lx8 Labs Lean 4 & Epistemic Verification Suite
 
-**Publisher:** [Lx8 Labs](https://lx8labs.com) (`github.com/LX8`, Berlin, Germany)  
+**Publisher:** [Lx8 Labs](https://lx8labs.com) (`github.com/LX8`, Brazil · Berlin)  
 **Primary Author & Maintainer:** Alexei Lemos Cavalcante Ferreira ([ORCID 0009-0009-0139-3700](https://orcid.org/0009-0009-0139-3700))  
 **Machine-Readable Bibliography:** [`research_attributions.bib`](./research_attributions.bib) · Companion JOSS Biophysics Bibliography: [`../paper/paper.bib`](../paper/paper.bib)  
 
@@ -17,7 +17,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 | Researchers / Authors | Year(s) | Contribution Used | Where Used in `LX8/tupa-epistemic-verifier` |
 | :--- | :--- | :--- | :--- |
-| **Leonardo de Moura** & **Sebastian Ullrich** (Lean FRO) | 2021–2026 | Lean 4 theorem prover, Lake build system, `omega`/`grind` core kernel | Entire `lean/` Lake package (`192` declarations, Lean `4.34.1`) |
+| **Leonardo de Moura** & **Sebastian Ullrich** (Lean FRO) | 2021–2026 | Lean 4 theorem prover, Lake build system, `omega`/`grind` core kernel | Entire `lean/` Lake package (`200` declarations across `8` modules, Lean `4.34.1`) |
 | **Mario Carneiro** & Lean FRO Contributors | 2024–2026 | `lean4lean`, `leanprover/comparator`, independent kernel checking | `src/lib.rs` multi-kernel demarcation (`comparator` + `nanoda`) |
 | **Jon Doyle** | 1979 | Justification-Based Truth Maintenance System (JTMS) | `TupaEpistemicCoreInvariants.lean` (`jtms_monotone_retraction_sound`), `src/lib.rs` |
 | **Deborah G. Mayo** | 2018 | *Statistical Inference as Severe Testing* ($S_{\mathrm{Mayo}}$ severity principle) | `TupaEpistemicCoreInvariants.lean` (`mayo_severity_strict_monotone`), `SovereignSystemsContainment.lean` (`anti_self_promotion_external_evidence_lock`), `src/meta_verifier.rs` |
@@ -130,5 +130,5 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 ## 6. Lx8 Labs Authorship & AI-Assisted Formalization Disclosure
 
-- **Original Architecture, Formalization, Verification & Publication:** **Alexei Lemos Cavalcante Ferreira** ([ORCID 0009-0009-0139-3700](https://orcid.org/0009-0009-0139-3700)), **Lx8 Labs** (Berlin, Germany · [lx8labs.com](https://lx8labs.com)).
+- **Original Architecture, Formalization, Verification & Publication:** **Alexei Lemos Cavalcante Ferreira** ([ORCID 0009-0009-0139-3700](https://orcid.org/0009-0009-0139-3700)), **Lx8 Labs** (Brazil · Berlin · [lx8labs.com](https://lx8labs.com)).
 - **AI Assistance Disclosure (per [`CONTRIBUTING.md`](../CONTRIBUTING.md)):** AI coding and formalization assistants were used during proof drafting, docstring curation, and test scaffolding. Every theorem in `lean/` is independently machine-checked by the deterministic official **Lean `4.34.1` kernel** (`lake build`, `0` `sorry`, `0` custom axioms), and the compiled Rust/WebAssembly verifier contains zero generative-AI dependencies.

@@ -45,9 +45,10 @@ jobs:
         env:
           RUSTFLAGS: "-D warnings"
         run: cargo test --release
-      - name: Run offline CLI self-checks (default, meta-verifier 180/180, lean project audit, humanity 18/18, findings 17/17, Lean 4 / Riemann, CMI fidelity, biomolecular & HPC benchmarks)
+      - name: Run offline CLI self-checks (default, meta-verifier 214/214, AF3/v6/Kinome, lean project audit, humanity 18/18, findings 17/17, Lean 4 / Riemann, CMI fidelity, biomolecular & HPC benchmarks)
         run: |
           cargo run --release
+          cargo run --release --bin tev -- why --json | jq -e '.ok == true and .enginesPassed == 10 and .mutantsKilled >= 214'
           cargo run --release -- verify-verifiers --json | jq -e '.allVerifiersOk == true and .verifiersPassed == 10 and .mutantsKilled == .mutantsTotal and .mutantsTotal >= 214'
           cargo run --release -- status --json | jq -e '.ok == true and .enginesPassed == 10 and .mutantsTotal >= 214 and .leanProjectOk == true'
           cargo run --release -- audit-alphafold --json | jq -e '.ok == true and .positiveControlsPassed == 6 and .mutantsKilled == 16 and .disorderedTailIpsaeRescued == true'
@@ -73,7 +74,7 @@ jobs:
             const bytes = fs.readFileSync("target/wasm32-unknown-unknown/release/tupa_epistemic_verifier.wasm");
             WebAssembly.instantiate(bytes).then(({ instance }) => {
               const e = instance.exports;
-              if (e.wasm_verifier_version_hex() !== 0x00130000) throw new Error("version mismatch: got 0x" + e.wasm_verifier_version_hex().toString(16));
+              if (e.wasm_verifier_version_hex() !== 0x00140000) throw new Error("version mismatch: got 0x" + e.wasm_verifier_version_hex().toString(16));
               if (e.wasm_lean4_trust_boundary_selftest(0) !== 12) throw new Error("lean4 trust-boundary selftest mismatch");
               if (!(e.wasm_lean4_trust_boundary_selftest(1) < 0)) throw new Error("lean4 trust-boundary sabotage did not fail closed");
               if (e.wasm_frontier_humanity_universe_selftest(0) !== 18) throw new Error("frontier 6-pillar selftest mismatch");

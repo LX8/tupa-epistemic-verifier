@@ -2,9 +2,9 @@
   "@context": "https://doi.org/10.5063/schema/codemeta-2.0",
   "@type": "SoftwareSourceCode",
   "name": "Tupã Epistemic Verifier",
-  "version": "0.19.0",
-  "datePublished": "2026-12-17",
-  "description": "Zero-dependency local-first Rust/WebAssembly severe-testing verifier, meta-verifier (8/8 engines, 180/180 adversarial mutants killed, S_Mayo = 1.0000), reusable GitHub Action (action.yml), and zero-Mathlib Lean 4.34.1 Lake package published by Lx8 Labs (192/192 kernel-checked theorems across 7 standalone modules: Humanity/Environment 18 + Tupã Family Core 16 + Epistemic Verifier Core 16 + Millennium Frontier Sub-Lemmas 25 + Open-Questions Physics & Nature 71 + Online Learning & Statistical Bounds 28 + Sovereign Systems Containment 18, 0 sorry, 0 custom axioms, with complete research-author attribution registry). Audits Lean 4 formal-proof trust boundaries, anti-leanslop attribute/compiler bypasses (combined @[inline, implemented_by], post-declaration attribute [implemented_by], @[csimp], Lean.ofReduceBool/trustCompiler, macro_rules/addDecl/initialize), whole-repository Challenge.lean signature locking (audit-lean-project with sibling lean-toolchain auto-discovery), exact-i128 Humanity/Environment (18/18) & 6-arm Family proofs (17/17), K12 all-to-all mesh & Uirapuru publicity locks, proper scoring rules, Vovk/CTW coding, Doyle JTMS, FIPS 180-4 SHA-256 W3C RO-Crate 1.1 provenance, and full mmCIF/PDB v3.3 biomolecular biophysics including co-conformer altLoc pairing across 6 global-health/DNDi targets (ANM/pfANM, allosteric RIN/DCCM/Brandes, OPM/PPM membrane positioning, folding Delta-Delta-G, electrostatics/SAP, PPI Sc/PISA, blind 3D pockets, GNM dynamics, quality/RCO/WCN, PLIF, DSSP H-bonds/SASA/BUNS, MolProbity/CheckMyMetal, CASP16/PoseBusters/DockQ v2/QS-score/RNA-DNA).",
+  "version": "0.20.0",
+  "datePublished": "2026-12-20",
+  "description": "Zero-dependency local-first Rust/WebAssembly severe-testing verifier (`tev`), 10-engine adversarial meta-verifier (10/10 engines, 214/214 planted mutants killed, S_Mayo = 1.0000, 26/26 live WebAssembly C-ABI exports), reusable GitHub Action (action.yml), and zero-Mathlib Lean 4.34.1 Lake package published by Lx8 Labs (200/200 kernel-checked theorems across 8 standalone modules: Humanity/Environment 18 + Tupã Family Core 16 + Epistemic Verifier Core 16 + Millennium Frontier Sub-Lemmas 25 + Open-Questions Physics & Nature 71 + Online Learning & Statistical Bounds 28 + Sovereign Systems Containment 18 + AlphaFold & Co-Folding Invariants 8, 0 sorry, 0 custom axioms, with complete research-author attribution registry). Audits Lean 4 formal-proof trust boundaries, anti-leanslop attribute/compiler bypasses, whole-repository Challenge.lean signature locking (audit-lean-project), next-generation AlphaFold 3 v3.0.5 / AFDB v6 / AlphaFold Kinome / Dunbrack ipSAE2 / Boltz-2.1 / OpenFold3 artifacts with zero-flag biological & 3D drug-discovery dossiers (`tev explain`), 2026 Universe/Biosphere/Global-Health/Multi-Model AI reasoning locks (`tev pulse`), exact-i128 Humanity/Environment (18/18) & 6-arm Family proofs (17/17), K12 mesh & Uirapuru publicity locks, proper scoring rules, Vovk/CTW coding, Doyle JTMS, FIPS 180-4 SHA-256 W3C RO-Crate 1.1 provenance, and full mmCIF/PDB v3.3 biomolecular biophysics across global-health/DNDi targets.",
   "publisher": {
     "@type": "Organization",
     "name": "Lx8 Labs",
@@ -40,7 +40,7 @@
       "email": "ferreira.alexei@gmail.com",
       "affiliation": {
         "@type": "Organization",
-        "name": "Lx8 Labs (Berlin, Germany)"
+        "name": "Lx8 Labs (Brazil · Berlin)"
       }
     }
   ],
@@ -48,7 +48,10 @@
     "formal verification",
     "Lean 4",
     "structural biology",
-    "AlphaFold verification",
+    "AlphaFold 3",
+    "AlphaFold DB v6",
+    "AlphaFold Kinome",
+    "ipSAE",
     "lDDT",
     "3D pharmacophore",
     "Rust",

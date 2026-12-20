@@ -1,11 +1,11 @@
 [package]
 name = "tupa-epistemic-verifier"
-version = "0.19.0"
+version = "0.20.0"
 edition = "2021"
 default-run = "tupa-epistemic-verifier"
 license = "GPL-3.0-or-later"
 authors = ["Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>"]
-description = "Zero-dependency local-first Rust/WebAssembly severe-testing verifier & CLI: Lean 4 formal-proof trust-boundary auditor, LogSumExp/Tsallis proper scoring, Vovk/CTW coding, Doyle JTMS, FIPS 180-4 SHA-256 provenance, O(N) spatial voxel/parallel mmCIF lDDT-Ca, Horn SO(3) TM-score, CASP16 lDDT-PLI, and PoseBusters PB-Valid auditing."
+description = "Zero-dependency local-first Rust/WebAssembly severe-testing verifier & CLI (`tev`): 10-engine 214/214 meta-verifier, Lean 4 anti-leanslop & Challenge.lean auditor, 200 zero-Mathlib Lean 4.34.1 theorems, AlphaFold 3/AFDB v6/AF-Kinome/ipSAE2 & 3D biology dossier (`tev explain`), and full mmCIF/PDB biophysics."
 repository = "https://github.com/LX8/tupa-epistemic-verifier"
 
 [lib]

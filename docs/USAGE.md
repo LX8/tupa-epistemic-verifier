@@ -1,34 +1,48 @@
-# Usage & API Guide (`tupa-epistemic-verifier v0.19.0`)
+# Usage & API Guide (`tev` / `tupa-epistemic-verifier v0.20.0`)
 
-`tupa-epistemic-verifier` builds cleanly with zero external crates (`[dependencies]` is empty, `0` `unsafe`) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (`23/23` stable `extern "C"` WebAssembly exports), ships a reusable GitHub Action ([`action.yml`](../action.yml)) and a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `192/192` kernel-checked theorems across `7` modules, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`). For a side-by-side comparison with Lean 4, see [TUPA_VS_LEAN4.md](./TUPA_VS_LEAN4.md).
+`tupa-epistemic-verifier` (short 3-letter binary: **`tev`**) builds cleanly with zero external crates (`[dependencies]` is empty, `0` `unsafe`) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (`26/26` stable `extern "C"` WebAssembly exports), ships a reusable GitHub Action ([`action.yml`](../action.yml)) and a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `200/200` kernel-checked theorems across `8` modules, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`). For a side-by-side comparison with Lean 4, see [TUPA_VS_LEAN4.md](./TUPA_VS_LEAN4.md).
 
-## 1. CLI Quickstart
+## 1. Everyday Short Commands (`tev`) & Full CLI Quickstart
 
 ```bash
-# Run full deterministic release test suite (58/58 unit + WASM + CLI + Lean Lake receipt tests)
+# Run full deterministic release test suite (63/63 unit + WASM + CLI + Lean Lake receipt tests)
 cargo test --release
 
-# Run the 8-engine adversarial meta-verifier (180/180 mutants killed, S_Mayo = 1.0000)
-cargo run --release -- verify-verifiers --json
+# Plain-English tour, Contraponto emblem & unified executive dashboard
+tev why                                         # why `tev` is trusted & how Tupã Science + Uirapuru work
+tev status --json                               # unified 10-engine, 200-theorem Lean & brief dashboard
+
+# Run the 10-engine adversarial meta-verifier (214/214 mutants killed, S_Mayo = 1.0000)
+tev check --json                                # alias for `tupa-epistemic-verifier verify-verifiers --json`
+
+# Audit AlphaFold 3 v3.0.5, AFDB v6, AlphaFold Kinome (Dec 2026), Dunbrack ipSAE2 & Boltz-2.1/OpenFold3
+tev af3                                         # 16/16 AlphaFold-Next severe-testing battery
+tev explain AF-P9WGR1-F1-model_v6.cif           # zero-flag sibling auto-discovery + 4-section 3D biology dossier
+tev explain AF-P25779-F1-model_v6.cif -j        # full machine-readable JSON biology, PAE & druggability dossier
+tev af3 model.cif -i fold_input.json --summary summary.json -p confidences.json [--commercial]
+tev kinome site_prediction.json                 # pSer/pThr-only domain, ETD@10, 3D Mg2+/ADP & CC-BY-NC guard
+
+# Audit 2026 Universe Physics, Planetary Biosphere, Global-Health & Multi-Model Reasoning (6 pillars, 18/18 mutants)
+tev pulse --json                                # alias for `audit-physics-2026 --json`
 
 # Recursively audit an entire Lean 4 project (anti-leanslop + optional Challenge.lean signature lock)
-cargo run --release -- audit-lean-project ./lean --json
-cargo run --release -- audit-lean-project ./my-proof --challenge ./my-proof/Challenge.lean --json
+tev ./lean -j                                   # auto-detects folder -> `audit-lean-project`
+tev ./my-proof -c ./my-proof/Challenge.lean -j  # locks solution signatures against Challenge.lean
 
 # Run 18/18 exact-i128 Humanity & Environment proofs + export byte-identical Lean 4.34.1 spec
-cargo run --release -- prove-humanity --json
+tev earth -j                                    # alias for `prove-humanity --json`
 cargo run --release -- export-lean-humanity lean/HumanityEnvironmentInvariants.lean
 
-# Machine-check all 192/192 zero-Mathlib Lean 4.34.1 theorems offline (< 15 s, zero Mathlib download)
+# Machine-check all 200/200 zero-Mathlib Lean 4.34.1 theorems offline (< 15 s, zero Mathlib download)
 (cd lean && lake build)
 
 # Run 6-category exact-i128 Tupã Family findings suite, K12 mesh & Uirapuru publicity gates
-cargo run --release -- prove-findings --json
-cargo run --release -- audit-family-mesh --json
-cargo run --release -- audit-publicity-brief --json
+tev proofs -j                                   # alias for `prove-findings --json`
+tev mesh -j                                     # alias for `audit-family-mesh --json`
+tev brief -j                                    # alias for `audit-publicity-brief --json`
 
 # Audit an untrusted Lean 4 file (auto-discovers sibling lean-toolchain)
-cargo run --release -- audit-lean lean/HumanityEnvironmentInvariants.lean --json
+tev lean/HumanityEnvironmentInvariants.lean -j  # auto-detects `.lean` -> `audit-lean`
 
 # Offline biomolecular, HPC, CASP16, CAPRI, RNA/DNA, assembly, Engh-Huber/omega, PDB/ensemble, chemistry, DSSP/SASA, PLIF, quality, GNM dynamics, pocket, PPI, electrostatics/SAP, folding-stability, transmembrane bilayer, allosteric RIN & 3D ANM/pfANM battery (115/115 mutants, S_Mayo = 1.0000)
 cargo run --release -- structural-selftest

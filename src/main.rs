@@ -86,20 +86,20 @@ fn use_ansi_color() -> bool {
         && std::io::stdout().is_terminal()
 }
 
-/// Renders the official Lx8 Labs "Contraponto" emblem (two opposing interlocking
-/// curves related by an exact 180-degree point rotation: `(r, c) <-> (5 - r, 23 - c)`,
-/// inspired by a Mobius strip — never an octagon) paired with the Tupa x Uirapuru header.
+/// Renders the official Lx8 Labs "Contraponto" emblem (`symbol.svg` — two opposing vertical
+/// tapered ribbons related by exact 180-degree point rotation, inspired by a Mobius strip,
+/// with Cyan `#00f3ff` upper-left and Violet `#af40ff` lower-right counterpoint accents).
 fn print_contraponto_banner(tagline: &str) {
     if HIDE_BANNER.load(Ordering::Relaxed) {
         return;
     }
-    const ART_RAW: [&str; 6] = [
-        "      .========-.       ",
-        "    .'   .---.   `-.    ",
-        "  .'   .'     `-.   \\  .",
-        "'  \\   `-.     `.   `.  ",
-        "    `-.   `---'   `.    ",
-        "       `-========'      ",
+    const ART_SPLIT: [(&str, &str); 6] = [
+        ("      ▄▄█▀▀▀▀           ", ""),
+        ("     ██                 ", ""),
+        ("      ▀█▄▄  ", "▄██▀▀       "),
+        ("       ▄▄██▀", "  ▀▀█▄      "),
+        ("", "                 ██     "),
+        ("", "           ▄▄▄▄█▀▀      "),
     ];
     let info: [String; 6] = [
         format!("TUPÃ EPISTEMIC VERIFIER (`tev` v{}) · LX8 LABS", VERSION),
@@ -113,20 +113,15 @@ fn print_contraponto_banner(tagline: &str) {
     print_box_frame_line(&format!("╔{}╗", bar));
     for row in 0..6 {
         let right = pad_right_chars(&info[row], 55);
+        let (left_ribbon, right_ribbon) = ART_SPLIT[row];
         if use_ansi_color() {
-            let art_colored = match row {
-                0 | 1 => format!("\x1b[1;96m{}\x1b[0m", ART_RAW[row]),
-                2 => {
-                    let upper = &ART_RAW[2][..23];
-                    let lower_tip = &ART_RAW[2][23..];
-                    format!("\x1b[1;96m{}\x1b[1;95m{}\x1b[0m", upper, lower_tip)
-                }
-                3 => {
-                    let upper_tip = &ART_RAW[3][..1];
-                    let lower = &ART_RAW[3][1..];
-                    format!("\x1b[1;96m{}\x1b[1;95m{}\x1b[0m", upper_tip, lower)
-                }
-                _ => format!("\x1b[1;95m{}\x1b[0m", ART_RAW[row]),
+            let art_colored = match (left_ribbon.is_empty(), right_ribbon.is_empty()) {
+                (false, true) => format!("\x1b[1;96m{}\x1b[0m", left_ribbon),
+                (true, false) => format!("\x1b[1;95m{}\x1b[0m", right_ribbon),
+                _ => format!(
+                    "\x1b[1;96m{}\x1b[1;95m{}\x1b[0m",
+                    left_ribbon, right_ribbon
+                ),
             };
             let right_colored = match row {
                 0 => format!("\x1b[1;97m{}\x1b[0m", right),
@@ -138,7 +133,7 @@ fn print_contraponto_banner(tagline: &str) {
                 art_colored, right_colored
             );
         } else {
-            println!("║ {}   {} ║", ART_RAW[row], right);
+            println!("║ {}{}   {} ║", left_ribbon, right_ribbon, right);
         }
     }
     print_box_frame_line(&format!("╚{}╝", bar));
@@ -5423,16 +5418,29 @@ fn main() {
                     .or(rep.entry_id.as_deref())
                     .unwrap_or("This structure");
                 if let Some(g) = rep.global_plddt {
+                    let is_multidomain_flexible = match (rep.mean_pae_angstrom, rep.pae_lt5a_frac) {
+                        (Some(mp), Some(lt5)) => mp > 6.0 || lt5 < 0.70,
+                        _ => false,
+                    };
                     let pae_clause = match (rep.mean_pae_angstrom, rep.pae_lt5a_frac) {
+                        (Some(mp), Some(lt5)) if !is_multidomain_flexible => format!(
+                            " and a tight single-domain 3D alignment (mean PAE {:.2} A; {:.1}% residue pairs <5 A)",
+                            mp,
+                            lt5 * 100.0
+                        ),
                         (Some(mp), Some(lt5)) => format!(
-                            " and a tight 3D domain alignment (mean PAE {:.2} A; {:.1}% residue pairs within <5 A error)",
+                            " with a multi-domain or flexible-hinge PAE profile (mean PAE {:.2} A; {:.1}% pairs <5 A — individual domains are reliable, while relative inter-domain orientation is flexible)",
                             mp,
                             lt5 * 100.0
                         ),
                         _ => String::new(),
                     };
                     let readiness = if g >= 85.0 && rep.nonbonded_severe_clashes == 0 {
-                        "well-suited for 3D active-site inspection, mutation mapping, and peaceful structure-guided ligand design"
+                        if is_multidomain_flexible {
+                            "strong for per-domain active-site inspection and peaceful ligand design (crop or isolate individual rigid domains before whole-protein docking)"
+                        } else {
+                            "well-suited for 3D active-site inspection, mutation mapping, and peaceful structure-guided ligand design"
+                        }
                     } else if g >= 70.0 {
                         "reliable along its core backbone fold, though surface sidechains and low-pLDDT loops should be treated as flexible"
                     } else {

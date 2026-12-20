@@ -4,16 +4,16 @@
 
 ```text
 ╔════════════════════════════════════════════════════════════════════════════════════╗
-║       .========-.          TUPÃ EPISTEMIC VERIFIER (`tev` v0.19.0) · LX8 LABS      ║
-║     .'   .---.   `-.       Contraponto × Tupã Science × Uirapuru Verification Loop ║
-║   .'   .'     `-.   \  .   ─────────────────────────────────────────────────────── ║
-║ '  \   `-.     `.   `.     [PASS] 100% Offline · 0 External Crates · Pure std Rust ║
-║     `-.   `---'   `.       10/10 Self-Tested Engines · 214/214 Fake Cheats Caught  ║
-║        `-========'         200 Lean 4.34.1 Proofs · Peaceful & Life-First Science  ║
+║       ▄▄█▀▀▀▀              TUPÃ EPISTEMIC VERIFIER (`tev` v0.20.0) · LX8 LABS      ║
+║      ██                    Contraponto × Tupã Science × Uirapuru Verification Loop ║
+║       ▀█▄▄  ▄██▀▀          ─────────────────────────────────────────────────────── ║
+║        ▄▄██▀  ▀▀█▄         [PASS] 100% Offline · 0 External Crates · Pure std Rust ║
+║                  ██        10/10 Self-Tested Engines · 214/214 Fake Cheats Caught  ║
+║            ▄▄▄▄█▀▀         200 Lean 4.34.1 Proofs · Peaceful & Life-First Science  ║
 ╚════════════════════════════════════════════════════════════════════════════════════╝
 ```
 
-**A fast, joyful, offline scientific fact-checker, anti-"leanslop" Lean 4 CI referee & zero-Mathlib Lean 4.34.1 theorem package (`tev`) running in pure Rust & WebAssembly — zero dependencies, zero cloud uploads, zero GPU required (`v0.19.0`, `GPL-3.0-or-later`).**
+**A fast, joyful, offline scientific fact-checker, anti-"leanslop" Lean 4 CI referee & zero-Mathlib Lean 4.34.1 theorem package (`tev`) running in pure Rust & WebAssembly — zero dependencies, zero cloud uploads, zero GPU required (`v0.20.0`, `GPL-3.0-or-later`).**
 
 **Lokale Open-Source-Prüfbank gegen KI-Halluzinationen, Zitationsfälschungen, fehlerhafte Proteinstrukturen und nicht-reproduzierbare Datenanalysen — ohne Cloud-Zwang, ohne GPU und ohne Datenabfluss.**
 
@@ -34,7 +34,7 @@ AI models are wonderful creative partners, yet they can sound 100% confident whe
 Our stack succeeded because discovery, adversarial verification, and human communication form one closed loop (symbolized by the 180°-symmetric **Contraponto** Möbius curves above):
 
 - **1. Tupã Science (Discovery & Causal GPS):** Connects real human and planetary challenges (`76`-card Humanity Open-Cures corpus, `141+` exact-`i128` certificates) with Uirapuru's cross-pollinated Pearl Causal-DAG solver, Jøsang `(belief, disbelief, uncertainty, base_rate)` Subjective Logic, and exact Bayes-UCB research router.
-- **2. `tev` (The Adversarial Referee):** Tries to break every theorem, `.cif` protein structure, and `2026` physics boundary offline with `198` planted cheats while locking strict epistemic humility (`0/6` Millennium prizes solved, `0/155` open questions closed, `0.5/11` Bipartite speculation freeze).
+- **2. `tev` (The Adversarial Referee):** Tries to break every theorem, `.cif` protein structure, AlphaFold/Boltz-2 bundle, and `2026` physics boundary offline with **`214` planted cheats** while locking strict epistemic humility (`0/6` Millennium prizes solved, `0/155` open questions closed, `0.5/11` Bipartite speculation freeze).
 - **3. Uirapuru (Honest Storyteller & Claim-Quality Guard):** Translates raw W3C RO-Crate `SHA-256` receipts into clear, welcoming human explanations while enforcing **Biosphere Cert `#144`**, **Wave DN claim-quality checks** (blocking hype, missing citations, or privacy leaks), and **`outbound=false` human sign-off**.
 
 > New to verification concepts like *falsifiers* or *mutation testing*? Read our kid-friendly glossary at **[lx8labs.com/guide/](https://lx8labs.com/guide/)**.
@@ -61,7 +61,9 @@ Both the short 3-letter **`tev`** binary and full **`tupa-epistemic-verifier`** 
 ```bash
 brew tap LX8/tap
 brew install tupa-epistemic-verifier
-tupa-epistemic-verifier verify-verifiers
+tev why                                         # Contraponto emblem + plain-English tour
+tev check                                       # proves 10/10 engines · 214/214 cheats caught
+tev explain AF-P9WGR1-F1-model_v6.cif           # auto-loads metadata/PAE + 3D drug dossier
 ```
 
 **Option B — Build & run `tev` from source (only needs Rust — zero external downloads):**
@@ -71,6 +73,7 @@ cargo run --release --bin tev -- why            # Contraponto emblem + plain-Eng
 cargo run --release --bin tev -- status         # unified 10-engine, Lean & brief dashboard
 cargo run --release --bin tev -- check          # proves 10/10 engines · 214/214 cheats caught
 cargo run --release --bin tev -- af3            # AF3 v3.0.5, AFDB v6, AF-Kinome & ipSAE2 audit
+cargo run --release --bin tev -- explain model.cif  # full plain-English biology & 3D pocket dossier
 cargo run --release --bin tev -- pulse          # 2026 Universe, Biosphere, Health & AI Logic
 cargo run --release --bin tev -- ./lean -j      # auto-detects folder -> recursive Lean 4 audit
 cargo run --release --bin tev -- earth          # 18/18 exact-i128 Humanity & Environment proofs
@@ -79,9 +82,9 @@ cd lean && lake build                           # checks all 200/200 zero-Mathli
 
 **Option C — Drop into any GitHub Actions workflow ([GitHub Marketplace](https://github.com/marketplace/actions/tupa-epistemic-verifier)):**
 ```yaml
-- uses: LX8/tupa-epistemic-verifier@v0.19.0
+- uses: LX8/tupa-epistemic-verifier@v0.20.0
   with:
-    mode: audit-lean-project
+    mode: audit-lean-project                    # or: audit-alphafold, audit-assembly, verify-verifiers
     target: ./my-lean-project
     challenge: ./my-lean-project/Challenge.lean
 ```
@@ -94,7 +97,7 @@ cd lean && lake build                           # checks all 200/200 zero-Mathli
 | :--- | :--- | :--- |
 | **1. AI Math & Lean 4 Proofs** | Catches "leanslop" proof shortcuts (`sorry`, `admit`, `axiom`, `native_decide`, combined/post-decl `implemented_by`, `@[csimp]`, `@[extern]`, `ofReduceBool`/`trustCompiler`, `macro_rules`/`addDecl`/`initialize`), locks `Challenge.lean` theorem signatures across whole repos, checks `Statement.lean` alignment (`12/12` Lean + `12/12` CMI mutants), and ships `200/200` zero-Mathlib Lean `4.34.1` theorems in [`lean/`](./lean/). | `tev ./dir -c Challenge.lean`, `tev File.lean`, `tev stmt`, `tev cmi`, `tev earth`, `tev proofs`, `tev math` (`audit-lean-project`, `audit-lean`, `prove-humanity`, `prove-findings`) |
 | **2. Meta-Verification, Frontier Science & Governance** | Verifies all `10/10` verification engines against `214/214` adversarial mutants ($S_{\mathrm{Mayo}} = 1.0000$), audits 2026 Universe/Biosphere/Global-Health/Multi-Model AI reasoning (`18/18` mutants), checks K₁₂ mesh Vovk weights, and gates Uirapuru publicity briefs (`Lx8 Labs`, `outbound=false`, zero PII/overclaims). | `tev why`, `tev status`, `tev check`, `tev af3`, `tev pulse`, `tev mesh`, `tev brief` (`verify-verifiers`, `audit-alphafold`, `audit-physics-2026`, `audit-family-mesh`, `audit-publicity-brief`) |
-| **3. AlphaFold Next & 3D Molecules** | Audits AlphaFold 3 (`v3.0.5` inputs, covalent `bondedAtomPairs`, `ranking_score`), Dunbrack `ipSAE`/`ipSAE2` PAE interfaces, AFDB `v6` (`>241M` isoforms & IDR gate), AlphaFold Kinome (`pSer`/`pThr` `ETD@10` & 3D `Mg2+`/`ADP`), `Boltz-2.1`/`OpenFold3`/`IsoDDE` licenses (`16/16` mutants), plus `.cif`/`.pdb` chemistry, clashes, H-bonds, pockets, binding, electrostatics, stability, membranes, allostery, and 3D motion (`115/115` mutants). | `tev af3`, `tev kinome`, `tev model.cif`, `tev info`, `tev chem`, `tev hbond`, `tev plif`, `tev quality`, `tev dyn`, `tev pocket`, `tev ppi`, `tev elec`, `tev stab`, `tev mem`, `tev allo`, `tev anm`, `tev ens` |
+| **3. AlphaFold Next & 3D Molecules** | Audits AlphaFold 3 (`v3.0.5` inputs, covalent `bondedAtomPairs`, `ranking_score`), Dunbrack `ipSAE`/`ipSAE2` PAE interfaces, AFDB `v6` (`>241M` isoforms & IDR gate), AlphaFold Kinome (`pSer`/`pThr` `ETD@10` & 3D `Mg2+`/`ADP`), `Boltz-2.1`/`OpenFold3`/`IsoDDE` licenses (`16/16` mutants), zero-flag biological & 3D drug-discovery dossiers (`tev explain`), plus `.cif`/`.pdb` chemistry, clashes, H-bonds, pockets, binding, electrostatics, stability, membranes, allostery, and 3D motion (`115/115` mutants). | `tev explain`, `tev af3`, `tev kinome`, `tev model.cif`, `tev info`, `tev chem`, `tev hbond`, `tev plif`, `tev quality`, `tev dyn`, `tev pocket`, `tev ppi`, `tev elec`, `tev stab`, `tev mem`, `tev allo`, `tev anm`, `tev ens` |
 | **4. Scoring, Receipts & Speed** | Calibrated probability scoring (`LogSumExp`, Tsallis-$q$), Vovk/CTW compression, Doyle truth maintenance, ISO 7064 ORCID checks, W3C RO-Crate 1.1 `SHA-256` manifests, and lock-free multi-core shard verification (`5.93×` on 6C/12T). | `compress`, `ro-crate`, `audit-shard`, `bench-spatial`, `bench-parallel` |
 
 ---
@@ -137,7 +140,7 @@ cargo run --release -- audit-shard path/to/models.cif --assembly --threads 4 --j
 </details>
 
 <details>
-<summary><strong>Full Scientific Benchmarks, Wave 1–78 Physics Methods & Literature Citations (For Researchers)</strong></summary>
+<summary><strong>Full Scientific Benchmarks, Wave 1–80 Physics Methods & Literature Citations (For Researchers)</strong></summary>
 
 ### 1. Lean 4 Anti-"Leanslop", Challenge-Lock & Trust-Boundary Auditing
 Strips comments/strings, parses bracketed `@[...]` and post-declaration `attribute [...]` blocks, detects soundness/compiler-trust holes (`sorry`, `admit`, `axiom`, `native_decide`, combined/post-decl `implemented_by`, `@[csimp]`, `@[extern]`, `@[export]`, `unsafe`, `skipKernelTC`, `Lean.ofReduceBool`/`ofReduceNat`/`trustCompiler`) and elaborator bypasses (`MVarId.assign`, `kexactB`, `kcopy`, `macro_rules`, `addDecl`, `addAndCompile`, `initialize`), locks solution theorem signatures recursively against a trusted `Challenge.lean` (`audit-lean-project`), extracts `Statement.lean` custom definitions/imports/SHA-256 for human mathematical alignment review (`lsernau/grh-lean` entry boundary: `4` custom defs extracted in `1.12 ms`, `5/5` `Challenge.lean` theorems locked against `Main.lean` in `14.88 ms`), audits Clay Millennium statement fidelity (`12/12` CMI + `12/12` Lean mutants), checks `lean-toolchain` advisories, and enforces multi-kernel (`leanprover/comparator` + `nanoda`) demarcation.
@@ -151,9 +154,21 @@ Strips comments/strings, parses bracketed `@[...]` and post-declaration `attribu
 - **Reference-Free PPI Biophysics (`audit-ppi`, `src/ppi.rs`):** Lawrence–Colman 1993 Shape Complementarity $S_c$, Shrake–Rupley $\mathrm{BSA}_{\text{int}}$, Eisenberg–McLachlan 1986 / PDBePISA $\Delta^i G$, Fleming–Rose $\Delta\mathrm{BUNS}_{\text{int}}$, Jones–Thornton gap index. Verified on `1BRS` (`3/3` biological dimers separated from crystal contacts), `1HSG` (`1,816.9 Å²`, `Sc=0.522`), `4HHB`, `1VFB`, and `1UBQ` monomer (`0` interfaces `exit 2`).
 - **Blind 3D Pockets & Druggability (`audit-pocket`):** Hendlich 1997 LIGSITE 7-axis PSP enclosure, Connolly voxel grid, SiteMap/Fpocket/DoGSiteScorer $D \in [0,1]$. Verified Rank #1 recovery on `1HSG` (`DCC=0.483 Å`, `D=0.970`), `4TZK` (`D=0.965`), `6OIM` (`D=0.951`), `1CA2` (`D=0.870`), and `1UBQ` (`0` pockets).
 - **GNM Dynamics, Quality, H-Bonds, PLIF, Chemistry & Ensembles:** Bahar/Haliloglu 1997 `GNM` & Fiedler $\lambda_2$ (`audit-dynamics`), Plaxco `RCO` / Halle–Lin `WCN` / `pLDDT` (`audit-quality`), Kabsch–Sander DSSP + SASA + `BUNS` (`audit-hbond`), covalent/non-covalent `PLIF` + `BSA` + halogen bonds (`audit-interactions`), MolProbity `Cβ`/`χ1`/disulfides + CheckMyMetal BVS (`audit-chemistry`), IRLS Horn `SO(3)` ensembles (`audit-ensemble`), CASP15–16 `lDDT-PLI`/`BiSyRMSD`/`DockQ v2`/`QS-score`/`lDDT-RNA` + PoseBusters `PB-Valid` (`audit-assembly`, `audit-complex`, `audit-interface`, `audit-nucleic`, `audit-shard`).
+- **AlphaFold Next Ecosystem & Live Zero-Flag 3D Biology Dossiers (`tev explain`, `tev af3`, `tev kinome`, `src/alphafold_next.rs`):** Enforces Abramson et al. (*Nature* 2024) / AF3 `v3.0.5` ranking consistency & covalent `bondedAtomPairs`, Dunbrack (2025) `ipSAE` / late-2026 `ipSAE2` directional PAE scoring (`PAE < 10 Å`, ligand `d_0 = 2.0 Å`, rescuing disordered-tail binders `0.214 → 0.703`), Varadi et al. (*NAR* 2024) / EMBL-EBI AFDB `v6` post-June-2026 schema & IDR docking guard, Dec-2026 AlphaFold Kinome (`pSer`/`pThr`-only abstention on `pTyr`, `ETD@10`, `Mg2+`/`ADP` triad, `CC-BY-NC-4.0`), and MIT `Boltz-2` / Apache-2.0 `OpenFold3` vs. closed `IsoDDE` provenance (`16/16` mutants + `8/8` Lean `4.34.1` theorems in `lean/AlphaFoldCofoldingInvariants.lean`). Live zero-flag `tev explain` AFDB `v6` dossiers: **Tuberculosis *M. tuberculosis* InhA (`P9WGR1`, `269` AAs)** in `274.7 ms` (`pLDDT 94.19`, single rigid domain `mean PAE 3.88 Å`, `81.1% < 5 Å`, `ipSAE_min 0.9299`, Rank #1 pocket `1,275.4 Å³` / `D=0.967`, #1 Brandes hub `MET147 Z=+5.62` + `ILE21 Z=+3.79` + `LYS165 Z=+3.35`); **Chagas *Trypanosoma cruzi* Cruzipain (`P25779`, `467` AAs)** in `485.1 ms` (`pLDDT 87.94`, multi-domain flexible-hinge layout `mean PAE 14.99 Å`, `39.0% < 5 Å`, `ipSAE_min 0.9282`, `9/9` druggable pockets, top Brandes hubs `THR347 Z=+7.15`, `GLU344 Z=+6.46`, `THR349 Z=+6.08` pinpointing the exact `337–361` inter-domain linker).
 - **Performance & Provenance:** $O(N)$ flat-CSR `SpatialVoxelGrid3D` (`9.1×–16.8×` single-core speedup), lock-free `std::thread::scope` (`5.93×` on 6C/12T), W3C RO-Crate 1.1 manifests (`ro-crate`), **`63/63` release tests**, **`214/214` meta-verifier mutants across `10/10` engines (`115` structural + `16` AlphaFold-Next/ipSAE2/Kinome + `12` CMI + `12` Lean 4 anti-leanslop + `18` Universe/Biosphere/Health/Reasoning + `41` governance/crypto/humanity, `S_Mayo = 1.0000`)**, **`26/26` WASM C-ABI exports**.
 
 </details>
+
+## Key Scientific References & Primary Literature
+
+Every mathematical rule, scoring formula, and biophysical check in `tev` is anchored to peer-reviewed literature (complete machine-readable bibliographies in [`paper/paper.bib`](./paper/paper.bib), [`lean/research_attributions.bib`](./lean/research_attributions.bib), and [`lean/RESEARCH_ATTRIBUTIONS.md`](./lean/RESEARCH_ATTRIBUTIONS.md)):
+
+| Domain | Primary Literature & Verified Identifiers |
+| :--- | :--- |
+| **Formal Proofs & Epistemology** | de Moura & Ullrich, *The Lean 4 Theorem Prover* (CADE 28, [10.1007/978-3-030-79876-5\_37](https://doi.org/10.1007/978-3-030-79876-5_37)); Mayo, *Statistical Inference as Severe Testing* (Cambridge Univ. Press 2018, [10.1017/9781107286184](https://doi.org/10.1017/9781107286184)); Doyle, *JTMS* (*Artif. Intell.* 1979, [10.1016/0004-3702(79)90008-0](https://doi.org/10.1016/0004-3702(79)90008-0)); Soiland-Reyes et al., *W3C RO-Crate 1.1* (*Data Science* 2022, [10.3233/DS-210053](https://doi.org/10.3233/DS-210053)). |
+| **AlphaFold 3, AFDB v6, `ipSAE` & Open Co-Folding** | Jumper et al., *AlphaFold2* (*Nature* 2021, [10.1038/s41586-021-03819-2](https://doi.org/10.1038/s41586-021-03819-2)); Abramson et al., *AlphaFold 3* (*Nature* 2024, [10.1038/s41586-024-07487-w](https://doi.org/10.1038/s41586-024-07487-w)); Varadi et al., *AlphaFold DB* (*Nucleic Acids Res.* 2024, [10.1093/nar/gkad1011](https://doi.org/10.1093/nar/gkad1011)); Dunbrack, *Rēs ipSAE loquunt* (bioRxiv 2025, [10.1101/2025.02.10.637595](https://doi.org/10.1101/2025.02.10.637595)); Passaro, Corso, Wohlwend et al., *Boltz-2* (bioRxiv 2025, [10.1101/2025.06.14.659707](https://doi.org/10.1101/2025.06.14.659707)). |
+| **3D Structure, Docking & Global-Health Targets** | Mariani et al., *lDDT* (*Bioinformatics* 2013, [10.1093/bioinformatics/btt473](https://doi.org/10.1093/bioinformatics/btt473)); Buttenschoen et al., *PoseBusters* (*Chem. Sci.* 2024, [10.1039/D3SC04185A](https://doi.org/10.1039/D3SC04185A)); Mirabello & Wallner, *DockQ v2* (*Bioinformatics* 2024, [10.1093/bioinformatics/btae586](https://doi.org/10.1093/bioinformatics/btae586)); Atılgan et al., *ANM* (*Biophys. J.* 2001, [10.1016/S0006-3495(01)76033-X](https://doi.org/10.1016/S0006-3495(01)76033-X)); Rozwarski et al., *M. tuberculosis InhA–Isoniazid–NADH* (*Science* 1998, [10.1126/science.279.5347.98](https://doi.org/10.1126/science.279.5347.98)). |
+| **Scoring, Online Learning & Design** | Brier (*Mon. Weather Rev.* 1950); Gneiting & Raftery (*JASA* 2007); Krogh & Vedelsby (*NeurIPS* 1995); Herbster & Warmuth (*Mach. Learn.* 1998); Ramdas, Grünwald, Vovk & Shafer (*Stat. Sci.* 2023); Gibbs & Candès (*NeurIPS* 2021); Tymoczko, *The Geometry of Musical Chords* (*Science* 2006, [10.1126/science.1126287](https://doi.org/10.1126/science.1126287), visual inspiration for the Contraponto emblem). |
 
 See [docs/USAGE.md](./docs/USAGE.md) for full CLI flags, exit-code semantics, and Rust library API examples, and [paper/paper.md](./paper/paper.md) for the JOSS software manuscript draft.
 
