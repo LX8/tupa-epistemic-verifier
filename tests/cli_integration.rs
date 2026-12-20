@@ -1345,3 +1345,41 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_contraponto_ascii_banner_and_tev_why() {
+    let tev = env!("CARGO_BIN_EXE_tev");
+
+    // 1. `tev why` renders the 180-deg symmetric Contraponto Mobius ASCII emblem + plain-English guide without truncations
+    let why = Command::new(tev).arg("why").output().expect("tev why");
+    assert!(why.status.success(), "tev why failed: {}", String::from_utf8_lossy(&why.stderr));
+    let why_out = String::from_utf8_lossy(&why.stdout);
+    assert!(why_out.contains(".========-."), "missing Contraponto top arch: {}", why_out);
+    assert!(why_out.contains("`-========'"), "missing Contraponto 180-deg bottom arch: {}", why_out);
+    assert!(why_out.contains("5 REASONS PEOPLE TRUST & ENJOY USING `tev`"), "got: {}", why_out);
+    assert!(why_out.contains("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER"), "got: {}", why_out);
+    assert!(why_out.contains("198/198 Planted Cheats"), "got: {}", why_out);
+    assert!(!why_out.contains('…'), "unexpected truncation in tev why:\n{}", why_out);
+
+    // 2. `--no-banner` suppresses the Contraponto ASCII emblem cleanly while keeping the report card
+    let why_nobanner = Command::new(tev)
+        .args(["about", "--no-banner"])
+        .output()
+        .expect("tev about --no-banner");
+    assert!(why_nobanner.status.success());
+    let nb_out = String::from_utf8_lossy(&why_nobanner.stdout);
+    assert!(!nb_out.contains(".========-."), "banner should be hidden with --no-banner: {}", nb_out);
+    assert!(nb_out.contains("5 REASONS PEOPLE TRUST & ENJOY USING `tev`"), "got: {}", nb_out);
+
+    // 3. `tev why -j` emits clean machine-readable JSON without any ASCII banner pollution
+    let why_json = Command::new(tev).args(["why", "-j"]).output().expect("tev why -j");
+    assert!(why_json.status.success());
+    let wj_out = String::from_utf8_lossy(&why_json.stdout);
+    assert!(wj_out.trim_start().starts_with('{'), "JSON polluted by banner: {}", wj_out);
+    assert!(wj_out.contains("\"schema\":\"TupaWhyGoodAndSynergyV1\""), "got: {}", wj_out);
+    assert!(wj_out.contains("\"brandEmblem\":\"Contraponto-180deg-Mobius\""), "got: {}", wj_out);
+    assert!(wj_out.contains("\"enginesPassed\":9"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"mutantsKilled\":198"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"externalCrates\":0"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"peacefulOnly\":true"), "got: {}", wj_out);
+}
