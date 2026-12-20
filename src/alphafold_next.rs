@@ -783,6 +783,8 @@ pub struct PaeInterfaceAuditReport {
     pub total_tokens: usize,
     pub distinct_chains: Vec<String>,
     pub pae_cutoff_angstrom: f64,
+    pub mean_pae_angstrom: f64,
+    pub confident_pairs_lt5a_frac: f64,
     pub pair_scores: Vec<IpSaePairScore>,
     pub best_ipsae_min: f64,
     pub best_ipsae_max: f64,
@@ -953,10 +955,37 @@ pub fn compute_ipsae_from_pae_matrix(
         best_min >= 0.35
     };
 
+    let mut pae_sum = 0.0f64;
+    let mut pae_cnt = 0usize;
+    let mut pae_lt5 = 0usize;
+    for row in pae {
+        for &v in row {
+            if v.is_finite() && v >= 0.0 {
+                pae_sum += v;
+                pae_cnt += 1;
+                if v < 5.0 {
+                    pae_lt5 += 1;
+                }
+            }
+        }
+    }
+    let mean_pae_angstrom = if pae_cnt > 0 {
+        pae_sum / (pae_cnt as f64)
+    } else {
+        0.0
+    };
+    let confident_pairs_lt5a_frac = if pae_cnt > 0 {
+        (pae_lt5 as f64) / (pae_cnt as f64)
+    } else {
+        0.0
+    };
+
     Ok(PaeInterfaceAuditReport {
         total_tokens: n,
         distinct_chains,
         pae_cutoff_angstrom: cutoff,
+        mean_pae_angstrom,
+        confident_pairs_lt5a_frac,
         pair_scores,
         best_ipsae_min: best_min,
         best_ipsae_max: best_max,
@@ -1027,6 +1056,18 @@ pub struct AfdbV6MetadataAuditReport {
     pub model_entity_id: String,
     pub latest_version: i64,
     pub sequence_length: usize,
+    pub uniprot_accession: Option<String>,
+    pub uniprot_id: Option<String>,
+    pub gene_name: Option<String>,
+    pub protein_description: Option<String>,
+    pub organism_name: Option<String>,
+    pub tax_id: Option<i64>,
+    pub is_reviewed: bool,
+    pub global_plddt: Option<f64>,
+    pub plddt_very_high_frac: Option<f64>,
+    pub plddt_confident_frac: Option<f64>,
+    pub plddt_low_frac: Option<f64>,
+    pub plddt_very_low_frac: Option<f64>,
     pub is_isoform: bool,
     pub large_protein_fragment_warning: bool,
     pub high_disorder_warning: bool,
@@ -1091,16 +1132,43 @@ pub fn audit_afdb_v6_metadata_json(
         .unwrap_or(1);
     let large_protein_fragment_warning = sequence_length > 2700 || fragment_idx > 1;
 
-    let frac_very_low = root
+    let non_empty_str = |key: &str| -> Option<String> {
+        root.get(key)
+            .and_then(AfJsonValue::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && *s != "?" && *s != ".")
+            .map(String::from)
+    };
+    let uniprot_accession = non_empty_str("uniprotAccession");
+    let uniprot_id = non_empty_str("uniprotId");
+    let gene_name = non_empty_str("gene");
+    let protein_description = non_empty_str("uniprotDescription");
+    let organism_name = non_empty_str("organismScientificName");
+    let tax_id = root.get("taxId").and_then(AfJsonValue::as_i64);
+    let is_reviewed = root
+        .get("isUniProtReviewed")
+        .or_else(|| root.get("isReviewed"))
+        .and_then(AfJsonValue::as_bool)
+        .unwrap_or(false);
+
+    let plddt_very_high_frac = root
+        .get("fractionPlddtVeryHigh")
+        .and_then(AfJsonValue::as_f64);
+    let plddt_confident_frac = root
+        .get("fractionPlddtConfident")
+        .and_then(AfJsonValue::as_f64);
+    let plddt_low_frac = root.get("fractionPlddtLow").and_then(AfJsonValue::as_f64);
+    let plddt_very_low_opt = root
         .get("fractionPlddtVeryLow")
         .or_else(|| root.get("fraction_very_low"))
-        .and_then(AfJsonValue::as_f64)
-        .unwrap_or(0.0);
-    let global_plddt = root
+        .and_then(AfJsonValue::as_f64);
+    let global_plddt_opt = root
         .get("globalMetricValue")
         .or_else(|| root.get("global_plddt"))
-        .and_then(AfJsonValue::as_f64)
-        .unwrap_or(80.0);
+        .and_then(AfJsonValue::as_f64);
+
+    let frac_very_low = plddt_very_low_opt.unwrap_or(0.0);
+    let global_plddt = global_plddt_opt.unwrap_or(80.0);
 
     let high_disorder_warning = frac_very_low > 0.50 || global_plddt < 50.0;
     let domain_cropped = root
@@ -1140,6 +1208,18 @@ pub fn audit_afdb_v6_metadata_json(
         model_entity_id,
         latest_version,
         sequence_length,
+        uniprot_accession,
+        uniprot_id,
+        gene_name,
+        protein_description,
+        organism_name,
+        tax_id,
+        is_reviewed,
+        global_plddt: global_plddt_opt,
+        plddt_very_high_frac,
+        plddt_confident_frac,
+        plddt_low_frac,
+        plddt_very_low_frac: plddt_very_low_opt,
         is_isoform,
         large_protein_fragment_warning,
         high_disorder_warning,
@@ -1360,7 +1440,118 @@ struct Simple3dAtom {
     seq_1idx: i32,
     atom_name: String,
     is_metal: bool,
+    b_iso: Option<f64>,
     pos: [f64; 3],
+}
+
+#[derive(Debug, Clone, Default)]
+struct CifBioHeaderInfo {
+    entry_id: Option<String>,
+    uniprot_accession: Option<String>,
+    uniprot_id: Option<String>,
+    gene_name: Option<String>,
+    protein_description: Option<String>,
+    organism_name: Option<String>,
+    tax_id: Option<i64>,
+    global_plddt: Option<f64>,
+    is_predicted_model: bool,
+}
+
+fn clean_cif_scalar_val(raw: &str) -> Option<String> {
+    let t = raw.trim();
+    if t.is_empty() || t == "?" || t == "." {
+        return None;
+    }
+    let unq = if (t.starts_with('"') && t.ends_with('"') && t.len() >= 2)
+        || (t.starts_with('\'') && t.ends_with('\'') && t.len() >= 2)
+    {
+        &t[1..t.len() - 1]
+    } else {
+        t
+    };
+    let s = unq.trim();
+    if s.is_empty() || s == "?" || s == "." {
+        None
+    } else {
+        Some(s.to_string())
+    }
+}
+
+fn extract_cif_or_pdb_bio_header(src: &str) -> CifBioHeaderInfo {
+    let mut info = CifBioHeaderInfo {
+        is_predicted_model: src.contains("_ma_qa_metric")
+            || src.contains("AlphaFoldDB")
+            || src.contains("AlphaFold")
+            || src.contains("Boltz"),
+        ..CifBioHeaderInfo::default()
+    };
+    for line in src.lines() {
+        let t = line.trim();
+        if let Some(rest) = t.strip_prefix("data_") {
+            if info.entry_id.is_none() {
+                info.entry_id = clean_cif_scalar_val(rest);
+            }
+            continue;
+        }
+        if !t.starts_with('_') {
+            if t.starts_with("TITLE ") && info.protein_description.is_none() && t.len() > 10 {
+                info.protein_description = clean_cif_scalar_val(&t[10..]);
+            }
+            continue;
+        }
+        let mut parts = t.splitn(2, char::is_whitespace);
+        let key = parts.next().unwrap_or("");
+        let val_raw = parts.next().unwrap_or("").trim();
+        if val_raw.is_empty() {
+            continue;
+        }
+        match key {
+            "_entry.id" => {
+                if let Some(v) = clean_cif_scalar_val(val_raw) {
+                    if v.starts_with("AF-") {
+                        info.is_predicted_model = true;
+                    }
+                    info.entry_id = Some(v);
+                }
+            }
+            "_entity.pdbx_description" => {
+                if info.protein_description.is_none() {
+                    info.protein_description = clean_cif_scalar_val(val_raw);
+                }
+            }
+            "_struct.title" => {
+                if info.protein_description.is_none() {
+                    info.protein_description = clean_cif_scalar_val(val_raw);
+                }
+            }
+            "_ma_target_ref_db_details.db_accession" => {
+                info.uniprot_accession = clean_cif_scalar_val(val_raw);
+            }
+            "_ma_target_ref_db_details.db_code" => {
+                info.uniprot_id = clean_cif_scalar_val(val_raw);
+            }
+            "_ma_target_ref_db_details.gene_name" => {
+                info.gene_name = clean_cif_scalar_val(val_raw);
+            }
+            "_ma_target_ref_db_details.ncbi_taxonomy_id" => {
+                info.tax_id = clean_cif_scalar_val(val_raw).and_then(|s| s.parse::<i64>().ok());
+            }
+            "_ma_target_ref_db_details.organism_scientific"
+            | "_entity_src_nat.pdbx_organism_scientific"
+            | "_entity_src_gen.pdbx_gene_src_scientific_name" => {
+                if info.organism_name.is_none() {
+                    info.organism_name = clean_cif_scalar_val(val_raw);
+                }
+            }
+            "_ma_qa_metric_global.metric_value" => {
+                info.is_predicted_model = true;
+                info.global_plddt =
+                    clean_cif_scalar_val(val_raw).and_then(|s| s.parse::<f64>().ok());
+            }
+            _ => {}
+        }
+    }
+    info
 }
 
 fn parse_simple_mmcif_or_pdb_atoms(src: &str) -> Vec<Simple3dAtom> {
@@ -1417,6 +1608,7 @@ fn parse_simple_mmcif_or_pdb_atoms(src: &str) -> Vec<Simple3dAtom> {
                 ) else {
                     continue;
                 };
+                let b_iso = get_tok("B_iso_or_equiv").parse::<f64>().ok();
                 let is_metal = matches!(
                     elem.as_str(),
                     "MG" | "ZN" | "FE" | "CA" | "MN" | "CU" | "NA" | "K"
@@ -1426,6 +1618,7 @@ fn parse_simple_mmcif_or_pdb_atoms(src: &str) -> Vec<Simple3dAtom> {
                     seq_1idx,
                     atom_name,
                     is_metal,
+                    b_iso,
                     pos: [x, y, z],
                 });
             } else if in_atom_loop && (t == "#" || t.starts_with('_')) {
@@ -1447,6 +1640,11 @@ fn parse_simple_mmcif_or_pdb_atoms(src: &str) -> Vec<Simple3dAtom> {
             ) else {
                 continue;
             };
+            let b_iso = if line.len() >= 66 {
+                line[60..66].trim().parse::<f64>().ok()
+            } else {
+                None
+            };
             let elem = if line.len() >= 78 {
                 line[76..78].trim().to_ascii_uppercase()
             } else {
@@ -1464,6 +1662,7 @@ fn parse_simple_mmcif_or_pdb_atoms(src: &str) -> Vec<Simple3dAtom> {
                 seq_1idx,
                 atom_name,
                 is_metal,
+                b_iso,
                 pos: [x, y, z],
             });
         }
@@ -1474,6 +1673,24 @@ fn parse_simple_mmcif_or_pdb_atoms(src: &str) -> Vec<Simple3dAtom> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Af3BundleAuditReport {
     pub atoms_inspected: usize,
+    pub residue_count: usize,
+    pub entry_id: Option<String>,
+    pub uniprot_accession: Option<String>,
+    pub uniprot_id: Option<String>,
+    pub gene_name: Option<String>,
+    pub protein_description: Option<String>,
+    pub organism_name: Option<String>,
+    pub tax_id: Option<i64>,
+    pub is_uniprot_reviewed: bool,
+    pub afdb_version: Option<i64>,
+    pub global_plddt: Option<f64>,
+    pub plddt_very_high_frac: Option<f64>,
+    pub plddt_confident_frac: Option<f64>,
+    pub plddt_low_frac: Option<f64>,
+    pub plddt_very_low_frac: Option<f64>,
+    pub pae_tokens: Option<usize>,
+    pub mean_pae_angstrom: Option<f64>,
+    pub pae_lt5a_frac: Option<f64>,
     pub declared_covalent_bonds: usize,
     pub verified_covalent_bonds: usize,
     pub covalent_bonds_intact_ok: bool,
@@ -1543,9 +1760,15 @@ pub fn audit_af3_structure_bundle(
     };
 
     let mut best_ipsae_min = None;
+    let mut pae_tokens = None;
+    let mut mean_pae_angstrom = None;
+    let mut pae_lt5a_frac = None;
     let pae_ipsae_ok = if let Some(raw) = pae_json {
         let rep = audit_pae_interface_json(raw, 10.0)?;
         best_ipsae_min = Some(rep.best_ipsae_min);
+        pae_tokens = Some(rep.total_tokens);
+        mean_pae_angstrom = Some(rep.mean_pae_angstrom);
+        pae_lt5a_frac = Some(rep.confident_pairs_lt5a_frac);
         if !rep.interface_confident {
             findings.push(format!(
                 "IPSAE_INTERFACE_UNCONFIDENT: best ipSAE_min={:.4} (< 0.35 threshold at PAE < 10 A)",
@@ -1565,8 +1788,41 @@ pub fn audit_af3_structure_bundle(
         true
     };
 
+    let mut entry_id: Option<String> = None;
+    let mut uniprot_accession: Option<String> = None;
+    let mut uniprot_id: Option<String> = None;
+    let mut gene_name: Option<String> = None;
+    let mut protein_description: Option<String> = None;
+    let mut organism_name: Option<String> = None;
+    let mut tax_id: Option<i64> = None;
+    let mut is_uniprot_reviewed = false;
+    let mut afdb_version: Option<i64> = None;
+    let mut residue_count = 0usize;
+    let mut global_plddt: Option<f64> = None;
+    let mut plddt_very_high_frac: Option<f64> = None;
+    let mut plddt_confident_frac: Option<f64> = None;
+    let mut plddt_low_frac: Option<f64> = None;
+    let mut plddt_very_low_frac: Option<f64> = None;
+
     let afdb_v6_ok = if let Some(raw) = afdb_v6_json {
         let rep = audit_afdb_v6_metadata_json(raw, allow_whole_protein_docking)?;
+        if rep.model_entity_id != "UNKNOWN" {
+            entry_id = Some(rep.model_entity_id.clone());
+        }
+        afdb_version = Some(rep.latest_version);
+        residue_count = rep.sequence_length;
+        uniprot_accession = rep.uniprot_accession;
+        uniprot_id = rep.uniprot_id;
+        gene_name = rep.gene_name;
+        protein_description = rep.protein_description;
+        organism_name = rep.organism_name;
+        tax_id = rep.tax_id;
+        is_uniprot_reviewed = rep.is_reviewed;
+        global_plddt = rep.global_plddt;
+        plddt_very_high_frac = rep.plddt_very_high_frac;
+        plddt_confident_frac = rep.plddt_confident_frac;
+        plddt_low_frac = rep.plddt_low_frac;
+        plddt_very_low_frac = rep.plddt_very_low_frac;
         if !rep.passed {
             findings.extend(rep.warnings);
         }
@@ -1583,8 +1839,78 @@ pub fn audit_af3_structure_bundle(
     let mut silent_clash_free_ok = true;
 
     if let Some(src) = cif_or_pdb_src {
+        let hdr = extract_cif_or_pdb_bio_header(src);
+        if entry_id.is_none() {
+            entry_id = hdr.entry_id;
+        }
+        if uniprot_accession.is_none() {
+            uniprot_accession = hdr.uniprot_accession;
+        }
+        if uniprot_id.is_none() {
+            uniprot_id = hdr.uniprot_id;
+        }
+        if gene_name.is_none() {
+            gene_name = hdr.gene_name;
+        }
+        if protein_description.is_none() {
+            protein_description = hdr.protein_description;
+        }
+        if organism_name.is_none() {
+            organism_name = hdr.organism_name;
+        }
+        if tax_id.is_none() {
+            tax_id = hdr.tax_id;
+        }
+        if global_plddt.is_none() {
+            global_plddt = hdr.global_plddt;
+        }
+
         let atoms = parse_simple_mmcif_or_pdb_atoms(src);
         atoms_inspected = atoms.len();
+
+        // Collect unique residues and per-residue representative B_iso / pLDDT (prefer CA / C3')
+        let mut res_plddt: Vec<(String, i32, Option<f64>, bool)> = Vec::new();
+        for a in &atoms {
+            let is_rep_atom = a.atom_name == "CA" || a.atom_name == "C3'";
+            if let Some(existing) = res_plddt
+                .iter_mut()
+                .find(|(c, s, _, _)| *c == a.chain && *s == a.seq_1idx)
+            {
+                if is_rep_atom && !existing.3 && a.b_iso.is_some() {
+                    existing.2 = a.b_iso;
+                    existing.3 = true;
+                } else if existing.2.is_none() && a.b_iso.is_some() {
+                    existing.2 = a.b_iso;
+                }
+            } else {
+                res_plddt.push((a.chain.clone(), a.seq_1idx, a.b_iso, is_rep_atom));
+            }
+        }
+        if !res_plddt.is_empty() {
+            residue_count = res_plddt.len();
+        }
+        if hdr.is_predicted_model && plddt_very_high_frac.is_none() {
+            let vals: Vec<f64> = res_plddt
+                .iter()
+                .filter_map(|(_, _, b, _)| *b)
+                .filter(|v| v.is_finite() && (0.0..=100.0).contains(v))
+                .collect();
+            if !vals.is_empty() {
+                let n = vals.len() as f64;
+                if global_plddt.is_none() {
+                    global_plddt = Some(vals.iter().sum::<f64>() / n);
+                }
+                let vh = vals.iter().filter(|&&v| v >= 90.0).count() as f64 / n;
+                let cf = vals.iter().filter(|&&v| (70.0..90.0).contains(&v)).count() as f64 / n;
+                let lo = vals.iter().filter(|&&v| (50.0..70.0).contains(&v)).count() as f64 / n;
+                let vl = vals.iter().filter(|&&v| v < 50.0).count() as f64 / n;
+                plddt_very_high_frac = Some(vh);
+                plddt_confident_frac = Some(cf);
+                plddt_low_frac = Some(lo);
+                plddt_very_low_frac = Some(vl);
+            }
+        }
+
         if atoms.is_empty() {
             findings.push("EMPTY_3D_COORDINATES: no heavy atoms parsed from structure".to_string());
             silent_clash_free_ok = false;
@@ -1689,6 +2015,24 @@ pub fn audit_af3_structure_bundle(
 
     Ok(Af3BundleAuditReport {
         atoms_inspected,
+        residue_count,
+        entry_id,
+        uniprot_accession,
+        uniprot_id,
+        gene_name,
+        protein_description,
+        organism_name,
+        tax_id,
+        is_uniprot_reviewed,
+        afdb_version,
+        global_plddt,
+        plddt_very_high_frac,
+        plddt_confident_frac,
+        plddt_low_frac,
+        plddt_very_low_frac,
+        pae_tokens,
+        mean_pae_angstrom,
+        pae_lt5a_frac,
         declared_covalent_bonds,
         verified_covalent_bonds,
         covalent_bonds_intact_ok,

@@ -1482,5 +1482,87 @@ fn test_tev_af3_kinome_afdb_v6_and_ipsae2_bundle_cli() {
         .expect("kinome pTyr abstain");
     assert_eq!(tyr_bad.status.code(), Some(2), "AlphaFold Kinome pTyr must fail closed exit 2");
 
+    // 3. `tev explain` zero-flag sibling auto-discovery + biological & 3D biophysics dossier (human & JSON)
+    let sub = dir.join("afdb_auto");
+    fs::create_dir_all(&sub).unwrap();
+    let auto_cif = sub.join("AF-P9WGR1-F1-model_v6.cif");
+    let auto_meta = sub.join("AF-P9WGR1-F1-metadata.json");
+    let auto_pae = sub.join("AF-P9WGR1-F1-predicted_aligned_error_v6.json");
+
+    let mut helix_cif = String::from(
+        "data_AF-P9WGR1-F1\n_entry.id AF-P9WGR1-F1\n_ma_qa_metric_global.metric_value 94.19\nloop_\n\
+         _atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n\
+         _atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n\
+         _atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n\
+         _atom_site.occupancy\n_atom_site.B_iso_or_equiv\n\
+         _atom_site.type_symbol\n_atom_site.auth_seq_id\n_atom_site.auth_asym_id\n_atom_site.pdbx_PDB_model_num\n",
+    );
+    for k in 0..24usize {
+        let a = (k as f64) * 1.745329;
+        let z = (k as f64) * 1.50;
+        let ca = [2.30 * a.cos(), 2.30 * a.sin(), z];
+        let n = [2.15 * (a - 0.45).cos(), 2.15 * (a - 0.45).sin(), z - 0.55];
+        let c = [2.15 * (a + 0.45).cos(), 2.15 * (a + 0.45).sin(), z + 0.55];
+        let o = [2.35 * (a + 0.55).cos(), 2.35 * (a + 0.55).sin(), z + 1.65];
+        let seq = k + 1;
+        helix_cif.push_str(&format!(
+            "ATOM N  . ALA A {seq} {:.3} {:.3} {:.3} 1.00 94.50 N {seq} A 1\n\
+             ATOM CA . ALA A {seq} {:.3} {:.3} {:.3} 1.00 94.50 C {seq} A 1\n\
+             ATOM C  . ALA A {seq} {:.3} {:.3} {:.3} 1.00 94.50 C {seq} A 1\n\
+             ATOM O  . ALA A {seq} {:.3} {:.3} {:.3} 1.00 94.50 O {seq} A 1\n",
+            n[0], n[1], n[2], ca[0], ca[1], ca[2], c[0], c[1], c[2], o[0], o[1], o[2]
+        ));
+    }
+    helix_cif.push_str("#\n");
+    fs::write(&auto_cif, helix_cif).unwrap();
+    fs::write(
+        &auto_meta,
+        r#"{"modelEntityId":"AF-P9WGR1-F1","latestVersion":6,"sequenceStart":1,"sequenceEnd":24,"globalMetricValue":94.19,"fractionPlddtVeryHigh":0.836,"fractionPlddtConfident":0.13,"fractionPlddtLow":0.033,"fractionPlddtVeryLow":0.0,"isUniProtReviewed":true,"gene":"inhA","uniprotAccession":"P9WGR1","uniprotId":"INHA_MYCTU","uniprotDescription":"Enoyl-[acyl-carrier-protein] reductase [NADH]","taxId":83332,"organismScientificName":"Mycobacterium tuberculosis"}"#,
+    )
+    .unwrap();
+    let mut pae_rows = Vec::new();
+    for r in 0..24 {
+        let mut cells = Vec::new();
+        for c in 0..24 {
+            cells.push(if r == c { "0.2" } else { "0.65" });
+        }
+        pae_rows.push(format!("[{}]", cells.join(",")));
+    }
+    fs::write(
+        &auto_pae,
+        format!("[{{\"predicted_aligned_error\":[{}]}}]", pae_rows.join(",")),
+    )
+    .unwrap();
+
+    let exp_h = Command::new(tev)
+        .args(["explain", auto_cif.to_str().unwrap()])
+        .output()
+        .expect("tev explain human");
+    let exp_h_out = String::from_utf8_lossy(&exp_h.stdout);
+    assert!(
+        exp_h.status.success(),
+        "tev explain failed: out={} err={}",
+        exp_h_out,
+        String::from_utf8_lossy(&exp_h.stderr)
+    );
+    assert!(exp_h_out.contains("1. BIOLOGICAL IDENTITY & ROLE"), "got:\n{}", exp_h_out);
+    assert!(exp_h_out.contains("Enoyl-[acyl-carrier-protein] reductase [NADH]"), "got:\n{}", exp_h_out);
+    assert!(exp_h_out.contains("inhA") && exp_h_out.contains("P9WGR1"), "got:\n{}", exp_h_out);
+    assert!(exp_h_out.contains("2. ALPHAFOLD CONFIDENCE (pLDDT) & PAE / ipSAE2 RIGIDITY"), "got:\n{}", exp_h_out);
+    assert!(exp_h_out.contains("3. 3D FOLD, DRUGGABLE POCKETS & ALLOSTERIC HOTSPOTS"), "got:\n{}", exp_h_out);
+    assert!(exp_h_out.contains("4. PLAIN-ENGLISH TAKEAWAY"), "got:\n{}", exp_h_out);
+    assert!(!exp_h_out.contains('…'), "unexpected truncation in tev explain:\n{}", exp_h_out);
+
+    let exp_j = Command::new(tev)
+        .args(["dossier", auto_cif.to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev dossier -j");
+    assert!(exp_j.status.success());
+    let exp_j_out = String::from_utf8_lossy(&exp_j.stdout);
+    assert!(exp_j_out.contains("\"uniprotAccession\":\"P9WGR1\""), "got: {}", exp_j_out);
+    assert!(exp_j_out.contains("\"gene\":\"inhA\""), "got: {}", exp_j_out);
+    assert!(exp_j_out.contains("\"autoSiblingsLoaded\":[\"AF-P9WGR1-F1-metadata.json\",\"AF-P9WGR1-F1-predicted_aligned_error_v6.json\"]"), "got: {}", exp_j_out);
+    assert!(exp_j_out.contains("\"biophysicsDossier\":{"), "got: {}", exp_j_out);
+
     let _ = fs::remove_dir_all(&dir);
 }

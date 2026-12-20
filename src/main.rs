@@ -492,7 +492,9 @@ fn normalize_cli_args(raw: Vec<String>) -> Vec<String> {
         "bio-test" => Some("structural-selftest"),
         "cmi-test" => Some("cmi-fidelity-selftest"),
         "pulse" | "physics-2026" | "2026" => Some("audit-physics-2026"),
-        "af3" | "alphafold" | "af" | "kinome" | "ipsae" | "cofold" => Some("audit-alphafold"),
+        "af3" | "alphafold" | "af" | "kinome" | "ipsae" | "cofold" | "explain" | "dossier" => {
+            Some("audit-alphafold")
+        }
         "dashboard" | "health" => Some("status"),
         "about" | "good" | "story" => Some("why"),
         _ => None,
@@ -528,6 +530,7 @@ fn print_help() {
     print_report_row("tev status [-j]                        Unified 10-engine, Lean & brief dashboard");
     print_report_row("tev check [-j]                         Full 10-engine, 214/214 self-test scorecard");
     print_report_row("tev af3 [file.cif|json] [-p pae.json]  AF3 v3.0.5, AFDB v6, AF-Kinome & ipSAE2");
+    print_report_row("tev explain <model.cif> [-j]           Full biology, pLDDT/PAE & 3D drug dossier");
     print_report_row("tev pulse [-j]                         Universe, Biosphere, Health & Reasoning");
     print_report_row("tev ./my-lean-repo [-c Challenge.lean] Auto-detects folder -> Lean 4 project lock");
     print_report_row("tev Proof.lean [-s Statement.lean]     Auto-detects .lean  -> single-file audit");
@@ -4900,6 +4903,7 @@ fn main() {
                     "4. IsoDDE vs. Open Co-Folding & Dunbrack `ipSAE2`: Demarcates closed proprietary Isomorphic Labs `IsoDDE` ('AF4-scale' internal engine) from commercial-safe open-weights `Boltz-2.1` (MIT) & `OpenFold3` (Apache-2.0), while `ipSAE2` fixes AF3 `ipTM` disordered-tail dilution (`PAE < 10 A`, ligand `d0 = 2.0 A`).",
                 );
                 print_report_section("AUDIT YOUR OWN ALPHAFOLD / BOLTZ-2 FILES OFFLINE");
+                print_report_row("tev explain model.cif                    Auto-loads metadata/PAE + 3D drug dossier");
                 print_report_row("tev af3 fold_input.json [--commercial]   Input, dsDNA, license & bio-lock");
                 print_report_row("tev af3 model.cif -p pae.json --summary s.json  3D clashes + warheads + ipSAE2");
                 print_report_row("tev kinome site_prediction.json          AF-Kinome Ser/Thr, ETD@10 & 3D Mg/ADP");
@@ -4909,6 +4913,72 @@ fn main() {
                 std::process::exit(2);
             }
             return;
+        }
+
+        // Auto-discover sibling AFDB v6 / AF3 / Boltz-2 JSON artifacts in the same folder
+        let mut auto_siblings_loaded: Vec<String> = Vec::new();
+        if let Some(ref cp) = cif_path {
+            if !has_flag(&args, "--no-auto-siblings") {
+                let p_obj = std::path::Path::new(cp);
+                let parent = p_obj
+                    .parent()
+                    .filter(|d| !d.as_os_str().is_empty())
+                    .unwrap_or_else(|| std::path::Path::new("."));
+                if let Some(stem) = p_obj.file_stem().and_then(|s| s.to_str()) {
+                    let stem_lower = stem.to_ascii_lowercase();
+                    let base_prefix = if let Some(idx) = stem_lower.find("-model") {
+                        &stem_lower[..idx]
+                    } else if let Some(idx) = stem_lower.find("_model") {
+                        &stem_lower[..idx]
+                    } else {
+                        stem_lower.as_str()
+                    };
+                    if !base_prefix.is_empty() {
+                        if let Ok(entries) = fs::read_dir(parent) {
+                            let mut candidates: Vec<(String, std::path::PathBuf)> = entries
+                                .filter_map(|e| e.ok())
+                                .filter_map(|e| {
+                                    let fname = e.file_name().to_str()?.to_string();
+                                    if fname.to_ascii_lowercase().ends_with(".json") {
+                                        Some((fname, e.path()))
+                                    } else {
+                                        None
+                                    }
+                                })
+                                .collect();
+                            candidates.sort_by(|a, b| a.0.cmp(&b.0));
+                            for (fname, fpath) in candidates {
+                                let fl = fname.to_ascii_lowercase();
+                                if !fl.starts_with(base_prefix) {
+                                    continue;
+                                }
+                                let path_str = fpath.to_string_lossy().to_string();
+                                if afdb_path.is_none() && fl.ends_with("metadata.json") {
+                                    afdb_path = Some(path_str);
+                                    auto_siblings_loaded.push(fname);
+                                } else if summary_path.is_none()
+                                    && fl.contains("summary_confidences")
+                                {
+                                    summary_path = Some(path_str);
+                                    auto_siblings_loaded.push(fname);
+                                } else if pae_path.is_none()
+                                    && (fl.contains("predicted_aligned_error")
+                                        || (fl.contains("confidences")
+                                            && !fl.contains("summary_confidences")))
+                                {
+                                    pae_path = Some(path_str);
+                                    auto_siblings_loaded.push(fname);
+                                } else if input_path.is_none()
+                                    && (fl.contains("fold_input") || fl.ends_with("_data.json"))
+                                {
+                                    input_path = Some(path_str);
+                                    auto_siblings_loaded.push(fname);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         let read_opt = |p: &Option<String>| -> Option<String> {
@@ -4942,6 +5012,31 @@ fn main() {
                 std::process::exit(2);
             }
         };
+
+        // Run integrated 3D biophysics, pocket druggability, electrostatics & allostery dossier when a protein structure is present
+        let hb_opt = match cif_raw.as_deref() {
+            Some(csrc) if rep.residue_count >= 12 => Some(audit_hbond_and_sasa(csrc, None)),
+            _ => None,
+        };
+        let elec_opt = match cif_raw.as_deref() {
+            Some(csrc) if rep.residue_count >= 12 => {
+                audit_protein_electrostatics(csrc, None, 7.4, 0.15)
+            }
+            _ => None,
+        };
+        let pkt_opt = match cif_raw.as_deref() {
+            Some(csrc) if rep.residue_count >= 20 => {
+                audit_binding_pockets(csrc, None, None, false)
+            }
+            _ => None,
+        };
+        let allo_opt = match cif_raw.as_deref() {
+            Some(csrc) if rep.residue_count >= 12 => {
+                audit_protein_allostery(csrc, None, None, None)
+            }
+            _ => None,
+        };
+
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
         if json_out {
             let findings_js: Vec<String> = rep
@@ -4949,19 +5044,126 @@ fn main() {
                 .iter()
                 .map(|f| format!("\"{}\"", json_escape(f)))
                 .collect();
-            let ipsae_js = rep
-                .best_ipsae_min
-                .map(|v| format!("{:.4}", v))
-                .unwrap_or_else(|| "null".to_string());
-            let rank_js = rep
-                .expected_ranking_score
-                .map(|v| format!("{:.4}", v))
-                .unwrap_or_else(|| "null".to_string());
+            let auto_js: Vec<String> = auto_siblings_loaded
+                .iter()
+                .map(|f| format!("\"{}\"", json_escape(f)))
+                .collect();
+            let opt_str_js = |o: &Option<String>| -> String {
+                o.as_ref()
+                    .map(|s| format!("\"{}\"", json_escape(s)))
+                    .unwrap_or_else(|| "null".to_string())
+            };
+            let opt_f64_js = |o: Option<f64>, digits: usize| -> String {
+                o.map(|v| format!("{:.*}", digits, v))
+                    .unwrap_or_else(|| "null".to_string())
+            };
+            let opt_i64_js = |o: Option<i64>| -> String {
+                o.map(|v| v.to_string())
+                    .unwrap_or_else(|| "null".to_string())
+            };
+            let opt_usize_js = |o: Option<usize>| -> String {
+                o.map(|v| v.to_string())
+                    .unwrap_or_else(|| "null".to_string())
+            };
+            let ipsae_js = opt_f64_js(rep.best_ipsae_min, 4);
+            let rank_js = opt_f64_js(rep.expected_ranking_score, 4);
+
+            let dossier_js = if hb_opt.is_some()
+                || elec_opt.is_some()
+                || pkt_opt.is_some()
+                || allo_opt.is_some()
+            {
+                let (h_frac, s_frac, hbonds, salts, sasa, buns_pct) = match &hb_opt {
+                    Some(h) => (
+                        format!("{:.4}", h.dssp_helix_fraction),
+                        format!("{:.4}", h.dssp_sheet_fraction),
+                        h.backbone_hbonds.to_string(),
+                        h.salt_bridges_detected.to_string(),
+                        format!("{:.1}", h.total_sasa_angstrom2),
+                        format!("{:.2}", h.buns_rate_pct),
+                    ),
+                    None => (
+                        "null".into(),
+                        "null".into(),
+                        "null".into(),
+                        "null".into(),
+                        "null".into(),
+                        "null".into(),
+                    ),
+                };
+                let (pi_js, q_js, dev_js, sap_res_js) = match &elec_opt {
+                    Some(e) => (
+                        format!("{:.2}", e.isoelectric_point_pi),
+                        format!("{:.2}", e.net_charge_e),
+                        format!("{:.3}", e.developability_score),
+                        format!("\"{}\"", json_escape(&e.max_sap_residue_label)),
+                    ),
+                    None => ("null".into(), "null".into(), "null".into(), "null".into()),
+                };
+                let (pk_cnt, pk_drug, pk_vol, pk_d) = match &pkt_opt {
+                    Some(p) => (
+                        p.pockets_found.to_string(),
+                        p.druggable_pockets.to_string(),
+                        format!("{:.1}", p.top_pocket_volume_a3),
+                        format!("{:.3}", p.top_druggability_score),
+                    ),
+                    None => ("null".into(), "null".into(), "null".into(), "null".into()),
+                };
+                let (sigma_js, hubs_js) = match &allo_opt {
+                    Some(a) => {
+                        let hj: Vec<String> = a
+                            .top_hubs
+                            .iter()
+                            .take(4)
+                            .map(|h| {
+                                format!(
+                                    "\"{}:{}{}(Z={:+.2})\"",
+                                    json_escape(&h.chain),
+                                    json_escape(&h.comp),
+                                    h.seq_id,
+                                    h.betweenness_z
+                                )
+                            })
+                            .collect();
+                        (
+                            format!("{:.3}", a.small_world_sigma),
+                            format!("[{}]", hj.join(",")),
+                        )
+                    }
+                    None => ("null".into(), "[]".into()),
+                };
+                format!(
+                    "{{\"helixFrac\":{},\"sheetFrac\":{},\"backboneHbonds\":{},\"saltBridges\":{},\"totalSasaA2\":{},\"bunsRatePct\":{},\"isoelectricPointPi\":{},\"netChargePh74E\":{},\"developabilityScore\":{},\"maxSapResidue\":{},\"pocketsFound\":{},\"druggablePockets\":{},\"topPocketVolA3\":{},\"topDruggability\":{},\"smallWorldSigma\":{},\"topAllostericHubs\":{}}}",
+                    h_frac, s_frac, hbonds, salts, sasa, buns_pct, pi_js, q_js, dev_js, sap_res_js, pk_cnt, pk_drug, pk_vol, pk_d, sigma_js, hubs_js
+                )
+            } else {
+                "null".to_string()
+            };
+
             println!(
-                "{{\"ok\":{},\"schema\":\"TupaAlphaFoldBundleReceiptV1\",\"passed\":{},\"atomsInspected\":{},\"declaredCovalentBonds\":{},\"verifiedCovalentBonds\":{},\"covalentBondsIntactOk\":{},\"nonbondedSevereClashes\":{},\"silentClashFreeOk\":{},\"inputOk\":{},\"summaryOk\":{},\"paeIpsaeOk\":{},\"kinomeOk\":{},\"afdbV6Ok\":{},\"bestIpsaeMin\":{},\"expectedRankingScore\":{},\"findings\":[{}],\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                "{{\"ok\":{},\"schema\":\"TupaAlphaFoldBundleReceiptV1\",\"passed\":{},\"atomsInspected\":{},\"residuesInspected\":{},\"entryId\":{},\"uniprotAccession\":{},\"uniprotId\":{},\"gene\":{},\"proteinDescription\":{},\"organism\":{},\"taxId\":{},\"isUniProtReviewed\":{},\"afdbVersion\":{},\"globalPlddt\":{},\"plddtVeryHighFrac\":{},\"plddtConfidentFrac\":{},\"plddtLowFrac\":{},\"plddtVeryLowFrac\":{},\"paeTokens\":{},\"meanPaeAngstrom\":{},\"paeLt5aFrac\":{},\"autoSiblingsLoaded\":[{}],\"declaredCovalentBonds\":{},\"verifiedCovalentBonds\":{},\"covalentBondsIntactOk\":{},\"nonbondedSevereClashes\":{},\"silentClashFreeOk\":{},\"inputOk\":{},\"summaryOk\":{},\"paeIpsaeOk\":{},\"kinomeOk\":{},\"afdbV6Ok\":{},\"bestIpsaeMin\":{},\"expectedRankingScore\":{},\"biophysicsDossier\":{},\"findings\":[{}],\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
                 rep.passed,
                 rep.passed,
                 rep.atoms_inspected,
+                rep.residue_count,
+                opt_str_js(&rep.entry_id),
+                opt_str_js(&rep.uniprot_accession),
+                opt_str_js(&rep.uniprot_id),
+                opt_str_js(&rep.gene_name),
+                opt_str_js(&rep.protein_description),
+                opt_str_js(&rep.organism_name),
+                opt_i64_js(rep.tax_id),
+                rep.is_uniprot_reviewed,
+                opt_i64_js(rep.afdb_version),
+                opt_f64_js(rep.global_plddt, 2),
+                opt_f64_js(rep.plddt_very_high_frac, 4),
+                opt_f64_js(rep.plddt_confident_frac, 4),
+                opt_f64_js(rep.plddt_low_frac, 4),
+                opt_f64_js(rep.plddt_very_low_frac, 4),
+                opt_usize_js(rep.pae_tokens),
+                opt_f64_js(rep.mean_pae_angstrom, 2),
+                opt_f64_js(rep.pae_lt5a_frac, 4),
+                auto_js.join(","),
                 rep.declared_covalent_bonds,
                 rep.verified_covalent_bonds,
                 rep.covalent_bonds_intact_ok,
@@ -4974,22 +5176,28 @@ fn main() {
                 rep.afdb_v6_ok,
                 ipsae_js,
                 rank_js,
+                dossier_js,
                 findings_js.join(","),
                 rep.receipt_sha256,
                 elapsed_ms
             );
         } else {
             let badge = if rep.passed { "PASS" } else { "FAIL" };
+            print_contraponto_banner("AlphaFold Dossier · Biology · pLDDT/PAE · 3D Physics");
             print_report_top(
-                &format!("TUPÃ EPISTEMIC VERIFIER v{} · ALPHAFOLD ARTIFACT RECEIPT", VERSION),
-                "Offline 3D Coordinate + AF3/AFDB-v6/Kinome/ipSAE2 Cross-Consistency Audit",
+                &format!(
+                    "TUPÃ EPISTEMIC VERIFIER v{} · ALPHAFOLD & 3D BIOLOGY DOSSIER",
+                    VERSION
+                ),
+                "Offline Identity + pLDDT/PAE/ipSAE2 + 3D Fold, Druggable Pockets & Allostery",
             );
             print_report_kv(
                 "Bundle Verdict",
                 &format!(
-                    "[{}] atoms={} · covalent={}/{} · clashes={}",
+                    "[{}] atoms={} · residues={} · covalent={}/{} · clashes={}",
                     badge,
                     rep.atoms_inspected,
+                    rep.residue_count,
                     rep.verified_covalent_bonds,
                     rep.declared_covalent_bonds,
                     rep.nonbonded_severe_clashes
@@ -5002,20 +5210,271 @@ fn main() {
                     rep.input_ok, rep.summary_ok, rep.pae_ipsae_ok, rep.kinome_ok, rep.afdb_v6_ok
                 ),
             );
+            if !auto_siblings_loaded.is_empty() {
+                print_report_kv("Auto-Loaded Files", &auto_siblings_loaded.join(", "));
+            }
             print_report_kv(
                 "Scores & Digital Seal",
                 &format!(
-                    "ipSAE_min={} · expected_rank={} · sha256:{} ({:.2} ms)",
+                    "ipSAE_min={} · expected_rank={} · sha256:{} ({:.1} ms)",
                     rep.best_ipsae_min
                         .map(|v| format!("{:.4}", v))
                         .unwrap_or_else(|| "n/a".to_string()),
                     rep.expected_ranking_score
                         .map(|v| format!("{:.4}", v))
                         .unwrap_or_else(|| "n/a".to_string()),
-                    &rep.receipt_sha256[..16],
+                    &rep.receipt_sha256[..14],
                     elapsed_ms
                 ),
             );
+
+            let has_bio_identity = rep.protein_description.is_some()
+                || rep.uniprot_accession.is_some()
+                || rep.gene_name.is_some()
+                || rep.organism_name.is_some()
+                || rep.entry_id.is_some();
+            if has_bio_identity {
+                print_report_section("1. BIOLOGICAL IDENTITY & ROLE");
+                if let Some(ref desc) = rep.protein_description {
+                    print_report_kv("Protein / Function", desc);
+                }
+                let mut id_parts: Vec<String> = Vec::new();
+                if let Some(ref g) = rep.gene_name {
+                    id_parts.push(format!("gene={}", g));
+                }
+                if let Some(ref acc) = rep.uniprot_accession {
+                    if let Some(ref uid) = rep.uniprot_id {
+                        id_parts.push(format!("UniProt={} ({})", acc, uid));
+                    } else {
+                        id_parts.push(format!("UniProt={}", acc));
+                    }
+                } else if let Some(ref eid) = rep.entry_id {
+                    id_parts.push(format!("entry={}", eid));
+                }
+                if rep.is_uniprot_reviewed {
+                    id_parts.push("Swiss-Prot Reviewed".to_string());
+                }
+                if let Some(v) = rep.afdb_version {
+                    id_parts.push(format!("AFDB v{}", v));
+                }
+                if !id_parts.is_empty() {
+                    print_report_kv("Gene & Accession", &id_parts.join(" · "));
+                }
+                if let Some(ref org) = rep.organism_name {
+                    let org_line = match rep.tax_id {
+                        Some(tid) => format!("{} (NCBI TaxID {})", org, tid),
+                        None => org.clone(),
+                    };
+                    print_report_kv("Organism", &org_line);
+                }
+                if rep.residue_count > 0 {
+                    print_report_kv(
+                        "3D Scope",
+                        &format!(
+                            "{} residues · {} heavy atoms (100% offline verified)",
+                            rep.residue_count, rep.atoms_inspected
+                        ),
+                    );
+                }
+            }
+
+            if rep.global_plddt.is_some()
+                || rep.pae_tokens.is_some()
+                || rep.expected_ranking_score.is_some()
+            {
+                print_report_section("2. ALPHAFOLD CONFIDENCE (pLDDT) & PAE / ipSAE2 RIGIDITY");
+                if let Some(g) = rep.global_plddt {
+                    let tier = if g >= 90.0 {
+                        "Very High — atomic-grade 3D backbone & sidechains"
+                    } else if g >= 70.0 {
+                        "Confident — reliable domain backbone fold"
+                    } else if g >= 50.0 {
+                        "Low / Flexible — treat loops cautiously"
+                    } else {
+                        "Very Low (<50) — intrinsically disordered / ribbon-like"
+                    };
+                    print_report_kv("Global pLDDT", &format!("{:.2} / 100 ({})", g, tier));
+                }
+                if let (Some(vh), Some(cf), Some(lo), Some(vl)) = (
+                    rep.plddt_very_high_frac,
+                    rep.plddt_confident_frac,
+                    rep.plddt_low_frac,
+                    rep.plddt_very_low_frac,
+                ) {
+                    print_report_kv(
+                        "pLDDT Bands",
+                        &format!(
+                            ">90: {:.1}% · 70-90: {:.1}% · 50-70: {:.1}% · <50(IDR): {:.1}%",
+                            vh * 100.0,
+                            cf * 100.0,
+                            lo * 100.0,
+                            vl * 100.0
+                        ),
+                    );
+                }
+                if let Some(nt) = rep.pae_tokens {
+                    print_report_kv(
+                        "PAE & ipSAE2 Matrix",
+                        &format!(
+                            "{}x{} · mean PAE={:.2} A · pairs <5 A={:.1}% · ipSAE_min={}",
+                            nt,
+                            nt,
+                            rep.mean_pae_angstrom.unwrap_or(0.0),
+                            rep.pae_lt5a_frac.unwrap_or(0.0) * 100.0,
+                            rep.best_ipsae_min
+                                .map(|v| format!("{:.4}", v))
+                                .unwrap_or_else(|| "n/a".to_string())
+                        ),
+                    );
+                }
+            }
+
+            if hb_opt.is_some()
+                || elec_opt.is_some()
+                || pkt_opt.is_some()
+                || allo_opt.is_some()
+            {
+                print_report_section("3. 3D FOLD, DRUGGABLE POCKETS & ALLOSTERIC HOTSPOTS");
+                if let Some(ref hb) = hb_opt {
+                    print_report_kv(
+                        "Secondary Fold",
+                        &format!(
+                            "Helix {:.1}% ({} res) · Sheet {:.1}% ({} res) · {} H-bonds · {} salt bridges",
+                            hb.dssp_helix_fraction * 100.0,
+                            hb.dssp_helix_residues,
+                            hb.dssp_sheet_fraction * 100.0,
+                            hb.dssp_sheet_residues,
+                            hb.backbone_hbonds,
+                            hb.salt_bridges_detected
+                        ),
+                    );
+                    print_report_kv(
+                        "Surface & Burial",
+                        &format!(
+                            "SASA {:.1} A^2 · buried unsatisfied polars (BUNS)={}/{} ({:.1}%)",
+                            hb.total_sasa_angstrom2,
+                            hb.buns_count,
+                            hb.buried_backbone_polars,
+                            hb.buns_rate_pct
+                        ),
+                    );
+                }
+                if let Some(ref el) = elec_opt {
+                    print_report_kv(
+                        "Charge & Surface",
+                        &format!(
+                            "pI={:.2} · Q(pH 7.4)={:+.2}e · dev={:.3} · top SAP={} ({:.2})",
+                            el.isoelectric_point_pi,
+                            el.net_charge_e,
+                            el.developability_score,
+                            el.max_sap_residue_label,
+                            el.max_residue_sap
+                        ),
+                    );
+                }
+                if let Some(ref pk) = pkt_opt {
+                    let rank1 = if let Some(p0) = pk.pockets.first() {
+                        format!(
+                            "Rank #1: {:.1} A^3 (D={:.3}, {}, {} lining res)",
+                            p0.volume_a3,
+                            p0.druggability_score,
+                            p0.druggable_class,
+                            p0.lining_residues
+                        )
+                    } else {
+                        "no surface cavities >= threshold".to_string()
+                    };
+                    print_report_kv(
+                        "Binding Pockets",
+                        &format!(
+                            "{} found ({} druggable) · {}",
+                            pk.pockets_found, pk.druggable_pockets, rank1
+                        ),
+                    );
+                }
+                if let Some(ref al) = allo_opt {
+                    let hubs: Vec<String> = al
+                        .top_hubs
+                        .iter()
+                        .take(3)
+                        .map(|h| format!("{}:{}{}(Z={:+.2})", h.chain, h.comp, h.seq_id, h.betweenness_z))
+                        .collect();
+                    print_report_kv(
+                        "Allosteric Network",
+                        &format!(
+                            "sigma={:.2} ({} contacts) · Top hubs: {}",
+                            al.small_world_sigma,
+                            al.edges_count,
+                            if hubs.is_empty() {
+                                "n/a".to_string()
+                            } else {
+                                hubs.join(", ")
+                            }
+                        ),
+                    );
+                }
+            }
+
+            if has_bio_identity || hb_opt.is_some() || rep.global_plddt.is_some() {
+                print_report_section("4. PLAIN-ENGLISH TAKEAWAY");
+                let who = rep
+                    .protein_description
+                    .as_deref()
+                    .or(rep.entry_id.as_deref())
+                    .unwrap_or("This structure");
+                if let Some(g) = rep.global_plddt {
+                    let pae_clause = match (rep.mean_pae_angstrom, rep.pae_lt5a_frac) {
+                        (Some(mp), Some(lt5)) => format!(
+                            " and a tight 3D domain alignment (mean PAE {:.2} A; {:.1}% residue pairs within <5 A error)",
+                            mp,
+                            lt5 * 100.0
+                        ),
+                        _ => String::new(),
+                    };
+                    let readiness = if g >= 85.0 && rep.nonbonded_severe_clashes == 0 {
+                        "well-suited for 3D active-site inspection, mutation mapping, and peaceful structure-guided ligand design"
+                    } else if g >= 70.0 {
+                        "reliable along its core backbone fold, though surface sidechains and low-pLDDT loops should be treated as flexible"
+                    } else {
+                        "substantially flexible or disordered; crop strictly to ordered domain boundaries before docking"
+                    };
+                    print_report_wrapped(&format!(
+                        "1. Fold Reliability: {} shows a global pLDDT of {:.2}/100{} with {} severe clashes — {}.",
+                        who, g, pae_clause, rep.nonbonded_severe_clashes, readiness
+                    ));
+                }
+                if let Some(ref pk) = pkt_opt {
+                    if pk.top_druggability_score >= 0.70 {
+                        let hubs_note = allo_opt
+                            .as_ref()
+                            .and_then(|a| a.top_hubs.first())
+                            .map(|h| {
+                                format!(
+                                    ", anchored mechanically by allosteric bottleneck hub {}:{}{} (Z={:+.2})",
+                                    h.chain, h.comp, h.seq_id, h.betweenness_z
+                                )
+                            })
+                            .unwrap_or_default();
+                        print_report_wrapped(&format!(
+                            "2. Medicine & Pocket Insight: `tev` detected {} pocket(s) ({} druggable), led by a {:.1} A^3 cavity (druggability D={:.3}){}.",
+                            pk.pockets_found,
+                            pk.druggable_pockets,
+                            pk.top_pocket_volume_a3,
+                            pk.top_druggability_score,
+                            hubs_note
+                        ));
+                    } else {
+                        print_report_wrapped(&format!(
+                            "2. Pocket & Surface Insight: `tev` scanned {} surface cavity candidate(s) (max D={:.3}); consider protein-protein interface or allosteric groove targeting if orthosteric cavities are shallow.",
+                            pk.pockets_found, pk.top_druggability_score
+                        ));
+                    }
+                }
+                print_report_wrapped(
+                    "3. Epistemic Honesty & Safety: Verifies offline 3D geometry, confidence calibration, pocket physics & network topology only; wet-lab Kd/IC50 assays and clinical validation remain essential (Lx8 Labs peaceful-only science lock active).",
+                );
+            }
+
             if !rep.findings.is_empty() {
                 print_report_section("DIAGNOSTIC FINDINGS");
                 for f in &rep.findings {
