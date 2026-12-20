@@ -27,8 +27,8 @@ fn test_lean4_lake_package_files_receipts_and_trust_boundaries() {
     assert_eq!(parse_lean_toolchain_semver(&toolchain), Some((4, 34, 1)));
     assert!(lake_receipt.contains("\"exit_code\": 0"));
     assert!(lake_receipt.contains("\"sorry_warnings\": 0"));
-    assert!(lake_receipt.contains("\"total_modules\": 7"));
-    assert!(lake_receipt.contains("\"total_declarations\": 192"));
+    assert!(lake_receipt.contains("\"total_modules\": 8"));
+    assert!(lake_receipt.contains("\"total_declarations\": 200"));
     assert!(lake_receipt.contains("\"mathlib_dependency\": false"));
 
     let modules = [
@@ -53,6 +53,10 @@ fn test_lean4_lake_package_files_receipts_and_trust_boundaries() {
         (
             "SovereignSystemsContainment.lean",
             "SOVEREIGN_SYSTEMS_KERNEL_RECEIPT.json",
+        ),
+        (
+            "AlphaFoldCofoldingInvariants.lean",
+            "ALPHAFOLD_COFOLDING_KERNEL_RECEIPT.json",
         ),
     ];
 

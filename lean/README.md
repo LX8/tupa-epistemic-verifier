@@ -3,12 +3,12 @@ SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@g
 SPDX-License-Identifier: CC-BY-SA-4.0
 -->
 
-# Lx8 Labs — Zero-Mathlib Lean `4.34.1` Formal Verification Package (`192/192` Theorems)
+# Lx8 Labs — Zero-Mathlib Lean `4.34.1` Formal Verification Package (`200/200` Theorems)
 
 **Publisher:** [Lx8 Labs](https://lx8labs.com) (`github.com/LX8`, Berlin, Germany)  
 **Author:** Alexei Lemos Cavalcante Ferreira ([ORCID 0009-0009-0139-3700](https://orcid.org/0009-0009-0139-3700))
 
-A self-contained, **zero-Mathlib** Lean `4.34.1` Lake package constructively machine-checking **192/192** exact algebraic, combinatorial, physical, statistical, and sovereign-systems theorems across **7 standalone modules** (`0` errors, `0` warnings, `0` `sorry`, `0` custom axioms; `43/192` depend on **zero axioms at all**).
+A self-contained, **zero-Mathlib** Lean `4.34.1` Lake package constructively machine-checking **200/200** exact algebraic, combinatorial, physical, statistical, biomolecular co-folding, and sovereign-systems theorems across **8 standalone modules** (`0` errors, `0` warnings, `0` `sorry`, `0` custom axioms; `44/200` depend on **zero axioms at all**).
 
 | Module | Declarations | Zero-Axiom | Axioms | SHA-256 | Receipt |
 | :--- | ---: | ---: | :--- | :--- | :--- |
@@ -19,9 +19,10 @@ A self-contained, **zero-Mathlib** Lean `4.34.1` Lake package constructively mac
 | [`OpenQuestionsPhysicsAndNature.lean`](./OpenQuestionsPhysicsAndNature.lean) | 71 | 18 | 0 custom (Lean `4.34.1` core only) | `c8edfb79a56be701…` | [`OPENQ_PHYSICS_NATURE_KERNEL_RECEIPT.json`](./OPENQ_PHYSICS_NATURE_KERNEL_RECEIPT.json) |
 | [`OnlineLearningStatisticalBounds.lean`](./OnlineLearningStatisticalBounds.lean) | 28 | 1 | 0 custom (Lean `4.34.1` core only) | `4f59dce7076c92e3…` | [`ONLINE_LEARNING_KERNEL_RECEIPT.json`](./ONLINE_LEARNING_KERNEL_RECEIPT.json) |
 | [`SovereignSystemsContainment.lean`](./SovereignSystemsContainment.lean) | 18 | 0 | 0 custom (Lean `4.34.1` core only) | `4ffcb6a0e42fc113…` | [`SOVEREIGN_SYSTEMS_KERNEL_RECEIPT.json`](./SOVEREIGN_SYSTEMS_KERNEL_RECEIPT.json) |
-| **Package Total (`lake build`)** | **192** | **43** | **0 `sorry`, 0 custom axioms** | — | [`LAKE_BUILD_RECEIPT.json`](./LAKE_BUILD_RECEIPT.json) |
+| [`AlphaFoldCofoldingInvariants.lean`](./AlphaFoldCofoldingInvariants.lean) | 8 | 1 | 0 custom (Lean `4.34.1` core only) | `ea86b83f3bad4789…` | [`ALPHAFOLD_COFOLDING_KERNEL_RECEIPT.json`](./ALPHAFOLD_COFOLDING_KERNEL_RECEIPT.json) |
+| **Package Total (`lake build`)** | **200** | **44** | **0 `sorry`, 0 custom axioms** | — | [`LAKE_BUILD_RECEIPT.json`](./LAKE_BUILD_RECEIPT.json) |
 
-Together with the 34 Mathlib `v4.34.1` declarations recorded in the companion physics corpus (`BipartiteTheorems.lean` + `Lx8Equilibrium.lean`), the combined Lx8 Labs corpus carries **226** Lean `4.34.1` kernel-checked declarations (`192` zero-Mathlib Lake + `34` Mathlib).
+Together with the 34 Mathlib `v4.34.1` declarations recorded in the companion physics corpus (`BipartiteTheorems.lean` + `Lx8Equilibrium.lean`), the combined Lx8 Labs corpus carries **234** Lean `4.34.1` kernel-checked declarations (`200` zero-Mathlib Lake + `34` Mathlib).
 
 ## Catalog, Research Attributions & Upstream Ecosystem Guide
 

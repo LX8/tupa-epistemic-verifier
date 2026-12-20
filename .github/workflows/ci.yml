@@ -52,7 +52,7 @@ jobs:
           cargo run --release -- status --json | jq -e '.ok == true and .enginesPassed == 10 and .mutantsTotal >= 214 and .leanProjectOk == true'
           cargo run --release -- audit-alphafold --json | jq -e '.ok == true and .positiveControlsPassed == 6 and .mutantsKilled == 16 and .disorderedTailIpsaeRescued == true'
           cargo run --release -- audit-physics-2026 --json | jq -e '.allOk == true and .pillarsPassed == 6 and .mutantsKilled == 18'
-          cargo run --release -- audit-lean-project ./lean --json | jq -e '.ok == true and .filesScanned == 7 and .acceptedAsMachineVerified == true'
+          cargo run --release -- audit-lean-project ./lean --json | jq -e '.ok == true and .filesScanned == 8 and .acceptedAsMachineVerified == true'
           cargo run --release -- prove-humanity --json | jq -e '.ok == true and .invariantsPassed == 18 and .invariantsTotal == 18 and .allNegativeControlsRejected == true'
           cargo run --release -- prove-findings --json | jq -e '.allProofsHold == true and .allNegativeControlsRejected == true'
           cargo run --release -- riemann-audit
@@ -110,7 +110,7 @@ jobs:
 
   lean4-kernel:
     runs-on: ubuntu-latest
-    name: Zero-Mathlib Lean 4.34.1 Lake Kernel (192/192 Theorems)
+    name: Zero-Mathlib Lean 4.34.1 Lake Kernel (200/200 Theorems)
     permissions:
       contents: read
     steps:
@@ -121,7 +121,7 @@ jobs:
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: Build zero-Mathlib Lean 4.34.1 Lake package (192/192 theorems, 0 sorry, 0 custom axioms)
+      - name: Build zero-Mathlib Lean 4.34.1 Lake package (200/200 theorems, 0 sorry, 0 custom axioms)
         run: |
           cd lean
           lean --version
@@ -145,13 +145,13 @@ jobs:
               return "".join(out)
           pat = re.compile(r"\b(sorry|admit|axiom|native_decide|unsafe)\b")
           files = sorted(pathlib.Path(".").glob("*.lean"))
-          assert len(files) == 7, f"Expected 7 Lean modules, got {len(files)}"
+          assert len(files) == 8, f"Expected 8 Lean modules, got {len(files)}"
           for p in files:
               hits = pat.findall(strip_comments(p.read_text(encoding="utf-8")))
               assert not hits, f"Unsound token in {p}: {hits}"
           print(f"Comment-stripped zero-sorry/zero-axiom check PASS across {len(files)} Lean 4.34.1 modules.")
           '
-          echo "Lean 4.34.1 zero-Mathlib Lake package (192/192 declarations across 7 modules) kernel-verified."
+          echo "Lean 4.34.1 zero-Mathlib Lake package (200/200 declarations across 8 modules) kernel-verified."
       - name: Compile IP-safe upstream contribution Lean 4.34.1 modules (CleanControl, Physlib, Mathlib4)
         run: |
           (cd upstream-contributions/leanprover-lean4 && lean CleanControl.lean)

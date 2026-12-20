@@ -1181,7 +1181,7 @@ fn test_cli_audit_lean_project_passes_clean_lake_pkg_and_kills_leanslop_and_drif
     let ok_out = String::from_utf8_lossy(&ok.stdout);
     assert!(ok.status.success(), "repo lean/ audit failed: out={} err={}", ok_out, String::from_utf8_lossy(&ok.stderr));
     assert!(ok_out.contains("\"schemaVersion\":\"TupaLeanProjectAuditV1\""), "got: {}", ok_out);
-    assert!(ok_out.contains("\"filesScanned\":7"), "got: {}", ok_out);
+    assert!(ok_out.contains("\"filesScanned\":8"), "got: {}", ok_out);
     assert!(ok_out.contains("\"acceptedAsMachineVerified\":true"), "got: {}", ok_out);
     assert!(!ok_out.contains("/Users/"), "PII path leaked in JSON: {}", ok_out);
 

@@ -1,0 +1,23 @@
+{
+  "schema": "Lean4KernelReceiptV1",
+  "file": "AlphaFoldCofoldingInvariants.lean",
+  "toolchain": "leanprover/lean4:v4.34.1",
+  "lean_version": "Lean (version 4.34.1, x86_64-apple-darwin24.6.0, commit 5045d0056413266e57c625dcd7c365b10e377c52, Release)",
+  "file_sha256": "ea86b83f3bad4789d8d55c838f5e135cdd0a7812bc8303583d7d2254b0da5bd2",
+  "mathlib_dependency": false,
+  "exit_code": 0,
+  "sorry_warnings": 0,
+  "custom_axioms": [],
+  "declarations": [
+    "af3_clash_penalty_strictly_dominates",
+    "af3_monomer_vs_multimer_reduction_identity",
+    "ipsae_pae_filter_eliminates_idr_tail_dilution",
+    "ipsae_lorentzian_kernel_denom_strict_monotone",
+    "ipsae_directional_min_le_max_and_mirage_zero",
+    "af_kinome_ser_thr_exclusivity_abstain_tyr",
+    "af_kinome_one_indexed_offset_bijection",
+    "afdb_v6_idr_docking_guard_soundness"
+  ],
+  "verified_at_utc": "2026-12-20T20:42:00Z",
+  "scope": "8 exact algebraic, order-theoretic, and domain-demarcation theorems mirroring Engine #10 (`src/alphafold_next.rs`): AlphaFold 3 clash-penalty dominance, monomer-multimer ranking limit, Dunbrack ipSAE/ipSAE2 PAE-threshold disordered-tail rescue, Lorentzian PAE kernel monotonicity, directional ipSAE_min <= ipSAE_max & mirage collapse, AlphaFold Kinome Ser/Thr-only domain gate (0 axioms), 0-to-1-indexed UniProt site bijection, and AFDB v6 IDR whole-protein rigid docking exclusion. 0 sorry, 0 custom axioms."
+}

@@ -107,7 +107,7 @@ fn print_contraponto_banner(tagline: &str) {
         "───────────────────────────────────────────────────────".to_string(),
         "[PASS] 100% Offline · 0 External Crates · Pure std Rust".to_string(),
         "10/10 Self-Tested Engines · 214/214 Fake Cheats Caught".to_string(),
-        "192 Lean 4.34.1 Proofs · Peaceful & Life-First Science".to_string(),
+        "200 Lean 4.34.1 Proofs · Peaceful & Life-First Science".to_string(),
     ];
     let bar = "═".repeat(REPORT_INNER_W + 2);
     print_box_frame_line(&format!("╔{}╗", bar));
@@ -4718,7 +4718,7 @@ fn main() {
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
         if json_out {
             println!(
-                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":26,\"lean4ZeroMathlibTheorems\":192,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Tupa Science discovers & routes via Pearl Causal-DAG + Josang (b,d,u,a) + Bayes-UCB\",\"2. tev attacks proofs & 3D/AlphaFold molecules offline with 214 planted cheats & Challenge.lean lock\",\"3. Uirapuru enforces Biosphere Cert #144 & Wave DN claim-quality before human storytelling\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":26,\"lean4ZeroMathlibTheorems\":200,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Tupa Science discovers & routes via Pearl Causal-DAG + Josang (b,d,u,a) + Bayes-UCB\",\"2. tev attacks proofs & 3D/AlphaFold molecules offline with 214 planted cheats & Challenge.lean lock\",\"3. Uirapuru enforces Biosphere Cert #144 & Wave DN claim-quality before human storytelling\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
                 meta.all_verifiers_ok,
                 VERSION,
                 meta.verifiers_passed,
@@ -4758,7 +4758,7 @@ fn main() {
                 "4. Zero Dependency Bloat — Built to Last Decades: `[dependencies]` is completely empty (100% pure Rust stdlib, 0 `unsafe`, 26 browser WebAssembly exports) — immune to npm/crate supply-chain attacks and bit-rot.",
             );
             print_report_wrapped(
-                "5. Beginner-Friendly & Strictly Peaceful: 3-letter `tev` commands, plain-English scorecards, 192 zero-Mathlib Lean 4.34.1 theorems compiling in <15 s, and an unbreakable zero-weapons / life-protecting ethical covenant.",
+                "5. Beginner-Friendly & Strictly Peaceful: 3-letter `tev` commands, plain-English scorecards, 200 zero-Mathlib Lean 4.34.1 theorems compiling in <15 s, and an unbreakable zero-weapons / life-protecting ethical covenant.",
             );
             print_report_section("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER");
             print_report_wrapped(
@@ -4774,7 +4774,7 @@ fn main() {
             print_report_row("tev check    Watch `tev` catch 214/214 planted cheats across 10 engines");
             print_report_row("tev af3      Verify AF3 v3.0.5, AFDB v6, AF-Kinome & Dunbrack ipSAE2");
             print_report_row("tev pulse    Explore 2026 Universe physics, Biosphere & AI logic locks");
-            print_report_row("tev ./lean   Scan 192 Lean 4.34.1 theorems for hidden AI shortcuts");
+            print_report_row("tev ./lean   Scan 200 Lean 4.34.1 theorems for hidden AI shortcuts");
             print_report_bottom();
         }
         if !meta.all_verifiers_ok {
