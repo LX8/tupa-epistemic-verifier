@@ -8,6 +8,16 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 All notable changes to `tupa-epistemic-verifier` are documented in this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), FSFE [REUSE 3.3](https://reuse.software/), and Mayo severe-testing power $S_{\mathrm{Mayo}} = 1.0000$ across planted negative-control mutants.
 
+## [Unreleased]
+
+### Added
+- **Short 3-Letter Shell Binary (`tev`), Plain-English Aliases & Smart Auto-Detection (`Cargo.toml`, `src/main.rs`):**
+  - Added `[[bin]] name = "tev"` alongside canonical `tupa-epistemic-verifier` (with `default-run = "tupa-epistemic-verifier"` so all existing `cargo run` scripts remain 100% compatible).
+  - Added short, memorable plain-English subcommands (`tev check`, `tev lean`, `tev bio`, `tev info`, `tev pocket`, `tev chem`, `tev hbond`, `tev stab`, `tev dyn`, `tev anm`, `tev math`, `tev earth`, `tev proofs`, `tev mesh`, `tev brief`, `tev -V` / `--version`) and short flags (`-j`, `-c`, `-s`, `-r`, `-l`, `-o`, `-t`).
+  - Added smart zero-subcommand auto-detection: `tev ./my-lean-repo` runs `audit-lean-project`, `tev Proof.lean` runs `audit-lean`, and `tev 4TRO.cif` / `2FOM.pdb` runs `audit-assembly`.
+- **2026 Frontier Physics & Epistemic Boundary Auditor (`audit_physics_2026_breakthroughs`, CLI `tev pulse` / `audit-physics-2026`):**
+  - Added exact-`i128` verification & `9/9` negative-control mutants ($S_{\mathrm{Mayo}} = 1.0000$) across: (1) Quantum "Magic" (non-stabilizerness) vs. Pauli stabilizer rigidity in holographic QEC (`arXiv:2603.13475`, `arXiv:2607.12047`, preserving `0.5/11` 4D de Sitter freeze), (2) BESIII `X(2370)` $0^{-+}$ glueball claim vs. Di Ben–Yang–Zou hadronic-mixing critique (`arXiv:2607.20366`, `arXiv:2609.01342`, enforcing paired skepticism and `0/6` Clay Yang–Mills lock), and (3) Vera C. Rubin Observatory LSST DP1/DP2 (`arXiv:2603.23786`, `rtn-115.lsst.io`) $>5\sigma$ 3×2pt $S_8$ discrimination power.
+
 ## [0.19.0] — 2026-12-17
 
 ### Added

@@ -1249,3 +1249,92 @@ fn test_cli_audit_lean_project_passes_clean_lake_pkg_and_kills_leanslop_and_drif
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_short_tev_binary_aliases_flags_and_autodetect() {
+    let tev = env!("CARGO_BIN_EXE_tev");
+
+    // 1. Version & Help via 3-letter `tev` binary
+    let ver = Command::new(tev).arg("-V").output().expect("tev -V");
+    assert!(ver.status.success());
+    let ver_out = String::from_utf8_lossy(&ver.stdout);
+    assert!(ver_out.contains(env!("CARGO_PKG_VERSION")), "got: {}", ver_out);
+    assert!(ver_out.contains("tev"), "got: {}", ver_out);
+
+    let help = Command::new(tev).arg("--help").output().expect("tev --help");
+    assert!(help.status.success());
+    let help_out = String::from_utf8_lossy(&help.stdout);
+    assert!(help_out.contains("tev check"), "got: {}", help_out);
+
+    // 2. `tev check -j` == `verify-verifiers --json` (180/180 mutants)
+    let chk = Command::new(tev).args(["check", "-j"]).output().expect("tev check -j");
+    assert!(chk.status.success(), "tev check -j failed: {}", String::from_utf8_lossy(&chk.stderr));
+    let chk_out = String::from_utf8_lossy(&chk.stdout);
+    assert!(chk_out.contains("\"allVerifiersOk\":true"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"verifiersPassed\":8"), "got: {}", chk_out);
+
+    // 3. `tev earth -j` == `prove-humanity --json`
+    let earth = Command::new(tev).args(["earth", "-j"]).output().expect("tev earth -j");
+    assert!(earth.status.success());
+    let earth_out = String::from_utf8_lossy(&earth.stdout);
+    assert!(earth_out.contains("\"invariantsPassed\":18"), "got: {}", earth_out);
+
+    // 4. Smart directory & .lean auto-detection + short `-c` / `-j` flags
+    let dir = std::env::temp_dir().join(format!("tev_short_cli_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("src")).unwrap();
+    fs::write(dir.join("lean-toolchain"), "leanprover/lean4:v4.34.1\n").unwrap();
+    fs::write(dir.join("Challenge.lean"), "theorem ok_id (n : Nat) : n = n := sorry\n").unwrap();
+    fs::write(dir.join("src/Main.lean"), "theorem ok_id (n : Nat) : n = n := rfl\n").unwrap();
+
+    // Auto-detect directory (no subcommand!) + `-c` + `-j`
+    let dir_auto = Command::new(tev)
+        .args([dir.to_str().unwrap(), "-c", dir.join("Challenge.lean").to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev <dir> -c -j");
+    assert!(dir_auto.status.success(), "auto dir failed: {}", String::from_utf8_lossy(&dir_auto.stdout));
+    let dir_auto_out = String::from_utf8_lossy(&dir_auto.stdout);
+    assert!(dir_auto_out.contains("\"ok\":true"), "got: {}", dir_auto_out);
+
+    // `tev lean <dir> -c <Challenge.lean> -j`
+    let lean_dir = Command::new(tev)
+        .args(["lean", dir.to_str().unwrap(), "-c", dir.join("Challenge.lean").to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev lean <dir>");
+    assert!(lean_dir.status.success());
+
+    // Auto-detect `.lean` file with planted cheat -> fails closed exit 2
+    let bad_lean = dir.join("Cheat.lean");
+    fs::write(&bad_lean, "@[inline, implemented_by evil]\ntheorem sneak : True := trivial\n").unwrap();
+    let lean_auto = Command::new(tev)
+        .args([bad_lean.to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev <file.lean> -j");
+    assert_eq!(lean_auto.status.code(), Some(2), "planted .lean cheat must fail closed exit 2");
+
+    // 5. Smart `.cif` auto-detect and `tev bio` alias
+    let cif_path = dir.join("mini.cif");
+    fs::write(&cif_path, format_complex_cif("mini", 6.2)).unwrap();
+    let bio_auto = Command::new(tev)
+        .args([cif_path.to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev <file.cif> -j");
+    assert!(bio_auto.status.success(), "auto cif failed: {}", String::from_utf8_lossy(&bio_auto.stdout));
+    let bio_alias = Command::new(tev)
+        .args(["bio", cif_path.to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev bio <file.cif> -j");
+    assert!(bio_alias.status.success(), "tev bio failed: {}", String::from_utf8_lossy(&bio_alias.stdout));
+
+    // 6. `tev pulse -j` == `audit-physics-2026 --json` (3 pillars, 9/9 mutants, 0/6 CMI lock)
+    let pulse = Command::new(tev).args(["pulse", "-j"]).output().expect("tev pulse -j");
+    assert!(pulse.status.success(), "tev pulse -j failed: {}", String::from_utf8_lossy(&pulse.stderr));
+    let pulse_out = String::from_utf8_lossy(&pulse.stdout);
+    assert!(pulse_out.contains("\"allOk\":true"), "got: {}", pulse_out);
+    assert!(pulse_out.contains("\"mutantsKilled\":9"), "got: {}", pulse_out);
+    assert!(pulse_out.contains("2607.12047"), "got: {}", pulse_out);
+    assert!(pulse_out.contains("2609.01342"), "got: {}", pulse_out);
+    assert!(pulse_out.contains("2603.23786"), "got: {}", pulse_out);
+
+    let _ = fs::remove_dir_all(&dir);
+}

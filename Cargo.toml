@@ -2,6 +2,7 @@
 name = "tupa-epistemic-verifier"
 version = "0.19.0"
 edition = "2021"
+default-run = "tupa-epistemic-verifier"
 license = "GPL-3.0-or-later"
 authors = ["Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>"]
 description = "Zero-dependency local-first Rust/WebAssembly severe-testing verifier & CLI: Lean 4 formal-proof trust-boundary auditor, LogSumExp/Tsallis proper scoring, Vovk/CTW coding, Doyle JTMS, FIPS 180-4 SHA-256 provenance, O(N) spatial voxel/parallel mmCIF lDDT-Ca, Horn SO(3) TM-score, CASP16 lDDT-PLI, and PoseBusters PB-Valid auditing."
@@ -14,5 +15,9 @@ crate-type = ["cdylib", "rlib"]
 [[bin]]
 name = "tupa-epistemic-verifier"
 path = "src/main.rs"
+
+[[bin]]
+name = "tev"
+path = "src/bin/tev.rs"
 
 [dependencies]
