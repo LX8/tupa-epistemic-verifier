@@ -1266,13 +1266,13 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let help_out = String::from_utf8_lossy(&help.stdout);
     assert!(help_out.contains("tev check"), "got: {}", help_out);
 
-    // 2. `tev check -j` == `verify-verifiers --json` (180/180 mutants)
+    // 2. `tev check -j` == `verify-verifiers --json` (10/10 engines, 214/214 mutants)
     let chk = Command::new(tev).args(["check", "-j"]).output().expect("tev check -j");
     assert!(chk.status.success(), "tev check -j failed: {}", String::from_utf8_lossy(&chk.stderr));
     let chk_out = String::from_utf8_lossy(&chk.stdout);
     assert!(chk_out.contains("\"allVerifiersOk\":true"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"verifiersPassed\":9"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"mutantsKilled\":198"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"verifiersPassed\":10"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"mutantsKilled\":214"), "got: {}", chk_out);
 
     // 3. `tev earth -j` == `prove-humanity --json`
     let earth = Command::new(tev).args(["earth", "-j"]).output().expect("tev earth -j");
@@ -1341,7 +1341,7 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let st = Command::new(tev).args(["status", "-j"]).output().expect("tev status -j");
     assert!(st.status.success(), "tev status -j failed: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("\"enginesPassed\":9") && st_out.contains("\"mutantsKilled\":198"), "got: {}", st_out);
+    assert!(st_out.contains("\"enginesPassed\":10") && st_out.contains("\"mutantsKilled\":214"), "got: {}", st_out);
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -1358,7 +1358,7 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(why_out.contains("`-========'"), "missing Contraponto 180-deg bottom arch: {}", why_out);
     assert!(why_out.contains("5 REASONS PEOPLE TRUST & ENJOY USING `tev`"), "got: {}", why_out);
     assert!(why_out.contains("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER"), "got: {}", why_out);
-    assert!(why_out.contains("198/198 Planted Cheats"), "got: {}", why_out);
+    assert!(why_out.contains("214/214 Fake Cheats Caught"), "got: {}", why_out);
     assert!(!why_out.contains('…'), "unexpected truncation in tev why:\n{}", why_out);
 
     // 2. `--no-banner` suppresses the Contraponto ASCII emblem cleanly while keeping the report card
@@ -1378,8 +1378,109 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(wj_out.trim_start().starts_with('{'), "JSON polluted by banner: {}", wj_out);
     assert!(wj_out.contains("\"schema\":\"TupaWhyGoodAndSynergyV1\""), "got: {}", wj_out);
     assert!(wj_out.contains("\"brandEmblem\":\"Contraponto-180deg-Mobius\""), "got: {}", wj_out);
-    assert!(wj_out.contains("\"enginesPassed\":9"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"mutantsKilled\":198"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"enginesPassed\":10"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"mutantsKilled\":214"), "got: {}", wj_out);
     assert!(wj_out.contains("\"externalCrates\":0"), "got: {}", wj_out);
     assert!(wj_out.contains("\"peacefulOnly\":true"), "got: {}", wj_out);
+}
+
+#[test]
+fn test_tev_af3_kinome_afdb_v6_and_ipsae2_bundle_cli() {
+    let tev = env!("CARGO_BIN_EXE_tev");
+
+    // 1. Default `tev af3` human & JSON ecosystem audit (16/16 mutants, zero truncations)
+    let af_human = Command::new(tev).arg("af3").output().expect("tev af3");
+    assert!(af_human.status.success(), "tev af3 failed: {}", String::from_utf8_lossy(&af_human.stderr));
+    let af_h_out = String::from_utf8_lossy(&af_human.stdout);
+    assert!(af_h_out.contains("AlphaFold 3 v3.0.5"), "got: {}", af_h_out);
+    assert!(af_h_out.contains("AlphaFold Kinome"), "got: {}", af_h_out);
+    assert!(af_h_out.contains("16/16 cheats caught"), "got: {}", af_h_out);
+    assert!(!af_h_out.contains('…'), "unexpected truncation in tev af3:\n{}", af_h_out);
+
+    let af_json = Command::new(tev).args(["af3", "-j"]).output().expect("tev af3 -j");
+    assert!(af_json.status.success());
+    let af_j_out = String::from_utf8_lossy(&af_json.stdout);
+    assert!(af_j_out.contains("\"schema\":\"TupaAlphaFoldNextEcosystemV1\""), "got: {}", af_j_out);
+    assert!(af_j_out.contains("\"mutantsKilled\":16"), "got: {}", af_j_out);
+    assert!(af_j_out.contains("\"disorderedTailIpsaeRescued\":true"), "got: {}", af_j_out);
+
+    // 2. Real file bundle audit: 3D covalent `.cif` + AF3 input JSON + summary JSON + PAE JSON + AF-Kinome JSON
+    let dir = std::env::temp_dir().join(format!("tev_af3_cli_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+
+    let cif_p = dir.join("cov_model.cif");
+    let in_p = dir.join("fold_input.json");
+    let sum_p = dir.join("summary.json");
+    let pae_p = dir.join("confidences.json");
+    let kin_p = dir.join("kinome_site.json");
+    let tyr_p = dir.join("kinome_tyr_bad.json");
+
+    fs::write(
+        &cif_p,
+        "data_COV\nloop_\n_atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.type_symbol\n_atom_site.pdbx_PDB_model_num\nATOM CA A 1 0.0 0.0 0.0 C 1\nATOM SG A 2 3.8 1.8 0.0 S 1\nHETATM C1 L 1 3.8 3.6 0.0 C 1\n#\n",
+    )
+    .unwrap();
+    fs::write(
+        &in_p,
+        r#"{"name":"Test_AF3","dialect":"alphafold3","version":2,"sequences":[{"protein":{"id":"A","sequence":"MC"}},{"ligand":{"id":"L","smiles":"C=CC(=O)N"}}],"bondedAtomPairs":[[["A",2,"SG"],["L",1,"C1"]]]}"#,
+    )
+    .unwrap();
+    fs::write(
+        &sum_p,
+        r#"{"ptm":0.85,"iptm":0.80,"fraction_disordered":0.10,"has_clash":false,"ranking_score":0.86}"#,
+    )
+    .unwrap();
+    fs::write(
+        &pae_p,
+        r#"{"token_chain_ids":["A","A","L"],"ligand_chain_ids":["L"],"pae":[[0.2,0.8,1.4],[0.8,0.2,1.1],[1.3,1.0,0.2]]}"#,
+    )
+    .unwrap();
+    fs::write(
+        &kin_p,
+        r#"{"organism":"human","uniprot_id":"O00267","site_1idx":2,"residue":"S","sequence":"MS","p_top1":0.88,"etd10":0.93,"confidence_tier":"very high"}"#,
+    )
+    .unwrap();
+    fs::write(
+        &tyr_p,
+        r#"{"organism":"human","uniprot_id":"O00267","site_1idx":2,"residue":"Y","sequence":"MY","p_top1":0.88,"etd10":0.93,"confidence_tier":"very high"}"#,
+    )
+    .unwrap();
+
+    let bundle_ok = Command::new(tev)
+        .args([
+            "af3",
+            cif_p.to_str().unwrap(),
+            "-i",
+            in_p.to_str().unwrap(),
+            "--summary",
+            sum_p.to_str().unwrap(),
+            "-p",
+            pae_p.to_str().unwrap(),
+            "-k",
+            kin_p.to_str().unwrap(),
+            "-j",
+        ])
+        .output()
+        .expect("tev af3 bundle ok");
+    assert!(bundle_ok.status.success(), "bundle failed: {}", String::from_utf8_lossy(&bundle_ok.stdout));
+    let b_out = String::from_utf8_lossy(&bundle_ok.stdout);
+    assert!(b_out.contains("\"passed\":true"), "got: {}", b_out);
+    assert!(b_out.contains("\"verifiedCovalentBonds\":1"), "got: {}", b_out);
+
+    // Commercial firewall must reject AF3 non-commercial input with exit code 2
+    let comm_bad = Command::new(tev)
+        .args(["af3", in_p.to_str().unwrap(), "--commercial", "-j"])
+        .output()
+        .expect("commercial firewall");
+    assert_eq!(comm_bad.status.code(), Some(2), "commercial AF3 must fail closed exit 2");
+
+    // `tev kinome` auto-detects Kinome JSON and rejects pTyr (`Y`) with exit code 2
+    let tyr_bad = Command::new(tev)
+        .args(["kinome", tyr_p.to_str().unwrap(), "-j"])
+        .output()
+        .expect("kinome pTyr abstain");
+    assert_eq!(tyr_bad.status.code(), Some(2), "AlphaFold Kinome pTyr must fail closed exit 2");
+
+    let _ = fs::remove_dir_all(&dir);
 }

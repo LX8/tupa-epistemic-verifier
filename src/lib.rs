@@ -22,6 +22,7 @@
 //!    Tanimoto / Hodgkin fields, directional pharmacophores, and tetrahedral chirality guards.
 
 pub mod allostery;
+pub mod alphafold_next;
 pub mod anm;
 pub mod electrostatics;
 pub mod family_proofs;
@@ -32,6 +33,7 @@ pub mod ppi;
 pub mod stability;
 pub mod structural;
 pub use allostery::*;
+pub use alphafold_next::*;
 pub use anm::*;
 pub use electrostatics::*;
 pub use family_proofs::*;
@@ -2928,6 +2930,41 @@ pub extern "C" fn wasm_frontier_humanity_universe_selftest(allow_faults: i32) ->
     rep.mutants_killed as i32
 }
 
+/// 25th WebAssembly C-ABI export: runs the 16-mutant Next-Generation AlphaFold & Co-Folding
+/// severe-testing suite (`AF3 v3.0.5`, `AFDB v6`, `AlphaFold Kinome` Dec 2026, `ipSAE2`,
+/// `IsoDDE`/`Boltz-2.1`/`OpenFold3` governance & peaceful bio-lock).
+/// Returns `16` (`S_Mayo = 1.0000`) on clean pass, or `-1` fail-closed if sabotaged (`allow_faults != 0`).
+#[no_mangle]
+pub extern "C" fn wasm_alphafold_next_selftest(allow_faults: i32) -> i32 {
+    let rep = run_alphafold_next_severe_testing_battery(allow_faults != 0);
+    if !rep.passed || rep.mutants_killed != rep.total_mutants {
+        return -1;
+    }
+    rep.mutants_killed as i32
+}
+
+/// 26th WebAssembly C-ABI export: exact AlphaFold 3 (`google-deepmind/alphafold3` `v3.0.5`)
+/// summary confidence `ranking_score` (`iptm < 0.0` denotes monomer `iptm = null`).
+#[no_mangle]
+pub extern "C" fn wasm_af3_ranking_score(
+    iptm: f64,
+    ptm: f64,
+    fraction_disordered: f64,
+    has_clash: i32,
+) -> f64 {
+    if !(0.0..=1.0).contains(&ptm) || !(0.0..=1.0).contains(&fraction_disordered) {
+        return f64::NAN;
+    }
+    let ip_opt = if iptm < 0.0 {
+        None
+    } else if (0.0..=1.0).contains(&iptm) {
+        Some(iptm)
+    } else {
+        return f64::NAN;
+    };
+    af3_expected_ranking_score(ip_opt, ptm, fraction_disordered, has_clash != 0)
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -3716,5 +3753,11 @@ mod physics_2026_tests {
         assert_eq!(rep.receipt_sha256.len(), 64);
         assert_eq!(wasm_frontier_humanity_universe_selftest(0), 18);
         assert_eq!(wasm_frontier_humanity_universe_selftest(1), -1);
+        assert_eq!(wasm_alphafold_next_selftest(0), 16);
+        assert_eq!(wasm_alphafold_next_selftest(1), -1);
+        assert!((wasm_af3_ranking_score(0.80, 0.85, 0.10, 0) - 0.86).abs() < 1e-12);
+        assert!((wasm_af3_ranking_score(-1.0, 0.82, 0.10, 0) - 0.87).abs() < 1e-12);
+        assert!((wasm_af3_ranking_score(0.80, 0.85, 0.10, 1) - (-99.14)).abs() < 1e-12);
+        assert!(wasm_af3_ranking_score(1.5, 0.85, 0.10, 0).is_nan());
     }
 }

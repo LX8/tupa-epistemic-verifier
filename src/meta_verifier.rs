@@ -463,7 +463,36 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         ),
     };
 
-    let verifiers = vec![e_cmi, e_struct, e_fam, e_lean, e_mesh, e_pub, e_crypto, e_humanity, e_frontier];
+    // 10. Next-Generation AlphaFold & Co-Folding Ecosystem (AF3 v3.0.5, AFDB v6, AF-Kinome Dec-2026, ipSAE2, Boltz-2.1/OpenFold3)
+    let af_next = crate::run_alphafold_next_severe_testing_battery(false);
+    let e_alphafold = VerifierMetaAuditEntry {
+        verifier_id: "alphafold_next_ecosystem",
+        title: "AlphaFold 3 v3.0.5, AFDB v6, AF-Kinome & ipSAE2 Co-Folding Verifier",
+        positive_control_ok: af_next.passed && af_next.disordered_tail_ipsae_rescued,
+        mutants_killed: af_next.mutants_killed,
+        mutants_total: af_next.total_mutants,
+        passed: af_next.passed && af_next.mutants_killed == af_next.total_mutants,
+        summary: format!(
+            "{}/{} positive controls PASS (AF3 v3.0.5 ranking/covalent, Dunbrack ipSAE2 IDR rescue, AFDB v6 isoforms, AF-Kinome pSer/pThr, Boltz-2.1 MIT); {}/{} mutants killed.",
+            af_next.positive_controls_passed,
+            af_next.positive_controls_total,
+            af_next.mutants_killed,
+            af_next.total_mutants
+        ),
+    };
+
+    let verifiers = vec![
+        e_cmi,
+        e_struct,
+        e_fam,
+        e_lean,
+        e_mesh,
+        e_pub,
+        e_crypto,
+        e_humanity,
+        e_frontier,
+        e_alphafold,
+    ];
     let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
     let verifiers_total = verifiers.len();
     let mutants_killed: usize = verifiers.iter().map(|v| v.mutants_killed).sum();
@@ -565,11 +594,11 @@ mod tests {
     #[test]
     fn test_meta_verifier_kills_all_adversarial_mutants() {
         let rep = run_verify_verifiers_meta_audit();
-        assert!(rep.all_verifiers_ok, "all 9 verifiers must pass meta-audit: {:?}", rep.verifiers);
-        assert_eq!(rep.verifiers_passed, 9);
-        assert_eq!(rep.verifiers_total, 9);
+        assert!(rep.all_verifiers_ok, "all 10 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 10);
+        assert_eq!(rep.verifiers_total, 10);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert!(rep.mutants_total >= 198, "expected >=198 mutants, got {}", rep.mutants_total);
+        assert!(rep.mutants_total >= 214, "expected >=214 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);
