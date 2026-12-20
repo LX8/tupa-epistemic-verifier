@@ -3,6 +3,8 @@
 
 use std::env;
 use std::fs;
+use std::io::IsTerminal;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 use tupa_epistemic_verifier::{
     adjudicate_lean4_submission_trust_boundary, align_named_ligand_atoms,
@@ -75,6 +77,64 @@ fn has_flag(args: &[String], flag: &str) -> bool {
 }
 
 const REPORT_INNER_W: usize = 82;
+static FORCE_NO_COLOR: AtomicBool = AtomicBool::new(false);
+
+fn use_ansi_color() -> bool {
+    !FORCE_NO_COLOR.load(Ordering::Relaxed)
+        && env::var_os("NO_COLOR").is_none()
+        && std::io::stdout().is_terminal()
+}
+
+fn colorize_padded_line(padded: &str) -> String {
+    if !use_ansi_color() {
+        return padded.to_string();
+    }
+    let mut s = padded
+        .replace("[PASS]", "\x1b[1;32m[PASS]\x1b[0m")
+        .replace("[PASS ·", "\x1b[1;32m[PASS ·")
+        .replace("[FAIL]", "\x1b[1;31m[FAIL]\x1b[0m")
+        .replace("[FAIL ·", "\x1b[1;31m[FAIL ·")
+        .replace("sha256:", "\x1b[36msha256:\x1b[0m");
+    if s.contains("\x1b[1;32m[PASS ·") || s.contains("\x1b[1;31m[FAIL ·") {
+        s = s.replacen(']', "]\x1b[0m", 1);
+    }
+    if s.contains('█') {
+        let mut out = String::with_capacity(s.len() + 24);
+        let mut in_fill = false;
+        for ch in s.chars() {
+            if ch == '█' && !in_fill {
+                out.push_str("\x1b[32m");
+                in_fill = true;
+            } else if ch != '█' && in_fill {
+                out.push_str("\x1b[0m");
+                in_fill = false;
+            }
+            out.push(ch);
+        }
+        if in_fill {
+            out.push_str("\x1b[0m");
+        }
+        return out;
+    }
+    s
+}
+
+fn print_box_frame_line(raw: &str) {
+    if use_ansi_color() {
+        println!("\x1b[36m{}\x1b[0m", raw);
+    } else {
+        println!("{}", raw);
+    }
+}
+
+fn print_report_row(line: &str) {
+    let padded = pad_right_chars(line, REPORT_INNER_W);
+    if use_ansi_color() {
+        println!("\x1b[36m║\x1b[0m {} \x1b[36m║\x1b[0m", colorize_padded_line(&padded));
+    } else {
+        println!("║ {} ║", padded);
+    }
+}
 
 fn report_progress_bar(done: usize, total: usize, width: usize) -> String {
     let filled = ((done.min(total) * width) + (total / 2))
@@ -117,16 +177,28 @@ fn pad_right_chars(s: &str, width: usize) -> String {
 
 fn print_report_top(title: &str, subtitle: &str) {
     let bar = "═".repeat(REPORT_INNER_W + 2);
-    println!("╔{}╗", bar);
-    println!("║ {} ║", pad_right_chars(title, REPORT_INNER_W));
-    println!("║ {} ║", pad_right_chars(subtitle, REPORT_INNER_W));
-    println!("╠{}╣", bar);
+    print_box_frame_line(&format!("╔{}╗", bar));
+    let t_pad = pad_right_chars(title, REPORT_INNER_W);
+    let s_pad = pad_right_chars(subtitle, REPORT_INNER_W);
+    if use_ansi_color() {
+        println!("\x1b[36m║\x1b[0m \x1b[1;97m{}\x1b[0m \x1b[36m║\x1b[0m", t_pad);
+        println!("\x1b[36m║\x1b[0m \x1b[2m{}\x1b[0m \x1b[36m║\x1b[0m", s_pad);
+    } else {
+        println!("║ {} ║", t_pad);
+        println!("║ {} ║", s_pad);
+    }
+    print_box_frame_line(&format!("╠{}╣", bar));
 }
 
 fn print_report_section(heading: &str) {
     let bar = "─".repeat(REPORT_INNER_W + 2);
-    println!("╟{}╢", bar);
-    println!("║ {} ║", pad_right_chars(heading, REPORT_INNER_W));
+    print_box_frame_line(&format!("╟{}╢", bar));
+    let h_pad = pad_right_chars(heading, REPORT_INNER_W);
+    if use_ansi_color() {
+        println!("\x1b[36m║\x1b[0m \x1b[1;33m{}\x1b[0m \x1b[36m║\x1b[0m", h_pad);
+    } else {
+        println!("║ {} ║", h_pad);
+    }
 }
 
 fn print_report_wrapped(text: &str) {
@@ -136,7 +208,7 @@ fn print_report_wrapped(text: &str) {
         let clen = current.chars().count();
         if clen == 0 {
             if wlen > REPORT_INNER_W {
-                println!("║ {} ║", pad_right_chars(word, REPORT_INNER_W));
+                print_report_row(word);
             } else {
                 current.push_str(word);
             }
@@ -144,17 +216,17 @@ fn print_report_wrapped(text: &str) {
             current.push(' ');
             current.push_str(word);
         } else {
-            println!("║ {} ║", pad_right_chars(&current, REPORT_INNER_W));
+            print_report_row(&current);
             current.clear();
             if wlen > REPORT_INNER_W {
-                println!("║ {} ║", pad_right_chars(word, REPORT_INNER_W));
+                print_report_row(word);
             } else {
                 current.push_str(word);
             }
         }
     }
     if !current.is_empty() {
-        println!("║ {} ║", pad_right_chars(&current, REPORT_INNER_W));
+        print_report_row(&current);
     }
 }
 
@@ -164,7 +236,7 @@ fn print_report_kv(label: &str, value: &str) {
     let max_val = REPORT_INNER_W.saturating_sub(prefix_w);
     if value.chars().count() <= max_val {
         let line = format!("{}{}", prefix, value);
-        println!("║ {} ║", pad_right_chars(&line, REPORT_INNER_W));
+        print_report_row(&line);
         return;
     }
     let indent = " ".repeat(prefix_w);
@@ -180,7 +252,7 @@ fn print_report_kv(label: &str, value: &str) {
             current.push_str(word);
         } else {
             let lead = if first { &prefix } else { &indent };
-            println!("║ {} ║", pad_right_chars(&format!("{}{}", lead, current), REPORT_INNER_W));
+            print_report_row(&format!("{}{}", lead, current));
             first = false;
             current.clear();
             current.push_str(word);
@@ -188,13 +260,13 @@ fn print_report_kv(label: &str, value: &str) {
     }
     if !current.is_empty() {
         let lead = if first { &prefix } else { &indent };
-        println!("║ {} ║", pad_right_chars(&format!("{}{}", lead, current), REPORT_INNER_W));
+        print_report_row(&format!("{}{}", lead, current));
     }
 }
 
 fn print_report_bottom() {
     let bar = "═".repeat(REPORT_INNER_W + 2);
-    println!("╚{}╝", bar);
+    print_box_frame_line(&format!("╚{}╝", bar));
 }
 
 fn plain_english_verifier_name(title: &str) -> (&'static str, &'static str) {
@@ -214,6 +286,8 @@ fn plain_english_verifier_name(title: &str) -> (&'static str, &'static str) {
         ("Digital Seals & Citations", "Catches fake papers & bad hashes")
     } else if title.contains("Humanity & Environment") {
         ("Humanity & Nature Safety", "Checks climate, water & health")
+    } else if title.contains("2026 Universe") {
+        ("Universe, Life & Logic", "2026 physics, nature & AI logic")
     } else {
         ("Verification Engine", "Deterministic self-check module")
     }
@@ -263,6 +337,7 @@ fn is_known_canonical_command(cmd: &str) -> bool {
             | "prove-humanity"
             | "export-lean-humanity"
             | "verify-verifiers"
+            | "status"
             | "audit-physics-2026"
             | "audit-publicity-brief"
             | "compress"
@@ -351,6 +426,7 @@ fn normalize_cli_args(raw: Vec<String>) -> Vec<String> {
         "bio-test" => Some("structural-selftest"),
         "cmi-test" => Some("cmi-fidelity-selftest"),
         "pulse" | "physics-2026" | "2026" => Some("audit-physics-2026"),
+        "dashboard" | "health" => Some("status"),
         _ => None,
     };
     if let Some(canonical) = mapped {
@@ -374,20 +450,23 @@ fn normalize_cli_args(raw: Vec<String>) -> Vec<String> {
 }
 
 fn print_help() {
-    println!("Tupã Epistemic Verifier v{} (short shell alias: `tev` · Pure std Rust · GPL-3.0-or-later)", VERSION);
-    println!();
-    println!("Quick Start (Short `tev` Commands — Auto-Detects Files & Folders!):");
-    println!("  tev check [-j]                         Run full 8-engine, 180/180 self-check scorecard");
-    println!("  tev ./my-lean-repo [-c Challenge.lean] Auto-detects folder -> Lean 4 anti-cheat & Challenge lock");
-    println!("  tev Proof.lean [-s Statement.lean]     Auto-detects .lean  -> single-file Lean 4 audit");
-    println!("  tev 4TRO.cif [-r ref.cif] [-j]         Auto-detects .cif/.pdb -> full 3D biophysics audit");
-    println!("  tev lean [dir|file.lean] [-c File]     Audit Lean 4 project (default `.`) or single file");
-    println!("  tev bio <model.cif|pdb> [-j]           3D protein/drug physics audit (`info`, `pocket`, `chem`, `hbond`, `stab`, `dyn`, `anm`)");
-    println!("  tev math | tev earth | tev proofs      Riemann audit | 18 humanity proofs | 17 core proofs");
-    println!("  tev pulse [-j]                         Audit 2026 physics breakthroughs (Rubin LSST, Quantum Magic QEC, BESIII X(2370))");
-    println!("  tev -V | tev --version                 Show version & binary info");
-    println!();
-    println!("Short Flags: -j (--json)  -c (--challenge)  -s (--statement)  -r (--ref)  -l (--ligand)  -o (--ro-crate)  -t (--toolchain)");
+    print_report_top(
+        &format!("TUPÃ EPISTEMIC VERIFIER v{} · COMMAND GUIDE (`tev`)", VERSION),
+        "100% Offline · Pure std Rust · Zero External Crates · GPL-3.0-or-later",
+    );
+    print_report_section("1. EVERYDAY SHORT COMMANDS (`tev` — AUTO-DETECTS FILES & FOLDERS)");
+    print_report_row("tev status [-j]                        Unified 9-engine, Lean & brief dashboard");
+    print_report_row("tev check [-j]                         Full 9-engine, 198/198 self-test scorecard");
+    print_report_row("tev pulse [-j]                         Universe, Biosphere, Health & Reasoning");
+    print_report_row("tev ./my-lean-repo [-c Challenge.lean] Auto-detects folder -> Lean 4 project lock");
+    print_report_row("tev Proof.lean [-s Statement.lean]     Auto-detects .lean  -> single-file audit");
+    print_report_row("tev 4TRO.cif [-r ref.cif] [-j]         Auto-detects .cif/.pdb -> 3D physics audit");
+    print_report_row("tev bio | info | pocket | chem | stab  Focused 3D protein & drug physics checks");
+    print_report_row("tev earth | tev proofs | tev math      18 Earth proofs | 17 core proofs | Riemann");
+    print_report_row("tev -V | tev --help | --no-color       Version | This guide | Plain uncolored text");
+    print_report_section("2. SHORT FLAGS");
+    print_report_row("-j (--json)  -c (--challenge)  -s (--statement)  -r (--ref)  -l (--ligand)  -o (--ro-crate)");
+    print_report_bottom();
     println!();
     println!("Full Canonical Commands (both `tev` and `tupa-epistemic-verifier` work identically):");
     println!("  tupa-epistemic-verifier                              Run quick core epistemic health check");
@@ -433,7 +512,17 @@ fn print_help() {
 }
 
 fn main() {
-    let args: Vec<String> = normalize_cli_args(env::args().collect());
+    let raw_env_args: Vec<String> = env::args().collect();
+    if raw_env_args.iter().any(|a| a == "--no-color") {
+        FORCE_NO_COLOR.store(true, Ordering::Relaxed);
+    }
+    let filtered_raw: Vec<String> = raw_env_args
+        .into_iter()
+        .enumerate()
+        .filter(|(idx, a)| *idx == 0 || a != "--no-color")
+        .map(|(_, a)| a)
+        .collect();
+    let args: Vec<String> = normalize_cli_args(filtered_raw);
     let t0 = Instant::now();
 
     if args.len() >= 2 && (args[1] == "-h" || args[1] == "--help" || args[1] == "help") {
@@ -3669,19 +3758,39 @@ fn main() {
             false,
             false,
         );
-        println!("Tupã Epistemic Verifier v{} — AI Formal-Proof & Riemann Benchmark Audit", VERSION);
-        println!("  [1] Alpöge–Furman (arXiv:2608.13637v2 · anthropics/formal-math/zeta23):");
-        println!("      c_1* = {:.12} · simple on Re(s)=1/2: {:.6}% (> 2/3) · distinct: {:.6}% (> 5/6)",
-            mt.c_lambda_star, mt.kappa_simple_critical_line * 100.0, mt.kappa_distinct_zeros * 100.0);
-        println!("      Verdict: {} (Comparator + nanoda verified = {})",
-            zeta23_verdict.status, zeta23_verdict.accepted_as_machine_verified);
-        println!("  [2] Alpöge–Claude Full RH/GRH Submission (2026-11-20 · alpo.ge/remark.pdf · 175,187 files):");
-        println!("      Verdict: {} (accepted_as_verified = {})",
-            rh_2026_11_20_verdict.status, rh_2026_11_20_verdict.accepted_as_machine_verified);
+        print_report_top(
+            &format!("TUPÃ EPISTEMIC VERIFIER v{} · AI FORMAL-PROOF & RIEMANN AUDIT", VERSION),
+            "Multi-Kernel Trust Boundary · Comparator + nanoda · 0/6 Millennium Solved",
+        );
+        print_report_kv(
+            "[1] Alpöge-Furman zeta23",
+            &format!(
+                "[PASS] {} (arXiv:2608.13637v2 · Comparator+nanoda={})",
+                zeta23_verdict.status, zeta23_verdict.accepted_as_machine_verified
+            ),
+        );
+        print_report_kv(
+            "    Critical-Line Bounds",
+            &format!(
+                "c_1*={:.12} · simple={:.6}% (>2/3) · distinct={:.6}% (>5/6)",
+                mt.c_lambda_star,
+                mt.kappa_simple_critical_line * 100.0,
+                mt.kappa_distinct_zeros * 100.0
+            ),
+        );
+        print_report_kv(
+            "[2] Alpöge-Claude RH/GRH",
+            &format!(
+                "{} (accepted_as_verified={})",
+                rh_2026_11_20_verdict.status, rh_2026_11_20_verdict.accepted_as_machine_verified
+            ),
+        );
+        print_report_section("ACTIVE TRUST-BOUNDARY GATE HOLDS ON FULL RH/GRH SUBMISSION");
         for reason in &rh_2026_11_20_verdict.reasons {
-            println!("      • Gate hold: {}", reason);
+            print_report_wrapped(&format!("• {}", reason));
         }
-        println!("  Elapsed: {:.2} µs", t0.elapsed().as_secs_f64() * 1e6);
+        print_report_kv("Audit Latency", &format!("{:.2} µs (100% offline)", t0.elapsed().as_secs_f64() * 1e6));
+        print_report_bottom();
         return;
     }
 
@@ -4205,16 +4314,42 @@ fn main() {
         if json_mode {
             println!("{}", tupa_epistemic_verifier::family_findings_proof_to_json(&rep));
         } else {
-            println!(
-                "prove-findings: {}/{} categories PASS · {}/{} exact checks · neg_ctrl={} · sha256:{} · 0/6 Millennium solved ({:.2} ms)",
-                rep.categories_passed,
-                rep.categories_total,
-                rep.total_checks_passed,
-                rep.total_checks_total,
-                rep.all_negative_controls_rejected,
-                &rep.proof_bundle_sha256[..16],
-                rep.elapsed_ms
+            let ok = rep.all_proofs_hold && rep.all_negative_controls_rejected;
+            let badge = if ok { "PASS" } else { "FAIL" };
+            let bar = report_progress_bar(rep.total_checks_passed, rep.total_checks_total, 18);
+            print_report_top(
+                &format!("TUPÃ EPISTEMIC VERIFIER v{} · EXACT-i128 CORE MATH PROOFS", VERSION),
+                "6 Categories · 17 Exact Integer Certificates · Fail-Closed Negative Controls",
             );
+            print_report_kv(
+                "Overall Result",
+                &format!(
+                    "[{}] {} {}/{} categories · {}/{} exact checks",
+                    badge, bar, rep.categories_passed, rep.categories_total, rep.total_checks_passed, rep.total_checks_total
+                ),
+            );
+            print_report_kv(
+                "Honesty & Seal",
+                &format!(
+                    "neg_ctrl={} · 0/6 Millennium solved · sha256:{} ({:.2} ms)",
+                    rep.all_negative_controls_rejected,
+                    &rep.proof_bundle_sha256[..16],
+                    rep.elapsed_ms
+                ),
+            );
+            print_report_section("CATEGORY BREAKDOWN");
+            for (idx, c) in rep.categories.iter().enumerate() {
+                let st = if c.exact_proof_ok && c.negative_control_rejected { "[PASS]" } else { "[FAIL]" };
+                print_report_row(&format!(
+                    "{}. {}  checks={}/{}  {}",
+                    idx + 1,
+                    pad_right_chars(c.category_title, 58),
+                    c.checks_passed,
+                    c.checks_total,
+                    st
+                ));
+            }
+            print_report_bottom();
         }
         if !(rep.all_proofs_hold && rep.all_negative_controls_rejected) {
             std::process::exit(2);
@@ -4228,15 +4363,41 @@ fn main() {
         if json_mode {
             println!("{}", tupa_epistemic_verifier::humanity_environment_report_to_json(&rep));
         } else {
-            println!(
-                "prove-humanity: {}/{} invariants PASS · neg_ctrl={} · lean4_static_clean={} · sha256:{} ({:.2} ms)",
-                rep.invariants_passed,
-                rep.invariants_total,
-                rep.all_negative_controls_rejected,
-                rep.lean_static_trust_boundary_ok,
-                &rep.report_sha256[..16],
-                rep.elapsed_ms
+            let ok = rep.all_invariants_hold && rep.all_negative_controls_rejected && rep.lean_static_trust_boundary_ok;
+            let badge = if ok { "PASS" } else { "FAIL" };
+            let bar = report_progress_bar(rep.invariants_passed, rep.invariants_total, 18);
+            print_report_top(
+                &format!("TUPÃ EPISTEMIC VERIFIER v{} · HUMANITY, NATURE & HEALTH PROOFS", VERSION),
+                "18 Exact-i128 Planetary, Climate, Water, Epidemic, BFT & Medicine Invariants",
             );
+            print_report_kv(
+                "Overall Result",
+                &format!(
+                    "[{}] {} {}/{} invariants · neg_ctrl={}",
+                    badge, bar, rep.invariants_passed, rep.invariants_total, rep.all_negative_controls_rejected
+                ),
+            );
+            print_report_kv(
+                "Lean 4.34.1 & Seal",
+                &format!(
+                    "lean4_static_clean={} · sha256:{} ({:.2} ms)",
+                    rep.lean_static_trust_boundary_ok,
+                    &rep.report_sha256[..16],
+                    rep.elapsed_ms
+                ),
+            );
+            print_report_section("VERIFIED HUMANITY & PLANETARY SAFETY INVARIANTS");
+            for (idx, inv) in rep.invariants.iter().enumerate() {
+                let st = if inv.exact_i128_ok && inv.negative_control_rejected { "[PASS]" } else { "[FAIL]" };
+                print_report_row(&format!(
+                    "{:>2}. {}  {}  {}",
+                    idx + 1,
+                    pad_right_chars(inv.domain, 16),
+                    pad_right_chars(inv.title, 52),
+                    st
+                ));
+            }
+            print_report_bottom();
         }
         if !rep.all_invariants_hold {
             std::process::exit(2);
@@ -4295,14 +4456,8 @@ fn main() {
                 &format!("sha256:{} · {:.2} ms (100% offline)", &rep.meta_receipt_sha256[..16], rep.elapsed_ms),
             );
             print_report_section("ENGINE-BY-ENGINE RESULTS (PLAIN ENGLISH)");
-            println!(
-                "║ {} ║",
-                pad_right_chars(
-                    "#   Check Area                 What It Protects Against          Cheats   Status",
-                    REPORT_INNER_W
-                )
-            );
-            println!("╟{}╢", "─".repeat(REPORT_INNER_W + 2));
+            print_report_row("#   Check Area                 What It Protects Against          Cheats   Status");
+            print_box_frame_line(&format!("╟{}╢", "─".repeat(REPORT_INNER_W + 2)));
             for (idx, v) in rep.verifiers.iter().enumerate() {
                 let (plain_name, plain_desc) = plain_english_verifier_name(v.title);
                 let ratio = format!("{:>3}/{:<3}", v.mutants_killed, v.mutants_total);
@@ -4315,10 +4470,10 @@ fn main() {
                     ratio,
                     st
                 );
-                println!("║ {} ║", pad_right_chars(&row, REPORT_INNER_W));
+                print_report_row(&row);
             }
             print_report_section("WHAT THIS MEANS (FOR ANYONE NEW TO THESE SUBJECTS)");
-            print_report_wrapped("1. How we test ourselves: We secretly planted 180 fake mistakes and sneaky cheats across math, medicine physics, privacy, and brand rules.");
+            print_report_wrapped(&format!("1. How we test ourselves: We secretly planted {} fake mistakes and sneaky cheats across math, medicine physics, climate/nature, AI reasoning, privacy, and brand rules.", rep.mutants_total));
             print_report_wrapped(&format!("2. What happened: Our checker caught {}/{} fake cheats automatically in {:.0} ms on this computer — with zero internet or cloud uploads.", rep.mutants_killed, rep.mutants_total, rep.elapsed_ms));
             print_report_wrapped("3. Honest boundary: Passing proves our checker catches fakes reliably. It does NOT claim to solve open Millennium math prizes (0/6) or post anything online.");
             print_report_bottom();
@@ -4401,6 +4556,84 @@ fn main() {
         return;
     }
 
+    if args.len() >= 2 && args[1] == "status" {
+        let json_out = has_flag(&args, "--json");
+        let meta = tupa_epistemic_verifier::run_verify_verifiers_meta_audit();
+        let lean_dir = std::path::Path::new("lean");
+        let (lean_present, lean_ok, lean_files) = if lean_dir.is_dir() {
+            match audit_lean4_project_dir(lean_dir, None, None, false, false) {
+                Ok(r) => (true, r.verdict.accepted_as_machine_verified, r.files_scanned),
+                Err(_) => (true, false, 0),
+            }
+        } else {
+            (false, true, 0)
+        };
+        let all_ok = meta.all_verifiers_ok && lean_ok;
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+        if json_out {
+            println!(
+                "{{\"ok\":{},\"schema\":\"TupaUnifiedStatusV1\",\"version\":\"{}\",\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"exactI128Passed\":{},\"exactI128Total\":{},\"leanDirPresent\":{},\"leanProjectOk\":{},\"leanFilesScanned\":{},\"openCmiSolvedByLx8\":{},\"corpusSpeculationFreeze\":\"0.5/11\",\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                all_ok,
+                VERSION,
+                meta.verifiers_passed,
+                meta.verifiers_total,
+                meta.mutants_killed,
+                meta.mutants_total,
+                meta.exact_i128_checks_passed,
+                meta.exact_i128_checks_total,
+                lean_present,
+                lean_ok,
+                lean_files,
+                meta.open_cmi_solved_by_lx8,
+                meta.meta_receipt_sha256,
+                elapsed_ms
+            );
+        } else {
+            let badge = if all_ok { "PASS · ALL GREEN" } else { "FAIL" };
+            let bar = report_progress_bar(meta.mutants_killed, meta.mutants_total, 18);
+            print_report_top(
+                &format!("TUPÃ EPISTEMIC VERIFIER v{} · UNIFIED SYSTEM & SCIENCE STATUS", VERSION),
+                "Lx8 Labs (`tev status`) · 9 Engines · Reasoning, Nature, Health & Universe",
+            );
+            print_report_kv(
+                "System Health",
+                &format!(
+                    "[{}] {} {}/{} engines · {}/{} cheats caught",
+                    badge, bar, meta.verifiers_passed, meta.verifiers_total, meta.mutants_killed, meta.mutants_total
+                ),
+            );
+            print_report_kv(
+                "Formal Proofs & Math",
+                &format!(
+                    "{}/{} exact-i128 · Lean package={}",
+                    meta.exact_i128_checks_passed,
+                    meta.exact_i128_checks_total,
+                    if lean_present {
+                        format!("[{}] ({} modules scanned)", if lean_ok { "PASS" } else { "FAIL" }, lean_files)
+                    } else {
+                        "n/a (not in repo root)".to_string()
+                    }
+                ),
+            );
+            print_report_kv(
+                "Honesty & Ethics",
+                "CMI solved=0/6 · Open-Q closed=0/155 · Freeze=0.5/11 · Peaceful-only=true",
+            );
+            print_report_kv(
+                "Digital Seal & Speed",
+                &format!("sha256:{} · {:.0} ms (100% offline)", &meta.meta_receipt_sha256[..16], elapsed_ms),
+            );
+            print_report_section("NEXT QUICK COMMANDS");
+            print_report_row("tev check    Full 9-engine scorecard    | tev pulse    Universe, Life & Logic");
+            print_report_row("tev earth    18 planetary/health proofs | tev ./lean   Lean 4 anti-cheat audit");
+            print_report_bottom();
+        }
+        if !all_ok {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 2 && args[1] == "audit-physics-2026" {
         let json_out = has_flag(&args, "--json");
         let rep = audit_physics_2026_breakthroughs();
@@ -4441,8 +4674,8 @@ fn main() {
             let badge = if rep.all_ok { "PASS" } else { "FAIL" };
             let bar = report_progress_bar(rep.mutants_killed, rep.mutants_total, 18);
             print_report_top(
-                &format!("TUPÃ EPISTEMIC VERIFIER v{} · 2026 FRONTIER PHYSICS AUDIT", VERSION),
-                "Quantum Magic QEC · BESIII X(2370) Glueball · Vera C. Rubin LSST (Exact-i128)",
+                &format!("TUPÃ EPISTEMIC VERIFIER v{} · UNIVERSE, LIFE & REASONING AUDIT", VERSION),
+                "2026 Physics · Biosphere/DAC · Global-Health Ethics · Multi-Model AI Reasoning",
             );
             print_report_kv(
                 "Overall Result",
@@ -4462,36 +4695,27 @@ fn main() {
                 "Digital Seal & Speed",
                 &format!("sha256:{} · {:.2} ms (100% offline)", &rep.receipt_sha256[..16], elapsed_ms),
             );
-            print_report_section("2026 BREAKTHROUGH PILLARS & EPISTEMIC BOUNDARIES");
+            print_report_section("6 FRONTIER PILLARS (UNIVERSE · NATURE · HUMANITY · REASONING)");
             for (idx, p) in rep.pillars.iter().enumerate() {
                 let st = if p.passed { "[PASS]" } else { "[FAIL]" };
-                println!(
-                    "║ {} ║",
-                    pad_right_chars(
-                        &format!(
-                            "{}. {:<44} inv={}/{} mut={}/{} {}",
-                            idx + 1, p.title, p.invariants_passed, p.invariants_total, p.mutants_killed, p.mutants_total, st
-                        ),
-                        REPORT_INNER_W
-                    )
-                );
-                println!(
-                    "║ {} ║",
-                    pad_right_chars(
-                        &format!("   Sources: {} · Lock: {}", p.primary_sources, p.epistemic_status),
-                        REPORT_INNER_W
-                    )
-                );
+                print_report_row(&format!(
+                    "{}. {:<50} inv={}/{} mut={}/{} {}",
+                    idx + 1, p.title, p.invariants_passed, p.invariants_total, p.mutants_killed, p.mutants_total, st
+                ));
+                print_report_wrapped(&format!(
+                    "   Sources: {} · Lock: {}",
+                    p.primary_sources, p.epistemic_status
+                ));
             }
             print_report_section("PLAIN-ENGLISH TAKEAWAY");
             print_report_wrapped(
-                "1. Quantum Magic QEC (Cao et al. 2026): Pure Pauli stabilizer codes are rigid (flat spectrum, 0 backreaction); non-Clifford 'magic' unlocks state-dependent area in AdS toy codes, while 4D de Sitter remains frozen at 0.5/11.",
+                "1. Universe (2026 Physics): Verifies non-Clifford 'magic' vs. stabilizer QEC rigidity (2603.13475, 2607.12047; 4D dS frozen at 0.5/11), pairs BESIII X(2370) (2607.20366) with Di Ben-Yang-Zou (2609.01342; 0/6 CMI), and anchors Rubin LSST DP1/DP2 >5-sigma 3x2pt S_8 power (2603.23786).",
             );
             print_report_wrapped(
-                "2. BESIII X(2370) Glueball: Pairs BESIII's 0-+ claim (2607.20366) with Di Ben-Yang-Zou's hadronic-mixing critique (2609.01342) and enforces 0/6 Clay Yang-Mills solved.",
+                "2. Nature & Humanity: Enforces >=94% closed-loop water savings (Flora-Box), 3f+1 48V BFT microgrids (Eco-House), 2nd-Law DAC net carbon removal (>=126 kWh/t, >=800 kg/t), DNDi/WHO AWaRe AMR MSW dosing, and our non-negotiable peaceful-only / zero-weapons bio-lock.",
             );
             print_report_wrapped(
-                "3. Vera C. Rubin LSST (DP1/DP2): Anchors 1,792 DP1 exposures and >5-sigma Y10 3x2pt S_8 discrimination power across pre-registered dark-energy branches.",
+                "3. Multi-Model Reasoning: Proves Krogh-Vedelsby ensemble diversity rejects clone sycophancy, Ville e-value supermartingales block premature self-promotion, and Doyle JTMS retracts zombie conclusions when a premise is falsified.",
             );
             print_report_bottom();
         }

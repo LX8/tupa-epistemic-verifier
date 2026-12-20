@@ -1271,7 +1271,8 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     assert!(chk.status.success(), "tev check -j failed: {}", String::from_utf8_lossy(&chk.stderr));
     let chk_out = String::from_utf8_lossy(&chk.stdout);
     assert!(chk_out.contains("\"allVerifiersOk\":true"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"verifiersPassed\":8"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"verifiersPassed\":9"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"mutantsKilled\":198"), "got: {}", chk_out);
 
     // 3. `tev earth -j` == `prove-humanity --json`
     let earth = Command::new(tev).args(["earth", "-j"]).output().expect("tev earth -j");
@@ -1326,15 +1327,21 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
         .expect("tev bio <file.cif> -j");
     assert!(bio_alias.status.success(), "tev bio failed: {}", String::from_utf8_lossy(&bio_alias.stdout));
 
-    // 6. `tev pulse -j` == `audit-physics-2026 --json` (3 pillars, 9/9 mutants, 0/6 CMI lock)
+    // 6. `tev pulse -j` == `audit-physics-2026 --json` (6 pillars, 18/18 mutants, 0/6 CMI lock) + `tev status -j`
     let pulse = Command::new(tev).args(["pulse", "-j"]).output().expect("tev pulse -j");
     assert!(pulse.status.success(), "tev pulse -j failed: {}", String::from_utf8_lossy(&pulse.stderr));
     let pulse_out = String::from_utf8_lossy(&pulse.stdout);
     assert!(pulse_out.contains("\"allOk\":true"), "got: {}", pulse_out);
-    assert!(pulse_out.contains("\"mutantsKilled\":9"), "got: {}", pulse_out);
+    assert!(pulse_out.contains("\"pillarsPassed\":6"), "got: {}", pulse_out);
+    assert!(pulse_out.contains("\"mutantsKilled\":18"), "got: {}", pulse_out);
     assert!(pulse_out.contains("2607.12047"), "got: {}", pulse_out);
     assert!(pulse_out.contains("2609.01342"), "got: {}", pulse_out);
     assert!(pulse_out.contains("2603.23786"), "got: {}", pulse_out);
+
+    let st = Command::new(tev).args(["status", "-j"]).output().expect("tev status -j");
+    assert!(st.status.success(), "tev status -j failed: {}", String::from_utf8_lossy(&st.stderr));
+    let st_out = String::from_utf8_lossy(&st.stdout);
+    assert!(st_out.contains("\"enginesPassed\":9") && st_out.contains("\"mutantsKilled\":198"), "got: {}", st_out);
 
     let _ = fs::remove_dir_all(&dir);
 }

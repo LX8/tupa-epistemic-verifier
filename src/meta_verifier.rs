@@ -448,7 +448,22 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         ),
     };
 
-    let verifiers = vec![e_cmi, e_struct, e_fam, e_lean, e_mesh, e_pub, e_crypto, e_humanity];
+    // 9. Frontier Universe (2026 Physics), Biosphere, Global-Health Ethics & Multi-Model Reasoning
+    let front = crate::audit_physics_2026_breakthroughs();
+    let e_frontier = VerifierMetaAuditEntry {
+        verifier_id: "frontier_universe_biosphere_reasoning",
+        title: "2026 Universe, Biosphere, Health & Multi-Model Reasoning Verifier",
+        positive_control_ok: front.all_ok && front.open_cmi_solved_by_lx8 == 0 && front.corpus_speculation_freeze == "0.5/11",
+        mutants_killed: front.mutants_killed,
+        mutants_total: front.mutants_total,
+        passed: front.all_ok && front.mutants_killed == front.mutants_total,
+        summary: format!(
+            "{}/{} pillars PASS (Quantum Magic QEC, BESIII X(2370), Rubin LSST, Biosphere/DAC, DNDi/AMR Peaceful Bio-Lock, Ville/JTMS Reasoning); {}/{} mutants killed.",
+            front.pillars_passed, front.pillars_total, front.mutants_killed, front.mutants_total
+        ),
+    };
+
+    let verifiers = vec![e_cmi, e_struct, e_fam, e_lean, e_mesh, e_pub, e_crypto, e_humanity, e_frontier];
     let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
     let verifiers_total = verifiers.len();
     let mutants_killed: usize = verifiers.iter().map(|v| v.mutants_killed).sum();
@@ -550,11 +565,11 @@ mod tests {
     #[test]
     fn test_meta_verifier_kills_all_adversarial_mutants() {
         let rep = run_verify_verifiers_meta_audit();
-        assert!(rep.all_verifiers_ok, "all 8 verifiers must pass meta-audit: {:?}", rep.verifiers);
-        assert_eq!(rep.verifiers_passed, 8);
-        assert_eq!(rep.verifiers_total, 8);
+        assert!(rep.all_verifiers_ok, "all 9 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 9);
+        assert_eq!(rep.verifiers_total, 9);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert!(rep.mutants_total >= 180, "expected >=180 mutants, got {}", rep.mutants_total);
+        assert!(rep.mutants_total >= 198, "expected >=198 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);
