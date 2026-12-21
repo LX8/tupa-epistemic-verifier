@@ -37,6 +37,7 @@ pub mod climate_health;
 pub mod disaster_resilience;
 pub mod frontier_math_certifier;
 pub mod knowledge_domains;
+pub mod materials_fusion;
 pub mod maternal_pediatric;
 pub mod membrane;
 pub mod meta_verifier;
@@ -62,6 +63,7 @@ pub use family_proofs::*;
 pub use frontier_math_certifier::*;
 pub use humanity_lean4::*;
 pub use knowledge_domains::*;
+pub use materials_fusion::*;
 pub use maternal_pediatric::*;
 pub use membrane::*;
 pub use meta_verifier::*;
@@ -73,6 +75,67 @@ pub use stability::*;
 pub use structural::*;
 
 const LN2: f64 = core::f64::consts::LN_2;
+
+/// Size-compact stable sort for `wasm32` targets that avoids `core::slice::sort`
+/// driftsort/smallsort monomorphization bloat across closures (~100 KiB raw WASM saved)
+/// while preserving identical stable ordering. Delegates directly to `slice.sort_by` on native.
+#[inline]
+pub(crate) fn compact_sort_by<T, F: FnMut(&T, &T) -> std::cmp::Ordering>(
+    slice: &mut [T],
+    mut cmp: F,
+) {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        slice.sort_by(&mut cmp);
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        compact_sort_by_dyn(slice, &mut cmp);
+    }
+}
+
+#[inline]
+pub(crate) fn compact_sort<T: Ord>(slice: &mut [T]) {
+    compact_sort_by(slice, Ord::cmp);
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn compact_sort_by_dyn<T>(
+    slice: &mut [T],
+    cmp: &mut dyn FnMut(&T, &T) -> std::cmp::Ordering,
+) {
+    let n = slice.len();
+    if n <= 16 {
+        for i in 1..n {
+            let mut j = i;
+            while j > 0 && cmp(&slice[j], &slice[j - 1]) == std::cmp::Ordering::Less {
+                slice.swap(j - 1, j);
+                j -= 1;
+            }
+        }
+        return;
+    }
+    let mid = n / 2;
+    compact_sort_by_dyn(&mut slice[..mid], cmp);
+    compact_sort_by_dyn(&mut slice[mid..], cmp);
+    if cmp(&slice[mid], &slice[mid - 1]) != std::cmp::Ordering::Less {
+        return;
+    }
+    let (mut left, mut right) = (0usize, mid);
+    while left < right && right < n {
+        if cmp(&slice[right], &slice[left]) == std::cmp::Ordering::Less {
+            let mut k = right;
+            while k > left {
+                slice.swap(k - 1, k);
+                k -= 1;
+            }
+            left += 1;
+            right += 1;
+        } else {
+            left += 1;
+        }
+    }
+}
 
 /// Numerically stable LogSumExp over raw logits `z`, returning `ln(\sum_i exp(z_i / tau))`
 /// without `exp` overflow or `1e-12` probability-clipping bias.
@@ -3691,6 +3754,44 @@ pub extern "C" fn wasm_golomb_ruler_5_ok(m0: i64, m1: i64, m2: i64, m3: i64, m4:
     if ok { len } else { -1 }
 }
 
+/// 65th WebAssembly C-ABI export: runs the 16-mutant Quantum Materials, BCS/Meissner
+/// Superconductivity (`LK-99`), DFT Convex-Hull/Phonon/Perovskite, Civilian D-T Fusion
+/// Lawson/Wall-Plug `Q_eng`/MHD, and Faraday Battery Ceiling severe-testing battery.
+/// Returns `16` (`S_Mayo = 1.0000`) on full pass, or `-1` fail-closed if sabotaged.
+#[no_mangle]
+pub extern "C" fn wasm_materials_fusion_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_materials_fusion_severe_testing_battery();
+    if !rep.all_ok || rep.mutants_killed != rep.mutants_total {
+        return -1;
+    }
+    rep.mutants_killed as i32
+}
+
+/// 66th WebAssembly C-ABI export: exact civilian D-T fusion wall-plug engineering gain
+/// `Q_eng = eta_th * eta_driver * (blanket_m * q_sci + 1.0)`, or `NaN` fail-closed.
+#[no_mangle]
+pub extern "C" fn wasm_fusion_q_engineering(
+    q_sci: f64,
+    blanket_m: f64,
+    eta_th: f64,
+    eta_driver: f64,
+) -> f64 {
+    fusion_q_engineering_scalar(q_sci, blanket_m, eta_th, eta_driver)
+}
+
+/// 67th WebAssembly C-ABI export: exact Faraday theoretical gravimetric electrode capacity
+/// `C_th = electrons_n * 96485.33212 / (3.6 * molar_mass_g_mol)` (`mAh/g`), or `NaN` fail-closed.
+#[no_mangle]
+pub extern "C" fn wasm_faraday_capacity_mah_per_g(
+    electrons_n: f64,
+    molar_mass_g_mol: f64,
+) -> f64 {
+    faraday_capacity_mah_per_g_scalar(electrons_n, molar_mass_g_mol)
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4573,5 +4674,19 @@ mod physics_2026_tests {
         assert_eq!(wasm_kissing_pair_i128_ok(0, 0, 1_000_000), 0);
         assert_eq!(wasm_golomb_ruler_5_ok(0, 1, 4, 9, 11), 11);
         assert_eq!(wasm_golomb_ruler_5_ok(0, 1, 3, 5, 8), -1);
+        assert_eq!(wasm_materials_fusion_selftest(0), 16);
+        assert_eq!(wasm_materials_fusion_selftest(1), -1);
+        assert!((wasm_fusion_q_engineering(20.0, 1.15, 0.40, 0.45) - 4.32).abs() < 1.0e-12);
+        assert!(wasm_fusion_q_engineering(1.54, 1.15, 0.40, 0.008) < 0.01);
+        assert!(wasm_fusion_q_engineering(10.0, 1.15, 0.90, 0.45).is_nan());
+        assert!((wasm_faraday_capacity_mah_per_g(1.0, 157.76) - 169.89).abs() < 0.05);
+        assert!(wasm_faraday_capacity_mah_per_g(0.0, 157.76).is_nan());
+
+        // Verify wasm32 compact stable sort matches std::slice::sort_by identically (including stability)
+        let mut a: Vec<(i32, usize)> = (0..45).map(|i| ((i * 7) % 11, i as usize)).collect();
+        let mut b = a.clone();
+        a.sort_by_key(|x| x.0);
+        compact_sort_by_dyn(&mut b, &mut |x, y| x.0.cmp(&y.0));
+        assert_eq!(a, b);
     }
 }

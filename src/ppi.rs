@@ -387,7 +387,7 @@ fn median_f64(vals: &mut [f64]) -> f64 {
     if vals.is_empty() {
         return 0.0;
     }
-    vals.sort_by(|a, b| a.total_cmp(b));
+    crate::compact_sort_by(vals, |a, b| a.total_cmp(b));
     let m = vals.len();
     if m % 2 == 1 {
         vals[m / 2]
@@ -1266,7 +1266,7 @@ pub fn audit_ppi_biophysics(
         }
     }
 
-    interfaces.sort_by(|x, y| {
+    crate::compact_sort_by(&mut interfaces, |x, y| {
         y.bsa_interface_a2
             .total_cmp(&x.bsa_interface_a2)
             .then_with(|| x.chain_a.cmp(&y.chain_a))

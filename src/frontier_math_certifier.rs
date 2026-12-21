@@ -348,7 +348,7 @@ pub fn certify_golomb_ruler(marks: &[i64]) -> (bool, usize, i64) {
             diffs.push(marks[j] - marks[i]);
         }
     }
-    diffs.sort_unstable();
+    crate::compact_sort(&mut diffs);
     for w in diffs.windows(2) {
         if w[0] == w[1] {
             return (false, n_diffs, marks[marks.len() - 1] - marks[0]);

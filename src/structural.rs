@@ -1538,7 +1538,7 @@ fn align_backbone_residue_pairs(
                 }
             }
             let mut ranked: Vec<(i32, u32)> = votes.into_iter().collect();
-            ranked.sort_unstable_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            crate::compact_sort_by(&mut ranked, |a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
             for (d, _) in ranked.into_iter().take(8) {
                 if d != 0 && !candidate_deltas.contains(&d) {
                     candidate_deltas.push(d);
@@ -3595,7 +3595,7 @@ pub fn detect_planar_rings_5_6(
         }
     }
     for nbrs in &mut adj {
-        nbrs.sort_unstable();
+        crate::compact_sort(nbrs);
     }
 
     let has_edge = |u: usize, v: usize| -> bool { adj[u].binary_search(&v).is_ok() };
@@ -3687,7 +3687,7 @@ pub fn detect_planar_rings_5_6(
             }
         }
     }
-    seen.sort();
+    crate::compact_sort(&mut seen);
     seen
 }
 
@@ -3732,7 +3732,7 @@ pub fn enumerate_ligand_automorphisms(
                 .filter(|&v| adj_mat[u][v])
                 .map(|v| (atoms[v].element.clone(), deg[v]))
                 .collect();
-            ns.sort();
+            crate::compact_sort(&mut ns);
             (atoms[u].element.clone(), deg[u], ns)
         })
         .collect();
@@ -5423,7 +5423,7 @@ pub fn detect_watson_crick_pairs(chain: &[NucleicResidue3D]) -> Vec<(usize, usiz
             candidates.push(((d_c1 - 10.6).abs(), i, j));
         }
     }
-    candidates.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+    crate::compact_sort_by(&mut candidates, |a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
     let mut used = vec![false; n];
     let mut pairs = Vec::new();
     for (_, i, j) in candidates {
@@ -5433,7 +5433,7 @@ pub fn detect_watson_crick_pairs(chain: &[NucleicResidue3D]) -> Vec<(usize, usiz
             pairs.push((i, j));
         }
     }
-    pairs.sort_unstable();
+    crate::compact_sort(&mut pairs);
     pairs
 }
 
@@ -9355,7 +9355,7 @@ pub fn audit_hbond_and_sasa(
                 don_best[don].push((acc, e));
             }
         }
-        don_best[don].sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        crate::compact_sort_by(&mut don_best[don], |a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
         don_best[don].truncate(2);
     }
 
@@ -11121,7 +11121,7 @@ fn spearman_rank_correlation(xs: &[f64], ys: &[f64]) -> f64 {
     }
     let to_ranks = |vals: &[f64]| -> Vec<f64> {
         let mut idx: Vec<usize> = (0..n).collect();
-        idx.sort_by(|&a, &b| vals[a].partial_cmp(&vals[b]).unwrap_or(std::cmp::Ordering::Equal));
+        crate::compact_sort_by(&mut idx, |&a, &b| vals[a].partial_cmp(&vals[b]).unwrap_or(std::cmp::Ordering::Equal));
         let mut ranks = vec![0.0f64; n];
         let mut i = 0;
         while i < n {
@@ -13312,7 +13312,7 @@ pub fn audit_binding_pockets(
     }
 
     // Rank pockets descending by druggability * sqrt(volume)
-    pockets.sort_by(|a, b| {
+    crate::compact_sort_by(&mut pockets, |a, b| {
         let sa = a.druggability_score * a.volume_a3.sqrt();
         let sb = b.druggability_score * b.volume_a3.sqrt();
         sb.partial_cmp(&sa).unwrap_or(std::cmp::Ordering::Equal)

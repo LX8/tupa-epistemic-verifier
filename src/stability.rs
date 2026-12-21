@@ -815,7 +815,7 @@ pub fn audit_protein_stability(
         chain_order.entry(r.chain.clone()).or_default().push(idx);
     }
     for idxs in chain_order.values_mut() {
-        idxs.sort_by_key(|&i| residues[i].seq_id);
+        crate::compact_sort_by(idxs, |&a, &b| residues[a].seq_id.cmp(&residues[b].seq_id));
         for pos in 0..idxs.len() {
             let ri = idxs[pos];
             let phi = if pos > 0 && residues[ri].seq_id == residues[idxs[pos - 1]].seq_id + 1 {
@@ -989,7 +989,7 @@ pub fn audit_protein_stability(
         }
         ala_scan.push(v);
     }
-    ala_scan.sort_by(|a, b| {
+    crate::compact_sort_by(&mut ala_scan, |a, b| {
         b.ddg_total_kcal
             .total_cmp(&a.ddg_total_kcal)
             .then_with(|| a.chain.cmp(&b.chain))

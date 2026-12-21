@@ -762,7 +762,7 @@ pub fn audit_membrane_topology(
         }
         candidates.push((dir_best.0, nrm, dir_best.1, dir_best.2));
     }
-    candidates.sort_by(|a, b| a.0.total_cmp(&b.0));
+    crate::compact_sort_by(&mut candidates, |a, b| a.0.total_cmp(&b.0));
 
     // Fine local refinement around top 2 global orientations
     for &(_, base_n, base_z0, base_h) in candidates.iter().take(2) {

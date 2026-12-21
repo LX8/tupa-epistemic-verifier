@@ -3,7 +3,7 @@
   "file": "UniversalKnowledgeAndHumanity.lean",
   "toolchain": "leanprover/lean4:v4.34.1",
   "lean_version": "Lean (version 4.34.1, x86_64-apple-darwin24.6.0, commit 5045d0056413266e57c625dcd7c365b10e377c52, Release)",
-  "file_sha256": "73ae910bffecae6d980ac6582e35c8bae0cdc799412ce46d5046c88ef8f48e4b",
+  "file_sha256": "faf32fe5380747f9f630a70ebf37033a356ea026bce2a57fe436e7c193f7d5d2",
   "mathlib_dependency": false,
   "exit_code": 0,
   "sorry_warnings": 0,
@@ -78,8 +78,13 @@
     "hadamard_order_divisible_by_four_gate",
     "antihydra_step_binary_decomposition",
     "frontier_math_zero_axiom_witness",
-    "frontier_certifier_honesty_and_peace_firewall"
+    "frontier_certifier_honesty_and_peace_firewall",
+    "bcs_supercond_gap_and_meissner_lk99_gate",
+    "dft_convex_hull_and_phonon_stability_gate",
+    "fusion_wallplug_q_engineering_and_mhd_gate",
+    "materials_fusion_and_legendre115_zero_axiom_witness",
+    "materials_fusion_peaceful_civilian_firewall"
   ],
-  "verified_at_utc": "2026-12-21T18:07:44Z",
-  "scope": "70 exact algebraic, combinatorial, domain-demarcation, scientific de-biasing, WMO EW4All civil/water-safety, cold-chain-free CRISPR/Aflatoxin/Solar-NH3, Civic MES/Archival/UNESCO SLM-Tutor, NTD Drug-Resistance ddG / Global-South CRISPR Guide, Post-Quantum NIST FIPS 203 ML-KEM / Shamir M31, Clean-Energy 48V LiFePO4 / Shockley-Queisser / Carnot Microgrid, Climate-Health WHO 2021 Air/Wells-Riley / ISO 7243 WBGT / WHO GDWQ Water / Ocean pH, Maternal/Neonatal PPH Shock Index / NICU / Pediatric Dual-Cap / ABO-Rh, Seismic/Wildfire/Tsunami/Levee Disaster-Resilience, and Exact-i128 Frontier Math Certifier (kissing/Hadamard/BB(6) Antihydra/Golomb/Ramsey) theorems mirroring Engines #11-#24 (`src/knowledge_domains.rs`, `src/bioacoustics.rs`, `src/pwa_bundle.rs`, `src/bias_audit.rs`, `src/ew4all_safety.rs`, `src/agro_crispr.rs`, `src/civic_tutor.rs`, `src/ntd_resistance.rs`, `src/pqc_civic_crypto.rs`, `src/clean_grid.rs`, `src/climate_health.rs`, `src/maternal_pediatric.rs`, `src/disaster_resilience.rs`, `src/frontier_math_certifier.rs`) and `tupa-eco-house` (`src/rural_clinic.rs`): 0 sorry, 0 custom axioms."
+  "verified_at_utc": "2026-12-21T18:41:17Z",
+  "scope": "75 exact algebraic, combinatorial, domain-demarcation, scientific de-biasing, WMO EW4All civil/water-safety, cold-chain-free CRISPR/Aflatoxin/Solar-NH3, Civic MES/Archival/UNESCO SLM-Tutor, NTD Drug-Resistance ddG / Global-South CRISPR Guide, Post-Quantum NIST FIPS 203 ML-KEM / Shamir M31, Clean-Energy 48V LiFePO4 / Shockley-Queisser / Carnot Microgrid, Climate-Health WHO 2021 Air/Wells-Riley / ISO 7243 WBGT / WHO GDWQ Water / Ocean pH, Maternal/Neonatal PPH Shock Index / NICU / Pediatric Dual-Cap / ABO-Rh, Seismic/Wildfire/Tsunami/Levee Disaster-Resilience, Exact-i128 Frontier Math Certifier (kissing/Hadamard/BB(6) Antihydra/Golomb/Ramsey), and Quantum Materials/Superconductivity (BCS/Meissner/LK-99)/DFT Hull-Phonon/Civilian D-T Fusion Wall-Plug Q_eng/Faraday Battery Ceiling theorems mirroring Engines #11-#25 (`src/knowledge_domains.rs`, `src/bioacoustics.rs`, `src/pwa_bundle.rs`, `src/bias_audit.rs`, `src/ew4all_safety.rs`, `src/agro_crispr.rs`, `src/civic_tutor.rs`, `src/ntd_resistance.rs`, `src/pqc_civic_crypto.rs`, `src/clean_grid.rs`, `src/climate_health.rs`, `src/maternal_pediatric.rs`, `src/disaster_resilience.rs`, `src/frontier_math_certifier.rs`, `src/materials_fusion.rs`) and `tupa-eco-house` (`src/rural_clinic.rs`): 0 sorry, 0 custom axioms."
 }

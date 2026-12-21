@@ -303,7 +303,7 @@ fn bft_trimmed_median(values: &[f64], f: usize) -> Option<f64> {
         return None;
     }
     let mut sorted = values.to_vec();
-    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(core::cmp::Ordering::Equal));
+    crate::compact_sort_by(&mut sorted, |a, b| a.partial_cmp(b).unwrap_or(core::cmp::Ordering::Equal));
     let trimmed = &sorted[f..sorted.len() - f];
     let mid = trimmed.len() / 2;
     if trimmed.len() % 2 == 1 {

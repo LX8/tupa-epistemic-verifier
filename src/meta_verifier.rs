@@ -748,6 +748,27 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         ),
     };
 
+    // 25. Quantum Materials, Superconductivity (BCS/Meissner), DFT Hull/Phonon, Civilian D-T Fusion & Faraday Battery Falsifier
+    let mf_rep = crate::run_materials_fusion_severe_testing_battery();
+    let e_mf = VerifierMetaAuditEntry {
+        verifier_id: "materials_fusion_supercond_dft_battery",
+        title: "Quantum Materials, Superconductivity, DFT Stability, D-T Fusion & Battery Falsifier",
+        positive_control_ok: mf_rep.all_ok && mf_rep.positive_control.passed,
+        mutants_killed: mf_rep.mutants_killed,
+        mutants_total: mf_rep.mutants_total,
+        passed: mf_rep.all_ok && mf_rep.mutants_killed == mf_rep.mutants_total,
+        summary: format!(
+            "BCS gap ({:.2}), Goldschmidt t ({:.3}), Lawson ({:.2}e21), wall-plug Q_eng ({:.2}), Faraday LFP ({:.1} mAh/g); {}/{} traps killed.",
+            mf_rep.positive_control.bcs_gap_ratio,
+            mf_rep.positive_control.goldschmidt_t,
+            mf_rep.positive_control.lawson_triple_e21,
+            mf_rep.positive_control.q_engineering,
+            mf_rep.positive_control.faraday_ceiling_mah_per_g,
+            mf_rep.mutants_killed,
+            mf_rep.mutants_total
+        ),
+    };
+
     let verifiers = vec![
         e_cmi,
         e_struct,
@@ -773,6 +794,7 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         e_mp,
         e_dr,
         e_fm,
+        e_mf,
     ];
     let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
     let verifiers_total = verifiers.len();
@@ -875,11 +897,11 @@ mod tests {
     #[test]
     fn test_meta_verifier_kills_all_adversarial_mutants() {
         let rep = run_verify_verifiers_meta_audit();
-        assert!(rep.all_verifiers_ok, "all 24 verifiers must pass meta-audit: {:?}", rep.verifiers);
-        assert_eq!(rep.verifiers_passed, 24);
-        assert_eq!(rep.verifiers_total, 24);
+        assert!(rep.all_verifiers_ok, "all 25 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 25);
+        assert_eq!(rep.verifiers_total, 25);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert_eq!(rep.mutants_total, 436, "expected 436 mutants, got {}", rep.mutants_total);
+        assert_eq!(rep.mutants_total, 453, "expected 453 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);

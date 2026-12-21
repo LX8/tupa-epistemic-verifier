@@ -803,7 +803,7 @@ pub fn audit_protein_allostery(
             }
         })
         .collect();
-    hubs.sort_by(|a, b| {
+    crate::compact_sort_by(&mut hubs, |a, b| {
         b.betweenness
             .total_cmp(&a.betweenness)
             .then_with(|| a.chain.cmp(&b.chain))
@@ -816,7 +816,7 @@ pub fn audit_protein_allostery(
     // Top-3 hub perturbation sensitivity (del Sol 2006): Delta-L / L when masking top 3 hubs
     let mut hub_mask = vec![false; n];
     let mut rank_idxs: Vec<usize> = (0..n).collect();
-    rank_idxs.sort_by(|&a, &b| betweenness[b].total_cmp(&betweenness[a]).then_with(|| a.cmp(&b)));
+    crate::compact_sort_by(&mut rank_idxs, |&a, &b| betweenness[b].total_cmp(&betweenness[a]).then_with(|| a.cmp(&b)));
     for &hi in rank_idxs.iter().take(3.min(n / 6)) {
         hub_mask[hi] = true;
     }

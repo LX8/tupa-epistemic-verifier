@@ -316,7 +316,7 @@ fn sym_eigenvalues_3x3(mut a: [[f64; 3]; 3]) -> [f64; 3] {
         a[r][q] = a[q][r];
     }
     let mut ev = [a[0][0], a[1][1], a[2][2]];
-    ev.sort_by(|x, y| x.total_cmp(y));
+    crate::compact_sort_by(&mut ev, |x, y| x.total_cmp(y));
     ev
 }
 
@@ -348,7 +348,7 @@ fn pearson_corr(xs: &[f64], ys: &[f64]) -> f64 {
 fn average_ranks(vals: &[f64]) -> Vec<f64> {
     let n = vals.len();
     let mut idx: Vec<usize> = (0..n).collect();
-    idx.sort_by(|&a, &b| vals[a].total_cmp(&vals[b]));
+    crate::compact_sort_by(&mut idx, |&a, &b| vals[a].total_cmp(&vals[b]));
     let mut ranks = vec![0.0f64; n];
     let mut i = 0usize;
     while i < n {
@@ -541,7 +541,7 @@ pub fn audit_protein_anm(
     // Exact symmetric eigendecomposition via pure-Rust Householder + implicit QL
     let (evals_raw, evecs) = sym_eigen_householder_ql(&hessian, m);
     let mut order: Vec<usize> = (0..m).collect();
-    order.sort_by(|&a, &b| evals_raw[a].total_cmp(&evals_raw[b]));
+    crate::compact_sort_by(&mut order, |&a, &b| evals_raw[a].total_cmp(&evals_raw[b]));
 
     let lam_max = order
         .last()
@@ -799,7 +799,7 @@ pub fn audit_protein_anm(
             }
         })
         .collect();
-    hinge_list.sort_by(|a, b| b.deformation_energy.total_cmp(&a.deformation_energy));
+    crate::compact_sort_by(&mut hinge_list, |a, b| b.deformation_energy.total_cmp(&a.deformation_energy));
     hinge_list.truncate(5);
 
     // B-factor / pLDDT channel correlation audit

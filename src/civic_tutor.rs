@@ -361,7 +361,7 @@ pub fn solve_method_of_equal_shares(
                 continue;
             }
             // Water-filling equal cap rho (in scaled wealth units): sort supporters ascending by wealth.
-            supporters.sort_by_key(|&vi| wealth[vi]);
+            crate::compact_sort_by(&mut supporters, |&a, &b| wealth[a].cmp(&wealth[b]));
             let mut rem_cost = scaled_cost;
             let mut rem_k = supporters.len() as i128;
             let mut rho_scaled = scaled_cost;
