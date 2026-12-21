@@ -651,6 +651,26 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         ),
     };
 
+    // 20. Clean-Energy Microgrid, LiFePO4 48V Battery Safety, Shockley-Queisser PV & Carnot Verifier
+    let grid_rep = crate::run_clean_grid_severe_testing_battery();
+    let e_grid = VerifierMetaAuditEntry {
+        verifier_id: "clean_grid_microgrid",
+        title: "Clean-Energy Microgrid, LiFePO4 48V, Shockley-Queisser PV & Carnot Verifier",
+        positive_control_ok: grid_rep.all_ok && grid_rep.positive_control.passed,
+        mutants_killed: grid_rep.mutants_killed,
+        mutants_total: grid_rep.mutants_total,
+        passed: grid_rep.all_ok && grid_rep.mutants_killed == grid_rep.mutants_total,
+        summary: format!(
+            "Shockley-Queisser 33.7% PV + cold Voc ({:.1} V), LiFePO4 sub-zero plating & conservation (eta={:.2}), Carnot heat-pump/vaccine cold-chain, N-1 (+{:.1} kW) & copper drop ({:.2}%); {}/{} traps killed.",
+            grid_rep.positive_control.pv_voc_cold_v,
+            grid_rep.positive_control.battery_eta_rt,
+            grid_rep.positive_control.n_minus_one_margin_kw,
+            grid_rep.positive_control.dc_cable_drop_pct,
+            grid_rep.mutants_killed,
+            grid_rep.mutants_total
+        ),
+    };
+
     let verifiers = vec![
         e_cmi,
         e_struct,
@@ -671,6 +691,7 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         e_civic,
         e_ntd,
         e_pqc,
+        e_grid,
     ];
     let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
     let verifiers_total = verifiers.len();
@@ -773,11 +794,11 @@ mod tests {
     #[test]
     fn test_meta_verifier_kills_all_adversarial_mutants() {
         let rep = run_verify_verifiers_meta_audit();
-        assert!(rep.all_verifiers_ok, "all 19 verifiers must pass meta-audit: {:?}", rep.verifiers);
-        assert_eq!(rep.verifiers_passed, 19);
-        assert_eq!(rep.verifiers_total, 19);
+        assert!(rep.all_verifiers_ok, "all 20 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 20);
+        assert_eq!(rep.verifiers_total, 20);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert_eq!(rep.mutants_total, 351, "expected 351 mutants, got {}", rep.mutants_total);
+        assert_eq!(rep.mutants_total, 368, "expected 368 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);

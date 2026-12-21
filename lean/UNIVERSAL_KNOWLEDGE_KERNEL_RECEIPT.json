@@ -3,7 +3,7 @@
   "file": "UniversalKnowledgeAndHumanity.lean",
   "toolchain": "leanprover/lean4:v4.34.1",
   "lean_version": "Lean (version 4.34.1, x86_64-apple-darwin24.6.0, commit 5045d0056413266e57c625dcd7c365b10e377c52, Release)",
-  "file_sha256": "4019796c96213d78c08eeb96766b84b1be1a964c311a7ab7e470526fe67520da",
+  "file_sha256": "118c38d15ce0fb0dc5f155fa4d9141b5c9fd464a81b3f9103552a8eb8a6c990f",
   "mathlib_dependency": false,
   "exit_code": 0,
   "sorry_warnings": 0,
@@ -53,8 +53,13 @@
     "mlkem_lwe_decryption_quarter_q_noise_margin",
     "shamir_threshold_quorum_prevents_single_point_and_allows_recovery",
     "shamir_m31_forged_share_strictly_changes_lagrange_recovery",
-    "civic_pqc_zero_escrow_and_peaceful_privacy_firewall"
+    "civic_pqc_zero_escrow_and_peaceful_privacy_firewall",
+    "shockley_queisser_single_junction_ceiling_rejects_overclaim",
+    "carnot_heatpump_and_cooler_second_law_witness",
+    "lifepo4_subzero_charge_and_voltage_window_safety",
+    "microgrid_n_minus_one_reserve_covers_critical_load",
+    "dc_cable_voltage_drop_and_clean_grid_sovereignty_firewall"
   ],
-  "verified_at_utc": "2026-12-21T14:52:00Z",
-  "scope": "45 exact algebraic, combinatorial, domain-demarcation, scientific de-biasing, WMO EW4All civil/water-safety, cold-chain-free CRISPR/Aflatoxin/Solar-NH3, Civic MES/Archival/UNESCO SLM-Tutor, NTD Drug-Resistance ddG / Global-South CRISPR Guide, and Post-Quantum NIST FIPS 203 ML-KEM / Shamir M31 theorems mirroring Engines #11-#19 (`src/knowledge_domains.rs`, `src/bioacoustics.rs`, `src/pwa_bundle.rs`, `src/bias_audit.rs`, `src/ew4all_safety.rs`, `src/agro_crispr.rs`, `src/civic_tutor.rs`, `src/ntd_resistance.rs`, `src/pqc_civic_crypto.rs`) and `tupa-eco-house` (`src/rural_clinic.rs`): 0 sorry, 0 custom axioms."
+  "verified_at_utc": "2026-12-21T16:14:05Z",
+  "scope": "50 exact algebraic, combinatorial, domain-demarcation, scientific de-biasing, WMO EW4All civil/water-safety, cold-chain-free CRISPR/Aflatoxin/Solar-NH3, Civic MES/Archival/UNESCO SLM-Tutor, NTD Drug-Resistance ddG / Global-South CRISPR Guide, Post-Quantum NIST FIPS 203 ML-KEM / Shamir M31, and Clean-Energy 48V LiFePO4 / Shockley-Queisser / Carnot Microgrid theorems mirroring Engines #11-#20 (`src/knowledge_domains.rs`, `src/bioacoustics.rs`, `src/pwa_bundle.rs`, `src/bias_audit.rs`, `src/ew4all_safety.rs`, `src/agro_crispr.rs`, `src/civic_tutor.rs`, `src/ntd_resistance.rs`, `src/pqc_civic_crypto.rs`, `src/clean_grid.rs`) and `tupa-eco-house` (`src/rural_clinic.rs`): 0 sorry, 0 custom axioms."
 }

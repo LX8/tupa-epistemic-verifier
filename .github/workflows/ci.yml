@@ -45,23 +45,24 @@ jobs:
         env:
           RUSTFLAGS: "-D warnings"
         run: cargo test --release
-      - name: Run offline CLI self-checks (default, meta-verifier 351/351, PQC/Shamir 16/16, NTD ddG/CRISPR 15/15, Civic/Tutor 16/16, Agro-CRISPR 14/14, de-biasing 18/18, EW4All 14/14, AF3/v6/Kinome, lean project audit, humanity 18/18, findings 17/17, Lean 4 / Riemann, CMI fidelity, biomolecular & HPC benchmarks)
+      - name: Run offline CLI self-checks (default, meta-verifier 368/368, Clean-Grid 16/16, PQC/Shamir 16/16, NTD ddG/CRISPR 15/15, Civic/Tutor 16/16, Agro-CRISPR 14/14, de-biasing 18/18, EW4All 14/14, AF3/v6/Kinome, lean project audit, humanity 18/18, findings 17/17, Lean 4 / Riemann, CMI fidelity, biomolecular & HPC benchmarks)
         run: |
           cargo run --release
-          cargo run --release --bin tev -- why --json | jq -e '.ok == true and .enginesPassed == 19 and .mutantsKilled >= 351 and .wasmExports == 49 and .lean4ZeroMathlibTheorems == 245'
-          cargo run --release -- verify-verifiers --json | jq -e '.allVerifiersOk == true and .verifiersPassed == 19 and .mutantsKilled == .mutantsTotal and .mutantsTotal >= 351'
-          cargo run --release -- status --json | jq -e '.ok == true and .enginesPassed == 19 and .mutantsTotal >= 351 and .leanProjectOk == true'
+          cargo run --release --bin tev -- why --json | jq -e '.ok == true and .enginesPassed == 20 and .mutantsKilled >= 368 and .wasmExports == 52 and .lean4ZeroMathlibTheorems == 250'
+          cargo run --release -- verify-verifiers --json | jq -e '.allVerifiersOk == true and .verifiersPassed == 20 and .mutantsKilled == .mutantsTotal and .mutantsTotal >= 368'
+          cargo run --release -- status --json | jq -e '.ok == true and .enginesPassed == 20 and .mutantsTotal >= 368 and .leanProjectOk == true'
           cargo run --release -- audit-alphafold --json | jq -e '.ok == true and .positiveControlsPassed == 6 and .mutantsKilled == 16 and .disorderedTailIpsaeRescued == true'
           cargo run --release -- audit-physics-2026 --json | jq -e '.allOk == true and .pillarsPassed == 6 and .mutantsKilled == 18'
           cargo run --release -- audit-knowledge --json | jq -e '.ok == true and .zeroDisciplinesOutOfScope == true and .disciplinesInScope == 27 and .mutantsKilled == 20'
           cargo run --release -- audit-bioacoustics --json | jq -e '.ok == true and .rainstormFalseAlarmFree == true and .mutantsKilled == 12'
-          cargo run --release -- audit-pwa --json | jq -e '.ok == true and .sixMotherTongueLocalesOk == true and .mutantsKilled == 12'
+          cargo run --release -- audit-pwa --json | jq -e '.ok == true and .sixMotherTongueLocalesOk == true and .mutantsKilled == 13'
           cargo run --release -- audit-bias --json | jq -e '.ok == true and .pillarsPassed == 6 and .mutantsKilled == 18 and .tropicalFrogRawTemperateNdsi < 0 and .tropicalFrogDebiasedNdsi > 0'
           cargo run --release -- audit-ew4all --json | jq -e '.ok == true and .bftSpoofIsolated == true and .aciShockWidenedOk == true and .mutantsKilled == 14'
           cargo run --release -- audit-agro --json | jq -e '.ok == true and .positiveEpidemicDetected == true and .mutantsKilled == 14'
           cargo run --release -- audit-civic --json | jq -e '.ok == true and .minorityClinicProtected == true and .cleanStoichiometryBalanced == true and .mutantsKilled == 16'
           cargo run --release -- audit-ntd --json | jq -e '.ok == true and .suppressorRescueVerified == true and .mutantsKilled == 15'
           cargo run --release -- audit-pqc --json | jq -e '.ok == true and .fips203NttRootVerified == true and .cleanRecoveredSecretM31 == 424242 and .mutantsKilled == 16'
+          cargo run --release -- audit-grid --json | jq -e '.ok == true and .positiveControl.passed == true and .mutantsKilled == 16 and .mutantsTotal == 16'
           cargo run --release -- audit-lean-project ./lean --json | jq -e '.ok == true and .filesScanned == 9 and .acceptedAsMachineVerified == true'
           cargo run --release -- prove-humanity --json | jq -e '.ok == true and .invariantsPassed == 18 and .invariantsTotal == 18 and .allNegativeControlsRejected == true'
           cargo run --release -- prove-findings --json | jq -e '.allProofsHold == true and .allNegativeControlsRejected == true'
@@ -140,13 +141,16 @@ jobs:
               if (e.wasm_pqc_civic_crypto_selftest(0) !== 16 || !(e.wasm_pqc_civic_crypto_selftest(1) < 0)) throw new Error("PQC/Shamir selftest mismatch");
               if (e.wasm_mlkem_lwe_margin_ok(3329, 17, 215, 3) !== 1 || e.wasm_mlkem_lwe_margin_ok(3329, 17, 900, 3) !== 0 || e.wasm_mlkem_lwe_margin_ok(3328, 17, 215, 3) !== 0) throw new Error("ML-KEM margin mismatch");
               if (e.wasm_shamir_m31_recover_3of5(1, 424264, 2, 424296, 3, 424338) !== 424242 || e.wasm_shamir_m31_recover_3of5(1, 424264, 1, 424264, 3, 424338) !== -1) throw new Error("Shamir M31 recovery mismatch");
-              console.log("WASM C-ABI 49/49 exports verified live (" + (bytes.length / 1024).toFixed(1) + " KiB raw / " + (gzBytes / 1024).toFixed(1) + " KiB gzip WASM; 115 structural + 12 CMI + 12 Lean 4 + 18 Frontier + 16 AlphaFold-Next + 20 All-Knowledge + 12 Bioacoustics + 18 De-Biasing + 14 EW4All + 14 Agro-CRISPR + 16 Civic/Tutor + 15 NTD-Resist + 16 PQC/Shamir mutants)");
+              if (e.wasm_clean_grid_selftest(0) !== 16 || !(e.wasm_clean_grid_selftest(1) < 0)) throw new Error("Clean-Grid 48V selftest mismatch");
+              if (e.wasm_carnot_heatpump_cop_ok(5.0, 40.0, 4.2) !== 1 || e.wasm_carnot_heatpump_cop_ok(5.0, 40.0, 11.5) !== 0) throw new Error("Carnot heat-pump COP mismatch");
+              if (e.wasm_lifepo4_dc_cable_safe(3300, 245, 40000, 51.2, 80.0, 6.0, 25.0) !== 1 || e.wasm_lifepo4_dc_cable_safe(3300, -40, 25000, 51.2, 80.0, 6.0, 25.0) !== 0 || e.wasm_lifepo4_dc_cable_safe(3300, 245, 40000, 51.2, 80.0, 15.0, 10.0) !== 0) throw new Error("LiFePO4/DC cable safety mismatch");
+              console.log("WASM C-ABI 52/52 exports verified live (" + (bytes.length / 1024).toFixed(1) + " KiB raw / " + (gzBytes / 1024).toFixed(1) + " KiB gzip WASM; 115 structural + 12 CMI + 12 Lean 4 + 18 Frontier + 16 AlphaFold-Next + 20 All-Knowledge + 12 Bioacoustics + 18 De-Biasing + 14 EW4All + 14 Agro-CRISPR + 16 Civic/Tutor + 15 NTD-Resist + 16 PQC/Shamir + 16 Clean-Grid mutants)");
             });
           '
 
   lean4-kernel:
     runs-on: ubuntu-latest
-    name: Zero-Mathlib Lean 4.34.1 Lake Kernel (245/245 Theorems)
+    name: Zero-Mathlib Lean 4.34.1 Lake Kernel (250/250 Theorems)
     permissions:
       contents: read
     steps:
@@ -157,7 +161,7 @@ jobs:
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: Build zero-Mathlib Lean 4.34.1 Lake package (245/245 theorems, 0 sorry, 0 custom axioms)
+      - name: Build zero-Mathlib Lean 4.34.1 Lake package (250/250 theorems, 0 sorry, 0 custom axioms)
         run: |
           cd lean
           lean --version
@@ -187,7 +191,7 @@ jobs:
               assert not hits, f"Unsound token in {p}: {hits}"
           print(f"Comment-stripped zero-sorry/zero-axiom check PASS across {len(files)} Lean 4.34.1 modules.")
           '
-          echo "Lean 4.34.1 zero-Mathlib Lake package (245/245 declarations across 9 modules) kernel-verified."
+          echo "Lean 4.34.1 zero-Mathlib Lake package (250/250 declarations across 9 modules) kernel-verified."
       - name: Compile IP-safe upstream contribution Lean 4.34.1 modules (CleanControl, Physlib, Mathlib4)
         run: |
           (cd upstream-contributions/leanprover-lean4 && lean CleanControl.lean)

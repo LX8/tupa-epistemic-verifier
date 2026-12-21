@@ -1266,13 +1266,13 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let help_out = String::from_utf8_lossy(&help.stdout);
     assert!(help_out.contains("tev check"), "got: {}", help_out);
 
-    // 2. `tev check -j` == `verify-verifiers --json` (19/19 engines, 351/351 mutants)
+    // 2. `tev check -j` == `verify-verifiers --json` (20/20 engines, 368/368 mutants)
     let chk = Command::new(tev).args(["check", "-j"]).output().expect("tev check -j");
     assert!(chk.status.success(), "tev check -j failed: {}", String::from_utf8_lossy(&chk.stderr));
     let chk_out = String::from_utf8_lossy(&chk.stdout);
     assert!(chk_out.contains("\"allVerifiersOk\":true"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"verifiersPassed\":19"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"mutantsKilled\":351"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"verifiersPassed\":20"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"mutantsKilled\":368"), "got: {}", chk_out);
 
     // 3. `tev earth -j` == `prove-humanity --json`
     let earth = Command::new(tev).args(["earth", "-j"]).output().expect("tev earth -j");
@@ -1341,7 +1341,7 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let st = Command::new(tev).args(["status", "-j"]).output().expect("tev status -j");
     assert!(st.status.success(), "tev status -j failed: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("\"enginesPassed\":19") && st_out.contains("\"mutantsKilled\":351"), "got: {}", st_out);
+    assert!(st_out.contains("\"enginesPassed\":20") && st_out.contains("\"mutantsKilled\":368"), "got: {}", st_out);
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -1359,7 +1359,7 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(why_out.contains("▀█▄▄  ▄██▀▀"), "missing Contraponto central waist: {}", why_out);
     assert!(why_out.contains("5 REASONS PEOPLE TRUST & ENJOY USING `tev`"), "got: {}", why_out);
     assert!(why_out.contains("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER"), "got: {}", why_out);
-    assert!(why_out.contains("351/351 Fake Cheats Caught"), "got: {}", why_out);
+    assert!(why_out.contains("368/368 Fake Cheats Caught"), "got: {}", why_out);
     assert!(!why_out.contains('…'), "unexpected truncation in tev why:\n{}", why_out);
 
     // 2. `--no-banner` suppresses the Contraponto ASCII emblem cleanly while keeping the report card
@@ -1379,10 +1379,10 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(wj_out.trim_start().starts_with('{'), "JSON polluted by banner: {}", wj_out);
     assert!(wj_out.contains("\"schema\":\"TupaWhyGoodAndSynergyV1\""), "got: {}", wj_out);
     assert!(wj_out.contains("\"brandEmblem\":\"Contraponto-180deg-Mobius\""), "got: {}", wj_out);
-    assert!(wj_out.contains("\"enginesPassed\":19"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"mutantsKilled\":351"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"wasmExports\":49"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"lean4ZeroMathlibTheorems\":245"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"enginesPassed\":20"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"mutantsKilled\":368"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"wasmExports\":52"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"lean4ZeroMathlibTheorems\":250"), "got: {}", wj_out);
     assert!(wj_out.contains("\"externalCrates\":0"), "got: {}", wj_out);
     assert!(wj_out.contains("\"peacefulOnly\":true"), "got: {}", wj_out);
 }
@@ -1833,7 +1833,7 @@ fn test_cli_bioacoustics_wav_autodetect_and_offline_6lang_pwa_export() {
     let pwa_txt = String::from_utf8_lossy(&pwa_cmd.stdout);
     assert!(pwa_cmd.status.success(), "tev pwa failed:\n{}", pwa_txt);
     assert!(
-        pwa_txt.contains("12/12 traps (S_Mayo=1.0000)")
+        pwa_txt.contains("13/13 traps (S_Mayo=1.0000)")
             && pwa_txt.contains("Nheengatu/Tupi-Guarani")
             && !pwa_txt.contains('…'),
         "unexpected tev pwa output:\n{}",
@@ -2041,6 +2041,28 @@ fn test_cli_bioacoustics_wav_autodetect_and_offline_6lang_pwa_export() {
         .expect("tev shamir escrowed");
     assert_eq!(bad_pqc.status.code(), Some(2), "escrowed/noisy PQC vault must exit 2");
     assert!(String::from_utf8_lossy(&bad_pqc.stdout).contains("BLOCKED_KEY_ESCROW_CLOUD_OR_SURVEILLANCE"));
+
+    // 10. Clean-Energy 48V Microgrid, LiFePO4, Shockley-Queisser PV & Carnot (`tev grid` / `tev solar`)
+    let grid_cmd = Command::new(tev)
+        .args(["grid", "--no-color"])
+        .output()
+        .expect("tev grid");
+    let grid_txt = String::from_utf8_lossy(&grid_cmd.stdout);
+    assert!(grid_cmd.status.success(), "tev grid failed:\n{}", grid_txt);
+    assert!(
+        grid_txt.contains("16/16 traps") && !grid_txt.contains('…'),
+        "unexpected tev grid output:\n{}",
+        grid_txt
+    );
+
+    let subzero_grid = dir.join("subzero_lifepo4_grid.json");
+    fs::write(&subzero_grid, r#"{"site_id":"andes-winter","cell_temp_c":-5.0,"battery_charge_amps":20.0}"#).unwrap();
+    let bad_grid = Command::new(tev)
+        .args(["solar", subzero_grid.to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev solar subzero");
+    assert_eq!(bad_grid.status.code(), Some(2), "sub-zero LiFePO4 charging must exit 2");
+    assert!(String::from_utf8_lossy(&bad_grid.stdout).contains("REJECTED_LIFEPO4_THERMAL_OR_PLATING_HAZARD"));
 
     let _ = fs::remove_dir_all(&dir);
 }

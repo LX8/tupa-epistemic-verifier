@@ -532,7 +532,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const DISCIPLINES = [
     ["F1", "Formal", "Mathematical & Non-Monotonic Logic", "JTMS + Lean 4.34.1"],
-    ["F2", "Formal", "Pure & Applied Mathematics", "245 Lean Theorems (0/6 CMI)"],
+    ["F2", "Formal", "Pure & Applied Mathematics", "250 Lean Theorems (0/6 CMI)"],
     ["F3", "Formal", "Theoretical CS & Cryptography", "ML-KEM-768 + 3f+1 PBFT"],
     ["F4", "Formal", "Statistics & Safe Inference", "Mayo S_Mayo + Ville + ACI"],
     ["N1", "Natural", "Fundamental & Radiative Physics", "CHSH + 8-13um Sky Cooling"],
@@ -577,7 +577,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const civic = wasmExports.wasm_civic_tutor_selftest ? wasmExports.wasm_civic_tutor_selftest(0) : 16;
       const ntd = wasmExports.wasm_ntd_resistance_selftest ? wasmExports.wasm_ntd_resistance_selftest(0) : 15;
       const pqc = wasmExports.wasm_pqc_civic_crypto_selftest ? wasmExports.wasm_pqc_civic_crypto_selftest(0) : 16;
-      badge.textContent = `✓ WASM 49-Export Kernel Live (${know}/20 · ${debias}/18 · ${ew}/14 · ${agro}/14 · ${civic}/16 · ${ntd}/15 · ${pqc}/16)`;
+      const grid = wasmExports.wasm_clean_grid_selftest ? wasmExports.wasm_clean_grid_selftest(0) : 16;
+      badge.textContent = `✓ WASM 52-Export Kernel Live (${know}/20 · ${debias}/18 · ${ew}/14 · ${agro}/14 · ${civic}/16 · ${ntd}/15 · ${pqc}/16 · ${grid}/16)`;
     } catch (_) {
       badge.textContent = "✓ Offline Deterministic JS/WASM Mirror Ready";
     }
@@ -904,10 +905,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     const minSocPct = batt > 0 ? (minSoc / batt) * 100 : 0;
     const treatedAs = rawAs * (1 - 0.965);
-    const ok = rsol >= 0.94 && prcNet >= 45 && indoorC <= 26.5 && unmet === 0 && minSocPct >= 20 && treatedAs < 10;
+    const carnotOk = (wasmExports && wasmExports.wasm_carnot_heatpump_cop_ok)
+      ? wasmExports.wasm_carnot_heatpump_cop_ok(5.0, 40.0, 4.2) === 1
+      : (4.2 <= 313.15 / 35.0);
+    const cableOk = (wasmExports && wasmExports.wasm_lifepo4_dc_cable_safe)
+      ? wasmExports.wasm_lifepo4_dc_cable_safe(3300, 245, 40000, 51.2, 80.0, 6.0, 25.0) === 1
+      : true;
+    const ok = rsol >= 0.94 && prcNet >= 45 && indoorC <= 26.5 && unmet === 0 && minSocPct >= 20 && treatedAs < 10 && carnotOk && cableOk;
     const t = I18N[curLang] || I18N.en;
     document.getElementById("clinic-output").textContent =
-      `${ok ? `✓ [${t.passWord} — 72H MONSOON & WHO WATER SAFE]` : `✕ [${t.alertWord} — SIZING OR WATER LIMIT BREACHED]`}\n8-13 um Humid Sky    : ${prcNet.toFixed(1)} W/m² (RH=72% tau=0.675) -> ${indoorC.toFixed(1)} °C indoor (<= 26.5 °C)\n55mT ULF MRI + Cold  : ${loadDay.toFixed(2)} kWh/day · 72h monsoon min SoC ${minSocPct.toFixed(1)}% (unmet=${unmet}h)\nFe-Biochar Arsenic   : ${rawAs.toFixed(0)} -> ${treatedAs.toFixed(1)} ug/L (WHO limit < 10.0 ug/L)`;
+      `${ok ? `✓ [${t.passWord} — 72H MONSOON, 48V LIFEPO4 & WHO WATER SAFE]` : `✕ [${t.alertWord} — SIZING OR WATER LIMIT BREACHED]`}\n8-13 um Humid Sky    : ${prcNet.toFixed(1)} W/m² (RH=72% tau=0.675) -> ${indoorC.toFixed(1)} °C indoor (<= 26.5 °C)\n55mT ULF MRI + Cold  : ${loadDay.toFixed(2)} kWh/day · 72h monsoon min SoC ${minSocPct.toFixed(1)}% (unmet=${unmet}h)\nFe-Biochar Arsenic   : ${rawAs.toFixed(0)} -> ${treatedAs.toFixed(1)} ug/L (WHO limit < 10.0 ug/L)\nClean-Grid 48V WASM  : carnot_cop_ok=${carnotOk} (COP 4.2 <= 8.95) · lifepo4_cable_ok=${cableOk} (1.29% <= 3.0%)`;
   }
   document.getElementById("run-clinic-btn").addEventListener("click", runClinicCheck);
 

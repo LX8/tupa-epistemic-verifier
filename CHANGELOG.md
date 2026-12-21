@@ -8,6 +8,18 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 All notable changes to `tupa-epistemic-verifier` are documented in this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), FSFE [REUSE 3.3](https://reuse.software/), and Mayo severe-testing power $S_{\mathrm{Mayo}} = 1.0000$ across planted negative-control mutants.
 
+## [Unreleased]
+
+### Added
+- **Engine #20 — Clean-Energy Microgrid, `48V LiFePO4` Battery Safety, Shockley–Queisser PV & Carnot Verifier (`src/clean_grid.rs`, CLI `tev grid [microgrid.json]` / `tev solar` / `tev battery`, `16/16` traps `G01`–`G16`):**
+  - Verifies **Shockley–Queisser (1961)** `AM1.5G` solar PV efficiency ceilings (`<= 33.7%` single-junction, `<= 47.6%` multi-junction, `<= 86.8%` Landsberg limit) and exact cold-weather open-circuit voltage rise `V_oc(T_min)` protecting MPPT charge controllers.
+  - Verifies **`48V (16S)` LiFePO4** First/Second-Law round-trip energy conservation (`0.70 <= eta_rt < 1.0`), per-cell voltage window (`[2.50 V, 3.65 V]`), `<= 0.100 V` cell balance, **sub-zero lithium-plating charging lock** (`T_cell < 0 °C && I_charge > 0 -> fail-closed`), thermal ceiling (`<= 55.0 °C`), and C-rate bounds.
+  - Verifies **Carnot (1824)** Second-Law heat-pump (`T_hot / (T_hot - T_cold)`) and vaccine-cooler (`T_cold / (T_hot - T_cold)`) `COP` ceilings plus **WHO PQS** `2.0–8.0 °C` / `>= 72 h` vaccine cold-chain autonomy.
+  - Verifies **`N-1` single-contingency reserve** (`P_total - P_largest_unit >= P_critical`), exact two-way copper DC cable `I^2 R` voltage drop (`<= 3.0%`, $\rho_{\mathrm{Cu}} = 0.01724\,\Omega\cdot\mathrm{mm}^2/\mathrm{m}$), `3f+1` Byzantine telemetry quorums, and zero cloud kill-switch / zero smart-meter PII / peaceful civic power locks.
+- **20/20 Meta-Verifier Milestone (`368/368` Planted Mutants Killed, $S_{\mathrm{Mayo}} = 1.0000$ · `52/52` WASM C-ABI Exports in `<400 KiB` gzip · `250/250` Zero-Mathlib Lean `4.34.1` Theorems · `77/77` Release Tests):**
+  - Added WASM C-ABI exports #50–#52 (`wasm_clean_grid_selftest`, `wasm_carnot_heatpump_cop_ok`, `wasm_lifepo4_dc_cable_safe`), wired live into offline PWA Tab 5 (`13/13` PWA traps) and `action.yml` (`audit-grid`).
+  - Proved Theorems 46–50 in `lean/UniversalKnowledgeAndHumanity.lean` (`250/250` total zero-Mathlib Lean `4.34.1` theorems across `9` modules, `53` zero-axiom declarations, `0` `sorry`, `0` custom axioms).
+
 ## [0.21.0] — 2026-12-21
 
 ### Added

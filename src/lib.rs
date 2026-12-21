@@ -32,6 +32,7 @@ pub mod electrostatics;
 pub mod ew4all_safety;
 pub mod family_proofs;
 pub mod humanity_lean4;
+pub mod clean_grid;
 pub mod knowledge_domains;
 pub mod membrane;
 pub mod meta_verifier;
@@ -48,6 +49,7 @@ pub use anm::*;
 pub use bias_audit::*;
 pub use bioacoustics::*;
 pub use civic_tutor::*;
+pub use clean_grid::*;
 pub use electrostatics::*;
 pub use ew4all_safety::*;
 pub use family_proofs::*;
@@ -3489,6 +3491,55 @@ pub extern "C" fn wasm_shamir_m31_recover_3of5(
     shamir_m31_recover_3of5_scalar(x1, y1, x2, y2, x3, y3)
 }
 
+/// 50th WebAssembly C-ABI export: runs the 16-mutant Clean-Energy Microgrid
+/// (`Shockley-Queisser` PV, `48V LiFePO4`, `Carnot` Heat-Pump/Vaccine Cold-Chain, `N-1` & `I^2 R`)
+/// severe-testing battery. Returns `16` (`S_Mayo = 1.0000`) on clean pass, or `-1` fail-closed.
+#[no_mangle]
+pub extern "C" fn wasm_clean_grid_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_clean_grid_severe_testing_battery();
+    if !rep.all_ok || rep.mutants_killed != rep.mutants_total {
+        return -1;
+    }
+    rep.mutants_killed as i32
+}
+
+/// 51st WebAssembly C-ABI export: Second-Law Carnot heat-pump `COP` verifier
+/// (`1` iff `T_hot_K > T_cold_K > 0` and `0 < claimed_cop <= T_hot_K / (T_hot_K - T_cold_K)`, else `0`).
+#[no_mangle]
+pub extern "C" fn wasm_carnot_heatpump_cop_ok(
+    t_cold_c: f64,
+    t_hot_c: f64,
+    claimed_cop: f64,
+) -> i32 {
+    carnot_heatpump_cop_ok_scalar(t_cold_c, t_hot_c, claimed_cop)
+}
+
+/// 52nd WebAssembly C-ABI export: `48V LiFePO4` cell voltage/sub-zero plating/thermal lock +
+/// two-way copper DC cable `<= 3.0%` voltage-drop verifier (`1` = safe, `0` = unsafe/fail-closed).
+#[no_mangle]
+pub extern "C" fn wasm_lifepo4_dc_cable_safe(
+    v_cell_mv: i32,
+    temp_c_x10: i32,
+    i_charge_ma: i32,
+    v_sys_v: f64,
+    i_amps: f64,
+    length_m: f64,
+    area_mm2: f64,
+) -> i32 {
+    lifepo4_dc_cable_safe_scalar(
+        v_cell_mv,
+        temp_c_x10,
+        i_charge_ma,
+        v_sys_v,
+        i_amps,
+        length_m,
+        area_mm2,
+    )
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4339,5 +4390,12 @@ mod physics_2026_tests {
         assert_eq!(wasm_mlkem_lwe_margin_ok(3328, 17, 215, 3), 0);
         assert_eq!(wasm_shamir_m31_recover_3of5(1, 424_264, 2, 424_296, 3, 424_338), 424_242);
         assert_eq!(wasm_shamir_m31_recover_3of5(1, 424_264, 1, 424_264, 3, 424_338), -1);
+        assert_eq!(wasm_clean_grid_selftest(0), 16);
+        assert_eq!(wasm_clean_grid_selftest(1), -1);
+        assert_eq!(wasm_carnot_heatpump_cop_ok(5.0, 40.0, 4.2), 1);
+        assert_eq!(wasm_carnot_heatpump_cop_ok(5.0, 40.0, 11.5), 0);
+        assert_eq!(wasm_lifepo4_dc_cable_safe(3300, 245, 40_000, 51.2, 80.0, 6.0, 25.0), 1);
+        assert_eq!(wasm_lifepo4_dc_cable_safe(3300, -40, 25_000, 51.2, 80.0, 6.0, 25.0), 0);
+        assert_eq!(wasm_lifepo4_dc_cable_safe(3300, 245, 40_000, 51.2, 80.0, 15.0, 10.0), 0);
     }
 }

@@ -604,4 +604,78 @@ theorem civic_pqc_zero_escrow_and_peaceful_privacy_firewall
     (pqcOn && (!escrow) && (!cloudKey) && peaceOnly && (!surveillance)) = false := by
   rcases hBreach with h | h | h | h | h <;> simp [h]
 
+/-- 46. Shockley–Queisser (1961) AM1.5G Single-Junction Solar PV Thermodynamic Ceiling:
+    In milli-percent (`33700 = 33.700%`, Landsberg `86800 = 86.800%`), any single-junction claim
+    exceeding `33700` strictly fails the Shockley–Queisser gate (`false`), while any compliant panel
+    `0 < etaGood <= 33700` passes (`true`) and lies strictly below the Landsberg ceiling. -/
+theorem shockley_queisser_single_junction_ceiling_rejects_overclaim
+    (etaBad etaGood : Int)
+    (hOver : 33700 < etaBad)
+    (hGoodPos : 0 < etaGood)
+    (hGoodLe : etaGood <= 33700) :
+    decide (etaBad <= 33700) = false ∧
+    decide (etaGood <= 33700) = true ∧
+    0 < etaGood ∧ etaGood < 86800 := by
+  have hNot : ¬ (etaBad <= 33700) := by omega
+  exact ⟨by simp [hNot], by simp [hGoodLe], hGoodPos, by omega⟩
+
+/-- 47. Carnot (1824) Second-Law Heat-Pump & Vaccine-Cooler COP Bounds (Zero-Axiom Witness):
+    Exact cross-multiplied integer witness at `T_cold = 278 K (5 C)`, `T_hot = 313 K (40 C)` (heating)
+    and `T_evap = 277 K (4 C)`, `T_cond = 312 K (39 C)` (vaccine fridge): valid `COP_heat = 4.2`
+    (`42 * 35 <= 313 * 10`) and `COP_cool = 3.1` (`31 * 35 <= 277 * 10`) satisfy the Second Law,
+    while overclaims `COP_heat = 11.5` (`4025 > 3130`) and `COP_cool = 9.8` (`3430 > 2770`) fail strictly. -/
+theorem carnot_heatpump_and_cooler_second_law_witness :
+    (42 * (313 - 278) <= 313 * 10) ∧
+    (313 * 10 < 115 * (313 - 278)) ∧
+    (31 * (312 - 277) <= 277 * 10) ∧
+    (277 * 10 < 98 * (312 - 277)) := by
+  decide
+
+/-- 48. 48V LiFePO4 Sub-Zero Lithium-Plating, Voltage-Window & Thermal-Runaway Safety Gate:
+    Any LiFePO4 cell below `2500 mV`, above `3650 mV`, above `55.0 C` (`550` tenths-C), or charging
+    (`0 < iChargeMa`) below `0 C` (`tempCx10 < 0`) strictly fails closed (`false`). -/
+theorem lifepo4_subzero_charge_and_voltage_window_safety
+    (vCellMv tempCx10 iChargeMa : Int)
+    (hUnsafe : vCellMv < 2500 ∨ 3650 < vCellMv ∨ 550 < tempCx10 ∨ (tempCx10 < 0 ∧ 0 < iChargeMa)) :
+    (decide (2500 <= vCellMv) && decide (vCellMv <= 3650) && decide (tempCx10 <= 550) &&
+     !(decide (tempCx10 < 0) && decide (0 < iChargeMa))) = false := by
+  rcases hUnsafe with h | h | h | ⟨hT, hI⟩
+  · have hn : ¬ (2500 <= vCellMv) := by omega
+    simp [hn]
+  · have hn : ¬ (vCellMv <= 3650) := by omega
+    simp [hn]
+  · have hn : ¬ (tempCx10 <= 550) := by omega
+    simp [hn]
+  · simp [hT, hI]
+
+/-- 49. Microgrid `N-1` Single-Failure Contingency Reserve Covers Critical Clinic Load:
+    If firm capacity minus the single largest unit still covers `0 < pCritical` (`pCritical <= pTotal - pMaxUnit`
+    with `0 <= pMaxUnit`), then total capacity strictly exceeds `pMaxUnit`, covers `pCritical`, and
+    preserves non-negative post-contingency reserve margin. -/
+theorem microgrid_n_minus_one_reserve_covers_critical_load
+    (pTotal pMaxUnit pCritical : Int)
+    (hCritPos : 0 < pCritical)
+    (hMaxNonneg : 0 <= pMaxUnit)
+    (hN1 : pCritical <= pTotal - pMaxUnit) :
+    pCritical <= pTotal ∧ pMaxUnit < pTotal ∧ 0 <= (pTotal - pMaxUnit) - pCritical := by
+  omega
+
+/-- 50. Copper DC Cable Cross-Section Doubling & Clean-Grid Zero-Killswitch / Peace Firewall:
+    Doubling conductor cross-section (`2 * area`) strictly preserves any satisfied voltage-drop budget
+    (`num <= limit * area -> num <= limit * (2 * area)` for `0 <= limit`, `0 < area`), and any
+    mandatory cloud kill-switch, smart-meter PII egress, or non-peaceful use fails closed (`false`). -/
+theorem dc_cable_voltage_drop_and_clean_grid_sovereignty_firewall
+    (num limit area : Int)
+    (peaceOnly cloudKill piiEgress : Bool)
+    (hLim : 0 <= limit)
+    (hArea : 0 < area)
+    (hDrop : num <= limit * area)
+    (hBreach : peaceOnly = false ∨ cloudKill = true ∨ piiEgress = true) :
+    num <= limit * (2 * area) ∧ (peaceOnly && (!cloudKill) && (!piiEgress)) = false := by
+  refine ⟨?_, ?_⟩
+  · have hArea2 : area <= 2 * area := by omega
+    have hMul : limit * area <= limit * (2 * area) := Int.mul_le_mul_of_nonneg_left hArea2 hLim
+    omega
+  · rcases hBreach with h | h | h <;> simp [h]
+
 end UniversalKnowledgeAndHumanity
