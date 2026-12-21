@@ -1266,13 +1266,13 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let help_out = String::from_utf8_lossy(&help.stdout);
     assert!(help_out.contains("tev check"), "got: {}", help_out);
 
-    // 2. `tev check -j` == `verify-verifiers --json` (22/22 engines, 402/402 mutants)
+    // 2. `tev check -j` == `verify-verifiers --json` (23/23 engines, 419/419 mutants)
     let chk = Command::new(tev).args(["check", "-j"]).output().expect("tev check -j");
     assert!(chk.status.success(), "tev check -j failed: {}", String::from_utf8_lossy(&chk.stderr));
     let chk_out = String::from_utf8_lossy(&chk.stdout);
     assert!(chk_out.contains("\"allVerifiersOk\":true"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"verifiersPassed\":22"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"mutantsKilled\":402"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"verifiersPassed\":23"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"mutantsKilled\":419"), "got: {}", chk_out);
 
     // 3. `tev earth -j` == `prove-humanity --json`
     let earth = Command::new(tev).args(["earth", "-j"]).output().expect("tev earth -j");
@@ -1341,7 +1341,7 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let st = Command::new(tev).args(["status", "-j"]).output().expect("tev status -j");
     assert!(st.status.success(), "tev status -j failed: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("\"enginesPassed\":22") && st_out.contains("\"mutantsKilled\":402"), "got: {}", st_out);
+    assert!(st_out.contains("\"enginesPassed\":23") && st_out.contains("\"mutantsKilled\":419"), "got: {}", st_out);
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -1359,7 +1359,7 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(why_out.contains("▀█▄▄  ▄██▀▀"), "missing Contraponto central waist: {}", why_out);
     assert!(why_out.contains("5 REASONS PEOPLE TRUST & ENJOY USING `tev`"), "got: {}", why_out);
     assert!(why_out.contains("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER"), "got: {}", why_out);
-    assert!(why_out.contains("402/402 Fake Cheats Caught"), "got: {}", why_out);
+    assert!(why_out.contains("419/419 Fake Cheats Caught"), "got: {}", why_out);
     assert!(!why_out.contains('…'), "unexpected truncation in tev why:\n{}", why_out);
 
     // 2. `--no-banner` suppresses the Contraponto ASCII emblem cleanly while keeping the report card
@@ -1379,10 +1379,10 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(wj_out.trim_start().starts_with('{'), "JSON polluted by banner: {}", wj_out);
     assert!(wj_out.contains("\"schema\":\"TupaWhyGoodAndSynergyV1\""), "got: {}", wj_out);
     assert!(wj_out.contains("\"brandEmblem\":\"Contraponto-180deg-Mobius\""), "got: {}", wj_out);
-    assert!(wj_out.contains("\"enginesPassed\":22"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"mutantsKilled\":402"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"wasmExports\":58"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"lean4ZeroMathlibTheorems\":260"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"enginesPassed\":23"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"mutantsKilled\":419"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"wasmExports\":61"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"lean4ZeroMathlibTheorems\":265"), "got: {}", wj_out);
     assert!(wj_out.contains("\"externalCrates\":0"), "got: {}", wj_out);
     assert!(wj_out.contains("\"peacefulOnly\":true"), "got: {}", wj_out);
 }
@@ -1833,7 +1833,7 @@ fn test_cli_bioacoustics_wav_autodetect_and_offline_6lang_pwa_export() {
     let pwa_txt = String::from_utf8_lossy(&pwa_cmd.stdout);
     assert!(pwa_cmd.status.success(), "tev pwa failed:\n{}", pwa_txt);
     assert!(
-        pwa_txt.contains("15/15 traps (S_Mayo=1.0000)")
+        pwa_txt.contains("16/16 traps (S_Mayo=1.0000)")
             && pwa_txt.contains("Nheengatu/Tupi-Guarani")
             && !pwa_txt.contains('…'),
         "unexpected tev pwa output:\n{}",
@@ -2107,6 +2107,28 @@ fn test_cli_bioacoustics_wav_autodetect_and_offline_6lang_pwa_export() {
         .expect("tev pph shock");
     assert_eq!(bad_mat.status.code(), Some(2), "silent obstetric shock SI>=0.90 must exit 2");
     assert!(String::from_utf8_lossy(&bad_mat.stdout).contains("ALERT_OBSTETRIC_PPH_OR_ECLAMPSIA_EMERGENCY"));
+
+    // 13. Seismic, Wildfire Byram, Tsunami Inclusive Evac & Levee Freeboard (`tev quake` / `tev wildfire`)
+    let dis_cmd = Command::new(tev)
+        .args(["quake", "--no-color"])
+        .output()
+        .expect("tev quake");
+    let dis_txt = String::from_utf8_lossy(&dis_cmd.stdout);
+    assert!(dis_cmd.status.success(), "tev quake failed:\n{}", dis_txt);
+    assert!(
+        dis_txt.contains("16/16 traps") && !dis_txt.contains('…'),
+        "unexpected tev quake output:\n{}",
+        dis_txt
+    );
+
+    let crown_fire = dir.join("crown_wildfire.json");
+    fs::write(&crown_fire, r#"{"district_id":"cerrado-wui","fuel_load_kg_per_m2":2.2,"fire_spread_m_per_s":0.20,"hand_crew_direct_attack_cleared":false,"wildfire_evacuation_ordered":false}"#).unwrap();
+    let bad_dis = Command::new(tev)
+        .args(["wildfire", crown_fire.to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev wildfire crown");
+    assert_eq!(bad_dis.status.code(), Some(2), "unescalated crown fire >= 4000 kW/m must exit 2");
+    assert!(String::from_utf8_lossy(&bad_dis.stdout).contains("ALERT_WILDFIRE_EVACUATION_OR_FIREBREAK_STOP"));
 
     let _ = fs::remove_dir_all(&dir);
 }

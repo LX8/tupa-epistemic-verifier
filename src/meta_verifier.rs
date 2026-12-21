@@ -709,6 +709,26 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         ),
     };
 
+    // 23. Seismic Base-Shear, Wildfire Byram Intensity, Tsunami Inclusive Evacuation & Levee Freeboard Guard
+    let dr_rep = crate::run_disaster_resilience_severe_testing_battery();
+    let e_dr = VerifierMetaAuditEntry {
+        verifier_id: "disaster_resilience_seismic_wildfire_tsunami",
+        title: "Seismic Base-Shear, Wildfire Byram, Tsunami & Levee Evacuation Guard",
+        positive_control_ok: dr_rep.all_ok && dr_rep.positive_control.passed,
+        mutants_killed: dr_rep.mutants_killed,
+        mutants_total: dr_rep.mutants_total,
+        passed: dr_rep.all_ok && dr_rep.mutants_killed == dr_rep.mutants_total,
+        summary: format!(
+            "ASCE 7 seismic SF ({:.2}), Byram wildfire ({:.0} kW/m) & 2.5x firebreak, inclusive tsunami ({:.0} s) & levee (+{:.2} m), 3f+1 sirens; {}/{} traps killed.",
+            dr_rep.positive_control.seismic_sf,
+            dr_rep.positive_control.byram_intensity_kw_m,
+            dr_rep.positive_control.evac_lead_time_s,
+            dr_rep.positive_control.levee_freeboard_m,
+            dr_rep.mutants_killed,
+            dr_rep.mutants_total
+        ),
+    };
+
     let verifiers = vec![
         e_cmi,
         e_struct,
@@ -732,6 +752,7 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         e_grid,
         e_clim,
         e_mp,
+        e_dr,
     ];
     let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
     let verifiers_total = verifiers.len();
@@ -834,11 +855,11 @@ mod tests {
     #[test]
     fn test_meta_verifier_kills_all_adversarial_mutants() {
         let rep = run_verify_verifiers_meta_audit();
-        assert!(rep.all_verifiers_ok, "all 22 verifiers must pass meta-audit: {:?}", rep.verifiers);
-        assert_eq!(rep.verifiers_passed, 22);
-        assert_eq!(rep.verifiers_total, 22);
+        assert!(rep.all_verifiers_ok, "all 23 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 23);
+        assert_eq!(rep.verifiers_total, 23);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert_eq!(rep.mutants_total, 402, "expected 402 mutants, got {}", rep.mutants_total);
+        assert_eq!(rep.mutants_total, 419, "expected 419 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);

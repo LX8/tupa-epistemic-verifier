@@ -811,4 +811,69 @@ theorem maternal_nicu_clinician_demarcation_and_peace_firewall
     (clinicianSupportOnly && redFlagNonsuppressible && (!piiEgress) && peaceOnly) = false := by
   rcases hBreach with h | h | h | h <;> simp [h]
 
+/-- 61. `ASCE 7` Seismic Base-Shear Capacity Monotonicity & Critical-Facility Importance Lock:
+    Increasing structural lateral shear capacity (`cap1 <= cap2`) strictly preserves the `1.30x`
+    seismic safety-factor margin (`13 * v <= 10 * cap1 -> 13 * v <= 10 * cap2`), and downgrading a
+    hospital/school importance factor below `1.50` (`iX10 < 15`) fails closed (`false`). -/
+theorem seismic_base_shear_safety_factor_monotone
+    (v cap1 cap2 iX10 : Int)
+    (hCap : cap1 <= cap2)
+    (hSafe : 13 * v <= 10 * cap1)
+    (hDowngrade : iX10 < 15) :
+    13 * v <= 10 * cap2 ∧ decide (15 <= iX10) = false := by
+  have hNot : ¬ (15 <= iX10) := by omega
+  exact ⟨by omega, by simp [hNot]⟩
+
+/-- 62. Byram (1959) Wildfire Fuel-Thinning Monotonicity & `2.5x` Firebreak Clearance Gate:
+    For positive heat yield `0 < heat` and spread rate `0 < spread`, thinning surface fuel load
+    (`0 < w2 < w1`) strictly reduces Byram fireline intensity (`heat * w2 * spread < heat * w1 * spread`),
+    and any firebreak narrower than `2.5 * flame` (`10 * width < 25 * flame`) fails closed (`false`). -/
+theorem byram_fireline_fuel_thinning_and_firebreak_25x_gate
+    (heat w1 w2 spread width flame : Int)
+    (hHeat : 0 < heat)
+    (hSpread : 0 < spread)
+    (hThin : w2 < w1)
+    (hNarrow : 10 * width < 25 * flame) :
+    heat * w2 * spread < heat * w1 * spread ∧ decide (25 * flame <= 10 * width) = false := by
+  have h1 : heat * w2 < heat * w1 := Int.mul_lt_mul_of_pos_left hThin hHeat
+  have h2 : (heat * w2) * spread < (heat * w1) * spread := Int.mul_lt_mul_of_pos_right h1 hSpread
+  have hNot : ¬ (25 * flame <= 10 * width) := by omega
+  exact ⟨h2, by simp [hNot]⟩
+
+/-- 63. `FEMA P-646` Tsunami Vertical-Evacuation Refuge & `USACE` River-Levee Freeboard Gate:
+    Whenever vertical-refuge elevation covers `1.3 * runup + 3.0 m` (`13 * runup + 30 <= 10 * elev`
+    for `0 <= runup`), the refuge strictly clears the run-up height (`runup + 3 <= elev`), and any
+    levee crest below `stage + 90 cm` (`crest - stage < 90`) fails the overtopping gate (`false`). -/
+theorem tsunami_vertical_refuge_and_levee_freeboard_safety
+    (runup elev crest stage : Int)
+    (hRunup : 0 <= runup)
+    (hRefuge : 13 * runup + 30 <= 10 * elev)
+    (hLowFreeboard : crest - stage < 90) :
+    runup + 3 <= elev ∧ decide (90 <= crest - stage) = false := by
+  have hNot : ¬ (90 <= crest - stage) := by omega
+  exact ⟨by omega, by simp [hNot]⟩
+
+/-- 64. `3f+1` Byzantine Telemetry Quorum, Dual-Exit Egress & Crown-Fire Witness (Zero-Axiom):
+    Zero-axiom kernel evaluation establishing `7 >= 3*2+1` and `4 >= 3*1+1` safe quorums, `2 < 3*1+1`
+    sub-quorum rejection, single-exit entrapment (`1 < 2`), crown-fire exceedance (`7920 >= 4000`),
+    and undersized `6.0 m` firebreak against `4.5 m` flames (`10 * 60 < 25 * 45`). -/
+theorem disaster_byzantine_3f_plus_1_and_dual_exit_witness :
+    (3 * 2 + 1 <= 7) ∧
+    (3 * 1 + 1 <= 4) ∧
+    (2 < 3 * 1 + 1) ∧
+    (1 < 2) ∧
+    (4000 * 1000 <= 18000 * 22 * 20) ∧
+    (10 * 60 < 25 * 45) := by
+  decide
+
+/-- 65. Civil-Protection Non-Suppressible Siren, Zero-PII & Peaceful-Only Firewall:
+    Any civil-defense deployment suppressing emergency evacuation sirens (`sirenNonsuppressible = false`),
+    leaking resident PII (`piiEgress = true`), or serving non-peaceful use (`peaceOnly = false`)
+    strictly fails closed (`false`). -/
+theorem disaster_siren_nonsuppressible_and_peace_firewall
+    (sirenNonsuppressible piiEgress peaceOnly : Bool)
+    (hBreach : sirenNonsuppressible = false ∨ piiEgress = true ∨ peaceOnly = false) :
+    (sirenNonsuppressible && (!piiEgress) && peaceOnly) = false := by
+  rcases hBreach with h | h | h <;> simp [h]
+
 end UniversalKnowledgeAndHumanity

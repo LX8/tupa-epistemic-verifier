@@ -34,6 +34,7 @@ pub mod family_proofs;
 pub mod humanity_lean4;
 pub mod clean_grid;
 pub mod climate_health;
+pub mod disaster_resilience;
 pub mod knowledge_domains;
 pub mod maternal_pediatric;
 pub mod membrane;
@@ -53,6 +54,7 @@ pub use bioacoustics::*;
 pub use civic_tutor::*;
 pub use clean_grid::*;
 pub use climate_health::*;
+pub use disaster_resilience::*;
 pub use electrostatics::*;
 pub use ew4all_safety::*;
 pub use family_proofs::*;
@@ -3612,6 +3614,45 @@ pub extern "C" fn wasm_pediatric_capped_dose_mg(
     pediatric_capped_dose_mg_scalar(weight_kg, mg_per_kg, max_single_mg)
 }
 
+/// 59th WebAssembly C-ABI export: runs the 16-mutant Seismic Base-Shear, Byram Wildfire,
+/// Coastal Tsunami Inclusive Evacuation & River-Levee Freeboard severe-testing battery.
+/// Returns `16` (`S_Mayo = 1.0000`) on clean pass, or `-1` fail-closed if sabotaged.
+#[no_mangle]
+pub extern "C" fn wasm_disaster_resilience_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_disaster_resilience_severe_testing_battery();
+    if !rep.all_ok || rep.mutants_killed != rep.mutants_total {
+        return -1;
+    }
+    rep.mutants_killed as i32
+}
+
+/// 60th WebAssembly C-ABI export: exact seismic base-shear Safety Factor
+/// `SF = capacity_kn / ((pga_g * importance_i / r_factor) * weight_kn)`, or `NaN` fail-closed.
+#[no_mangle]
+pub extern "C" fn wasm_seismic_base_shear_sf(
+    capacity_kn: f64,
+    pga_g: f64,
+    weight_kn: f64,
+    importance_i: f64,
+    r_factor: f64,
+) -> f64 {
+    seismic_base_shear_sf_scalar(capacity_kn, pga_g, weight_kn, importance_i, r_factor)
+}
+
+/// 61st WebAssembly C-ABI export: exact Byram (1959) wildfire fireline intensity
+/// `I = heat_kj_per_kg * fuel_kg_per_m2 * spread_m_per_s` (`kW/m`), or `NaN` fail-closed.
+#[no_mangle]
+pub extern "C" fn wasm_byram_fireline_kw_per_m(
+    heat_kj_per_kg: f64,
+    fuel_kg_per_m2: f64,
+    spread_m_per_s: f64,
+) -> f64 {
+    byram_fireline_kw_per_m_scalar(heat_kj_per_kg, fuel_kg_per_m2, spread_m_per_s)
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4481,5 +4522,11 @@ mod physics_2026_tests {
         assert!(wasm_obstetric_shock_index(84.0, 0.0).is_nan());
         assert!((wasm_pediatric_capped_dose_mg(48.0, 15.0, 500.0) - 500.0).abs() < 1.0e-12);
         assert!(wasm_pediatric_capped_dose_mg(-2.0, 15.0, 500.0).is_nan());
+        assert_eq!(wasm_disaster_resilience_selftest(0), 16);
+        assert_eq!(wasm_disaster_resilience_selftest(1), -1);
+        assert!((wasm_seismic_base_shear_sf(2600.0, 0.30, 10_000.0, 1.5, 3.0) - (2600.0 / 1500.0)).abs() < 1.0e-12);
+        assert!(wasm_seismic_base_shear_sf(2600.0, 0.0, 10_000.0, 1.5, 3.0).is_nan());
+        assert!((wasm_byram_fireline_kw_per_m(18_000.0, 0.80, 0.02) - 288.0).abs() < 1.0e-12);
+        assert!(wasm_byram_fireline_kw_per_m(500.0, 0.80, 0.02).is_nan());
     }
 }

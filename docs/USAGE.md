@@ -1,22 +1,23 @@
 # Usage & API Guide (`tev` / `tupa-epistemic-verifier v0.21.0`)
 
-`tupa-epistemic-verifier` (short 3-letter binary: **`tev`**) builds cleanly with zero external crates (`[dependencies]` is empty, `0` `unsafe`) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (`58/58` stable `extern "C"` WebAssembly exports, `<400 KiB` gzipped via `--profile wasm-release`), ships a reusable GitHub Action ([`action.yml`](../action.yml)), a 6-language 8-tab offline Science & Mother-Tongue PWA (`tev pwa`), an Open Tropical University Kit (`tev ntd --export-kit`), and a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `260/260` kernel-checked theorems across `9` modules, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`). For a side-by-side comparison with Lean 4, see [TUPA_VS_LEAN4.md](./TUPA_VS_LEAN4.md).
+`tupa-epistemic-verifier` (short 3-letter binary: **`tev`**) builds cleanly with zero external crates (`[dependencies]` is empty, `0` `unsafe`) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (`61/61` stable `extern "C"` WebAssembly exports, `<420 KiB` gzipped via `--profile wasm-release`), ships a reusable GitHub Action ([`action.yml`](../action.yml)), a 6-language 8-tab offline Science & Mother-Tongue PWA (`tev pwa`), an Open Tropical University Kit (`tev ntd --export-kit`), and a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `265/265` kernel-checked theorems across `9` modules, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`). For a side-by-side comparison with Lean 4, see [TUPA_VS_LEAN4.md](./TUPA_VS_LEAN4.md).
 
 ## 1. Everyday Short Commands (`tev`) & Full CLI Quickstart
 
 ```bash
-# Run full deterministic release test suite (79/79 unit + WASM + CLI + Lean Lake receipt tests)
+# Run full deterministic release test suite (80/80 unit + WASM + CLI + Lean Lake receipt tests)
 cargo test --release
 
 # Plain-English tour, Contraponto emblem & unified executive dashboard
 tev why                                         # why `tev` is trusted & how Tupã Science + Uirapuru work
-tev status --json                               # unified 22-engine, 260-theorem Lean & brief dashboard
+tev status --json                               # unified 23-engine, 265-theorem Lean & brief dashboard
 
-# Run the 22-engine adversarial meta-verifier (402/402 mutants killed, S_Mayo = 1.0000)
+# Run the 23-engine adversarial meta-verifier (419/419 mutants killed, S_Mayo = 1.0000)
 tev check --json                                # alias for `tupa-epistemic-verifier verify-verifiers --json`
 
-# All 27 Knowledge Disciplines (0 out-of-scope), Maternal/Pediatric, Climate-Health, Clean-Grid, PQC/Shamir, NTDs, Civic/Tutor, Agro-CRISPR, De-Biasing, EW4All & PWA
+# All 27 Knowledge Disciplines (0 out-of-scope), Disaster, Maternal/Pediatric, Climate-Health, Clean-Grid, PQC/Shamir, NTDs, Civic/Tutor, Agro-CRISPR, De-Biasing, EW4All & PWA
 tev knowledge --json                            # 27/27 disciplines in-scope + PAD + Contraponto/Euclid + CARE
+tev quake [case.json] --json                    # ASCE 7 Seismic SF, Byram wildfire, tsunami & levee freeboard
 tev maternal [case.json] --json                 # WHO E-MOTIVE PPH, NICU ROP/Apgar, pediatric dual-cap & ABO/Rh
 tev climate [env.json] --json                   # WHO Air/Water, Wells-Riley, ISO 7243 WBGT & ocean pH
 tev grid [microgrid.json] --json                # 48V LiFePO4, Shockley-Queisser PV, Carnot COP & N-1 grid
@@ -51,7 +52,7 @@ tev ./my-proof -c ./my-proof/Challenge.lean -j  # locks solution signatures agai
 tev earth -j                                    # alias for `prove-humanity --json`
 cargo run --release -- export-lean-humanity lean/HumanityEnvironmentInvariants.lean
 
-# Machine-check all 260/260 zero-Mathlib Lean 4.34.1 theorems offline (< 15 s, zero Mathlib download)
+# Machine-check all 265/265 zero-Mathlib Lean 4.34.1 theorems offline (< 15 s, zero Mathlib download)
 (cd lean && lake build)
 
 # Run 6-category exact-i128 Tupã Family findings suite, K12 mesh & Uirapuru publicity gates

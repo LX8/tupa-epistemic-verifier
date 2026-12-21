@@ -106,6 +106,9 @@ pub fn audit_offline_pwa_bundle(
         && index_html.contains("wasm_maternal_pediatric_selftest")
         && index_html.contains("wasm_obstetric_shock_index")
         && index_html.contains("wasm_pediatric_capped_dose_mg")
+        && index_html.contains("wasm_disaster_resilience_selftest")
+        && index_html.contains("wasm_seismic_base_shear_sf")
+        && index_html.contains("wasm_byram_fireline_kw_per_m")
         && index_html.contains("wasm_mohr_coulomb_slope_fs")
         && index_html.contains("wasm_aflatoxin_grain_storage_safe")
         && index_html.contains("wasm_green_nh3_faradaic_kwh_per_kg")
@@ -172,7 +175,7 @@ pub fn run_offline_pwa_severe_testing_battery() -> PwaBatteryReport {
     );
 
     let mut killed = 0usize;
-    let total = 15usize;
+    let total = 16usize;
 
     // M1: External CDN script injection
     let m1 = audit_offline_pwa_bundle(
@@ -321,6 +324,16 @@ pub fn run_offline_pwa_severe_testing_battery() -> PwaBatteryReport {
         killed += 1;
     }
 
+    // M16: Unwiring Tab 7 Disaster-Resilience Seismic SF & Byram Wildfire WASM bindings
+    let m16 = audit_offline_pwa_bundle(
+        &EMBEDDED_PWA_INDEX_HTML.replace("wasm_byram_fireline_kw_per_m", "removed_disaster"),
+        EMBEDDED_PWA_SW_JS,
+        EMBEDDED_PWA_MANIFEST_JSON,
+    );
+    if !m16.passed && !m16.all_five_humanitarian_tools_wired_ok {
+        killed += 1;
+    }
+
     let mayo_severity = (killed as f64) / (total as f64);
     PwaBatteryReport {
         all_ok: clean.passed && killed == total,
@@ -336,15 +349,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn embedded_offline_6_language_pwa_passes_and_kills_all_15_mutants() {
+    fn embedded_offline_6_language_pwa_passes_and_kills_all_16_mutants() {
         let rep = run_offline_pwa_severe_testing_battery();
         assert!(
             rep.audit.passed,
             "PWA audit findings: {:?}",
             rep.audit.findings
         );
-        assert_eq!(rep.mutants_killed, 15);
-        assert_eq!(rep.mutants_total, 15);
+        assert_eq!(rep.mutants_killed, 16);
+        assert_eq!(rep.mutants_total, 16);
         assert!((rep.mayo_severity - 1.0).abs() < 1.0e-12);
         assert!(rep.all_ok);
     }
