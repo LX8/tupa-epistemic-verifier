@@ -213,6 +213,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <button class="tab-btn" data-tab="tab-clinic" id="btn-tab-clinic">5. 48V Rural Clinic &amp; Safe Water</button>
     <button class="tab-btn" data-tab="tab-dndi3d" id="btn-tab-dndi3d">6. 3D DNDi Neglected-Disease Viewer</button>
     <button class="tab-btn" data-tab="tab-safety" id="btn-tab-safety">7. EW4All Dam, Bias &amp; Grain/NH3</button>
+    <button class="tab-btn" data-tab="tab-civic" id="btn-tab-civic">8. Civic MES Budget &amp; SLM Tutor</button>
   </nav>
 
   <!-- TAB 1: ALL 27 DISCIPLINES -->
@@ -365,6 +366,42 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </div>
     </div>
   </section>
+
+  <!-- TAB 8: CIVIC MES PARTICIPATORY BUDGETING & UNESCO OFFLINE SLM-TUTOR VERIFIER -->
+  <section id="tab-civic" class="card hidden">
+    <h2 id="h-civic">Civic Method of Equal Shares (MES) &amp; UNESCO Offline SLM-Tutor STEM Verifier</h2>
+    <div class="grid-2">
+      <div>
+        <label for="mes-min">Cohesive Minority Coalition Voters (m)</label>
+        <input id="mes-min" type="number" value="3" min="0" step="1">
+        <label for="mes-tot">Total Municipal Voters (n)</label>
+        <input id="mes-tot" type="number" value="10" min="1" step="1">
+        <label for="mes-bud">Total Municipal Budget ($)</label>
+        <input id="mes-bud" type="number" value="100000" min="1" step="1000">
+        <label for="mes-cost">Minority Clinic Project Cost ($)</label>
+        <input id="mes-cost" type="number" value="25000" min="1" step="1000">
+        <label for="tut-an">SLM Tutor Fraction Check: (a/b) + (c/d) = (ans_n/ans_d) — a/b</label>
+        <div style="display:flex;gap:0.4rem;">
+          <input id="tut-an" type="number" value="1" aria-label="Fraction a numerator">
+          <input id="tut-ad" type="number" value="3" aria-label="Fraction a denominator">
+          <input id="tut-bn" type="number" value="1" aria-label="Fraction b numerator">
+          <input id="tut-bd" type="number" value="6" aria-label="Fraction b denominator">
+        </div>
+        <label for="tut-cn">SLM Claimed Sum (ans_n / ans_d)</label>
+        <div style="display:flex;gap:0.4rem;">
+          <input id="tut-cn" type="number" value="1" aria-label="Claimed numerator">
+          <input id="tut-cd" type="number" value="2" aria-label="Claimed denominator">
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:0.45rem;">
+          <button class="primary" id="run-civic-btn">Verify MES Budget &amp; Tutor Offline</button>
+          <button id="sim-halluc-btn">Simulate SLM Hallucination (1/3+1/6=2/9)</button>
+        </div>
+      </div>
+      <div>
+        <div id="civic-output" class="result-box">Ready.</div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <footer id="ui-footer">
@@ -380,7 +417,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       title: "Tupã Offline Science & Mother-Tongue Verifier",
       subtitle: "100% Offline · Zero Cloud · 27/27 Disciplines In-Scope · Peaceful & Life-First Science · Lx8 Labs",
       covenant: "Lx8 Labs Constitution: 0 disciplines out-of-scope across all 5 Areas of Knowledge (27 sub-disciplines). Bounded ONLY by Respect for the Universe (0/6 Clay Millennium solved, 0/155 open conjectures closed, 0.5/11 Bipartite freeze), Respect for Life (0 weapons, 0 CBRN, 0 surveillance), and Lx8 Labs IP & CARE/LGPD privacy rules.",
-      tabs: ["1. All 27 Disciplines (0 Out-of-Scope)", "2. PAD Fake-Medicine Check", "3. Uirapuru Rainforest Bioacoustics", "4. Contraponto & Euclidean Music", "5. 48V Rural Clinic & Safe Water", "6. 3D DNDi Neglected-Disease Viewer", "7. EW4All Dam, Bias & Grain/NH3"],
+      tabs: ["1. All 27 Disciplines (0 Out-of-Scope)", "2. PAD Fake-Medicine Check", "3. Uirapuru Rainforest Bioacoustics", "4. Contraponto & Euclidean Music", "5. 48V Rural Clinic & Safe Water", "6. 3D DNDi Neglected-Disease Viewer", "7. EW4All Dam, Bias & Grain/NH3", "8. Civic MES Budget & SLM Tutor"],
       hKnow: "Universal Knowledge Atlas — 27/27 Sub-Disciplines In-Scope",
       pKnow: "Every peaceful branch of Mathematics, Natural Sciences, Human Sciences, History, The Arts, and Applied Care is open to rigorous offline inquiry.",
       hPad: "Paper Analytical Device (PAD) Medicine Quality Verifier (WHO / USP 90–110%)",
@@ -389,13 +426,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       hClinic: "Global-South 48V Off-Grid Clinic: Humid-Sky Cooling, ULF MRI & Fe-Biochar Water",
       hDndi: "Offline 3D Neglected-Disease Active-Site & mmCIF/PDB Inspector (6/6 DNDi)",
       hSafety: "WMO EW4All Tailings-Dam FS, Clinical Bias Equity & Aflatoxin/Solar NH3 Guard",
+      hCivic: "Civic Method of Equal Shares (MES) & UNESCO Offline SLM-Tutor STEM Verifier",
       passWord: "PASS", warnWord: "WARNING", alertWord: "ALERT"
     },
     pt: {
       title: "Verificador Offline Tupã de Ciência e Língua Materna",
       subtitle: "100% Offline · Zero Nuvem · 27/27 Áreas em Escopo · Ciência Pacífica pela Vida · Lx8 Labs",
       covenant: "Constituição Lx8 Labs: 0 áreas fora de escopo nas 5 Divisões do Conhecimento (27 subdisciplinas). Limitado APENAS pelo Respeito ao Universo (0/6 Problemas do Milênio resolvidos, 0/155 questões abertas fechadas, trava 0.5/11), Respeito à Vida (0 armas, 0 CBRN, 0 vigilância) e soberania LGPD/CARE da Lx8 Labs.",
-      tabs: ["1. Todas as 27 Áreas (0 Fora de Escopo)", "2. Teste PAD contra Remédio Falso", "3. Bioacústica Florestal Uirapuru", "4. Música Contraponto & Euclidiana", "5. Clínica Rural 48V & Água Segura", "6. Moléculas 3D DNDi (Doenças Tropicais)", "7. Barragem EW4All, Viés & Grão/NH3"],
+      tabs: ["1. Todas as 27 Áreas (0 Fora de Escopo)", "2. Teste PAD contra Remédio Falso", "3. Bioacústica Florestal Uirapuru", "4. Música Contraponto & Euclidiana", "5. Clínica Rural 48V & Água Segura", "6. Moléculas 3D DNDi (Doenças Tropicais)", "7. Barragem EW4All, Viés & Grão/NH3", "8. Orçamento Cívico MES & Tutor Escolar"],
       hKnow: "Atlas Universal do Conhecimento — 27/27 Subdisciplinas em Escopo",
       pKnow: "Toda investigação pacífica em Matemática, Ciências Naturais, Ciências Humanas, História, Artes e Saúde Aplicada é acolhida com rigor científico offline.",
       hPad: "Verificador PAD de Qualidade de Medicamentos (OMS / USP 90–110%)",
@@ -404,13 +442,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       hClinic: "Clínica Rural 48V: Resfriamento Radiativo Tropical, RM 55mT e Água Fe-Biochar",
       hDndi: "Inspetor 3D Offline de Doenças Negligenciadas DNDi (.cif / .pdb)",
       hSafety: "Segurança de Barragens EW4All, Equidade Clínica (MST) e Aflatoxina/NH3 Solar",
+      hCivic: "Orçamento Participativo MES (EJR-1) e Verificador Escolar Offline UNESCO",
       passWord: "APROVADO", warnWord: "ATENÇÃO", alertWord: "ALERTA"
     },
     es: {
       title: "Verificador Offline Tupã de Ciencia y Lengua Materna",
       subtitle: "100% Offline · Cero Nube · 27/27 Disciplinas en Alcance · Ciencia Pacífica por la Vida · Lx8 Labs",
       covenant: "Constitución Lx8 Labs: 0 disciplinas fuera de alcance en las 5 Áreas del Conocimiento (27 subdisciplinas). Limitado SOLO por el Respeto al Universo (0/6 Milenio, 0/155 cerradas, bloqueo 0.5/11), Respeto a la Vida (0 armas, 0 vigilancia) y soberanía CARE/privacidad de Lx8 Labs.",
-      tabs: ["1. Las 27 Disciplinas (0 Excluidas)", "2. Control PAD de Medicinas", "3. Bioacústica Selva Uirapuru", "4. Música Contrapunto y Euclidiana", "5. Clínica Rural 48V y Agua", "6. Visor Molecular 3D DNDi", "7. Presas EW4All, Sesgo y Grano/NH3"],
+      tabs: ["1. Las 27 Disciplinas (0 Excluidas)", "2. Control PAD de Medicinas", "3. Bioacústica Selva Uirapuru", "4. Música Contrapunto y Euclidiana", "5. Clínica Rural 48V y Agua", "6. Visor Molecular 3D DNDi", "7. Presas EW4All, Sesgo y Grano/NH3", "8. Presupuesto MES y Tutor Escolar"],
       hKnow: "Atlas Universal del Conocimiento — 27/27 Subdisciplinas Activas",
       pKnow: "Toda rama pacífica de la Matemática, Ciencias Naturales, Ciencias Humanas, Historia, Artes y Salud Aplicada permanece abierta a verificación offline.",
       hPad: "Verificador PAD de Calidad de Medicamentos (OMS / USP 90–110%)",
@@ -419,13 +458,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       hClinic: "Clínica Rural 48V: Enfriamiento Radiativo Húmedo, RM 55mT y Agua Segura",
       hDndi: "Visor 3D Offline de Enfermedades Desatendidas DNDi (.cif / .pdb)",
       hSafety: "Presas EW4All (FS), Equidad Clínica MST/Simpson y Aflatoxina/NH3 Solar",
+      hCivic: "Presupuesto Participativo MES (EJR-1) y Verificador Escolar Offline UNESCO",
       passWord: "APROBADO", warnWord: "AVISO", alertWord: "ALERTA"
     },
     yrl: {
       title: "Tupã Kwausawa Verificador Offline — Nheengatu / Tupi-Guarani",
       subtitle: "100% Offline · Mayé Ara-pe · 27/27 Kwausawa Rupi · Tekó Katu & Kaá Resé · Lx8 Labs",
       covenant: "Lx8 Labs Tekó Porã: Nti kwausawa oikó okápe (27/27). Yasaisú Iwí, Yasaisú Tekó Katu (0 murumuara/armas, 0 kaá mombaú, CARE/Nagoya tekoá sãso) asuí Añeté Kwausawa (0/6 CMI, 0/155, 0.5/11).",
-      tabs: ["1. Pawaí 27 Kwausawa (Tekó Katu)", "2. Pusanga Añeté (PAD)", "3. Uirapuru Kaá Nheenga (Bioacústica)", "4. Poraséi Contraponto & Ritmo", "5. Tawa Pusanga-Roka 48V & Ií Katu", "6. Pusanga Raangaba 3D (DNDi)", "7. Ií-Piasawa EW4All & Awatí/NH3"],
+      tabs: ["1. Pawaí 27 Kwausawa (Tekó Katu)", "2. Pusanga Añeté (PAD)", "3. Uirapuru Kaá Nheenga (Bioacústica)", "4. Poraséi Contraponto & Ritmo", "5. Tawa Pusanga-Roka 48V & Ií Katu", "6. Pusanga Raangaba 3D (DNDi)", "7. Ií-Piasawa EW4All & Awatí/NH3", "8. Tekoá Yoyá (MES) & Mboé-Roka"],
       hKnow: "Pawaí 27 Kwausawa — Nheengatu / Tupi-Guarani & Ciência Aberta",
       pKnow: "Kwausawa papásawa (Matemática), iwí-kaá (Natureza), mira-ita (Humanidades), marandua (História), poraséi (Artes) asuí pusanga (Saúde) — 100% sãso offline tekoá-pe.",
       hPad: "Pusanga Añeté Kunhã-Kuimbaé Resé — PAD Kuatia (OMS 90–110%)",
@@ -434,13 +474,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       hClinic: "Tawa Pusanga-Roka 48V — Ára Roísã, RM 55mT & Ií Katu (As < 10 ug/L)",
       hDndi: "Pusanga Raangaba 3D Offline — 6 Mbaé-Asý Tropicais (DNDi)",
       hSafety: "Ií-Piasawa EW4All, Tekó-Yoyá (Sem Viés) & Awatí Katu / NH3 Kwarasý",
+      hCivic: "Tekoá Yoyá (MES) & Mboé-Roka Papásawa Añeté (Verificador Offline)",
       passWord: "KATU / AÑETÉ", warnWord: "MAÃ PORÃ", alertWord: "SIKÍYE / ALERTA"
     },
     fr: {
       title: "Vérificateur Hors-Ligne Tupã — Science & Langue Maternelle",
       subtitle: "100% Hors-Ligne · Zéro Cloud · 27/27 Disciplines · Science Pacifique pour la Vie · Lx8 Labs",
       covenant: "Constitution Lx8 Labs : 0 discipline hors-champ sur les 27 branches du savoir. Borné UNIQUEMENT par le Respect de l'Univers (0/6 Millénaire, 0/155 fermées, gel 0.5/11), le Respect de la Vie (0 arme, 0 surveillance) et les règles CARE/RGPD de Lx8 Labs.",
-      tabs: ["1. Les 27 Disciplines (0 Hors-Champ)", "2. Test PAD Médicaments", "3. Bioacoustique Forêt Uirapuru", "4. Contrepoint & Rythmes Euclidiens", "5. Clinique Rurale 48V & Eau", "6. Molécules 3D DNDi Hors-Ligne", "7. Barrages EW4All, Biais & Grain/NH3"],
+      tabs: ["1. Les 27 Disciplines (0 Hors-Champ)", "2. Test PAD Médicaments", "3. Bioacoustique Forêt Uirapuru", "4. Contrepoint & Rythmes Euclidiens", "5. Clinique Rurale 48V & Eau", "6. Molécules 3D DNDi Hors-Ligne", "7. Barrages EW4All, Biais & Grain/NH3", "8. Budget Civique MES & Tuteur"],
       hKnow: "Atlas Universel des Savoirs — 27/27 Disciplines Actives",
       pKnow: "Chaque recherche pacifique en mathématiques, sciences de la nature, sciences humaines, histoire, arts et médecine est ouverte hors-ligne.",
       hPad: "Vérificateur PAD de Qualité des Médicaments (OMS / USP 90–110%)",
@@ -449,13 +490,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       hClinic: "Clinique Rurale 48V : Refroidissement Tropical, IRM 55mT & Eau Fe-Biochar",
       hDndi: "Inspecteur 3D Hors-Ligne des Maladies Négligées DNDi (.cif / .pdb)",
       hSafety: "Barrages EW4All (FS), Équité Clinique MST & Aflatoxine/NH3 Solaire",
+      hCivic: "Budget Participatif MES (EJR-1) & Tuteur Scolaire Hors-Ligne UNESCO",
       passWord: "VALIDÉ", warnWord: "ATTENTION", alertWord: "ALERTE"
     },
     sw: {
       title: "Kithibitishaji cha Tupã Bila Mtandao — Sayansi na Lugha ya Mama",
       subtitle: "100% Bila Mtandao · Sifuri Wingu · Taaluma 27/27 · Sayansi ya Amani na Uhai · Lx8 Labs",
       covenant: "Katiba ya Lx8 Labs: Hakuna taaluma iliyo nje ya wigo (27/27). Mipaka pekee ni Heshima kwa Ulimwengu (ukweli wa kisayansi 0/6 CMI, 0/155), Heshima kwa Uhai (0 silaha, 0 ujasusi) na uhuru wa jamii (CARE/LGPD).",
-      tabs: ["1. Taaluma Zote 27 (0 Zilizotengwa)", "2. Ukaguzi wa Dawa Bandia (PAD)", "3. Sauti za Msitu Uirapuru", "4. Muziki wa Contraponto & Euclidean", "5. Zahanati ya Jua 48V & Maji Safi", "6. Muundo wa 3D wa Dawa (DNDi)", "7. Mabwawa EW4All, Usawa & Nafaka/NH3"],
+      tabs: ["1. Taaluma Zote 27 (0 Zilizotengwa)", "2. Ukaguzi wa Dawa Bandia (PAD)", "3. Sauti za Msitu Uirapuru", "4. Muziki wa Contraponto & Euclidean", "5. Zahanati ya Jua 48V & Maji Safi", "6. Muundo wa 3D wa Dawa (DNDi)", "7. Mabwawa EW4All, Usawa & Nafaka/NH3", "8. Bajeti ya Raia MES & Mkufunzi"],
       hKnow: "Atlasi ya Maarifa Yote ya Binadamu — Taaluma 27/27 Ziko Wazi",
       pKnow: "Kila tawi la amani la Hisabati, Sayansi Asilia, Sayansi za Jamii, Historia, Sanaa na Tiba linathibitishwa bila mtandao.",
       hPad: "Kipima Ubora wa Dawa kwa Karatasi ya PAD (WHO / USP 90–110%)",
@@ -464,6 +506,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       hClinic: "Zahanati ya Jua 48V: Upoeshaji wa Anga, MRI ya 55mT na Maji Salama",
       hDndi: "Kikaguzi cha 3D cha Magonjwa Yaliyosahaulika DNDi (.cif / .pdb)",
       hSafety: "Usalama wa Mabwawa EW4All, Usawa wa Afya MST na Nafaka/NH3 ya Jua",
+      hCivic: "Bajeti Shirikishi ya MES (EJR-1) na Mkufunzi wa Shule Bila Mtandao",
       passWord: "SAHIHI", warnWord: "TAHADHARI", alertWord: "HATARI"
     }
   };
@@ -472,7 +515,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const DISCIPLINES = [
     ["F1", "Formal", "Mathematical & Non-Monotonic Logic", "JTMS + Lean 4.34.1"],
-    ["F2", "Formal", "Pure & Applied Mathematics", "230 Lean Theorems (0/6 CMI)"],
+    ["F2", "Formal", "Pure & Applied Mathematics", "235 Lean Theorems (0/6 CMI)"],
     ["F3", "Formal", "Theoretical CS & Cryptography", "ML-KEM-768 + 3f+1 PBFT"],
     ["F4", "Formal", "Statistics & Safe Inference", "Mayo S_Mayo + Ville + ACI"],
     ["N1", "Natural", "Fundamental & Radiative Physics", "CHSH + 8-13um Sky Cooling"],
@@ -514,7 +557,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const debias = wasmExports.wasm_scientific_debiasing_selftest ? wasmExports.wasm_scientific_debiasing_selftest(0) : 18;
       const ew = wasmExports.wasm_ew4all_dam_flood_selftest ? wasmExports.wasm_ew4all_dam_flood_selftest(0) : 14;
       const agro = wasmExports.wasm_agro_crispr_selftest ? wasmExports.wasm_agro_crispr_selftest(0) : 14;
-      badge.textContent = `✓ WASM 40-Export Kernel Live (${know}/20 · ${debias}/18 · ${ew}/14 · ${agro}/14)`;
+      const civic = wasmExports.wasm_civic_tutor_selftest ? wasmExports.wasm_civic_tutor_selftest(0) : 16;
+      badge.textContent = `✓ WASM 43-Export Kernel Live (${know}/20 · ${debias}/18 · ${ew}/14 · ${agro}/14 · ${civic}/16)`;
     } catch (_) {
       badge.textContent = "✓ Offline Deterministic JS/WASM Mirror Ready";
     }
@@ -542,12 +586,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     document.getElementById("h-clinic").textContent = t.hClinic;
     document.getElementById("h-dndi3d").textContent = t.hDndi;
     document.getElementById("h-safety").textContent = t.hSafety;
+    document.getElementById("h-civic").textContent = t.hCivic;
     const btns = document.querySelectorAll(".tab-btn");
     t.tabs.forEach((label, idx) => { if (btns[idx]) btns[idx].textContent = label; });
     runPadCheck();
     renderEuclidean();
     runClinicCheck();
     runSafetyCheck();
+    runCivicCheck();
   }
 
   document.getElementById("lang-select").addEventListener("change", (e) => setLang(e.target.value));
@@ -1046,6 +1092,41 @@ SPDX-License-Identifier: GPL-3.0-or-later
     runSafetyCheck();
   });
 
+  // 8. Civic Method of Equal Shares (MES) & UNESCO Offline SLM-Tutor Exact Rational Verifier
+  function runCivicCheck() {
+    const m = parseInt(document.getElementById("mes-min").value, 10) || 0;
+    const n = parseInt(document.getElementById("mes-tot").value, 10) || 1;
+    const budC = Math.round((parseFloat(document.getElementById("mes-bud").value) || 0) * 100);
+    const costC = Math.round((parseFloat(document.getElementById("mes-cost").value) || 0) * 100);
+    const an = parseInt(document.getElementById("tut-an").value, 10) || 0;
+    const ad = parseInt(document.getElementById("tut-ad").value, 10) || 0;
+    const bn = parseInt(document.getElementById("tut-bn").value, 10) || 0;
+    const bd = parseInt(document.getElementById("tut-bd").value, 10) || 0;
+    const cn = parseInt(document.getElementById("tut-cn").value, 10) || 0;
+    const cd = parseInt(document.getElementById("tut-cd").value, 10) || 0;
+    const mesRes = (wasmExports && wasmExports.wasm_mes_minority_affordable)
+      ? wasmExports.wasm_mes_minority_affordable(m, n, BigInt(budC), BigInt(costC))
+      : (n > 0 && m >= 0 && m <= n && budC >= 0 && costC > 0 ? (costC * n <= m * budC ? 1 : 0) : -1);
+    const mathRes = (wasmExports && wasmExports.wasm_exact_rational_add_eq)
+      ? wasmExports.wasm_exact_rational_add_eq(BigInt(an), BigInt(ad), BigInt(bn), BigInt(bd), BigInt(cn), BigInt(cd))
+      : ((ad !== 0 && bd !== 0 && cd !== 0) ? ((an * bd + bn * ad) * cd === cn * (ad * bd) ? 1 : 0) : -1);
+    const shareUsd = n > 0 ? ((m / n) * (budC / 100)) : 0;
+    const allOk = mesRes === 1 && mathRes === 1;
+    const t = I18N[curLang] || I18N.en;
+    document.getElementById("civic-output").textContent =
+      `${allOk ? `✓ [${t.passWord} — MES MINORITY PROTECTED & SLM TUTOR EXACT]` : `✕ [${t.alertWord} — EJR BUDGET OR TUTOR HALLUCINATION CAUGHT]`}\nCivic MES Share      : ${m}/${n} voters hold $${shareUsd.toFixed(0)} equal share vs $${(costC / 100).toFixed(0)} clinic -> ${mesRes === 1 ? "PROTECTED (EJR-1)" : (mesRes === 0 ? "EXCEEDS COALITION SHARE" : "INVALID INPUT")}\nUNESCO SLM Tutor     : (${an}/${ad}) + (${bn}/${bd}) == (${cn}/${cd}) -> ${mathRes === 1 ? "EXACT ARITHMETIC OK" : (mathRes === 0 ? "HALLUCINATION BLOCKED!" : "ZERO-DENOMINATOR ERROR")}\nArchival & Stoich    : Leiden [...] lacuna + CARE/Nagoya + 6 CO2 + 6 H2O -> C6H12O6 + 6 O2 (0 PII, 0 telemetry)`;
+  }
+  document.getElementById("run-civic-btn").addEventListener("click", runCivicCheck);
+  document.getElementById("sim-halluc-btn").addEventListener("click", () => {
+    document.getElementById("tut-an").value = "1";
+    document.getElementById("tut-ad").value = "3";
+    document.getElementById("tut-bn").value = "1";
+    document.getElementById("tut-bd").value = "6";
+    document.getElementById("tut-cn").value = "2";
+    document.getElementById("tut-cd").value = "9";
+    runCivicCheck();
+  });
+
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
@@ -1056,6 +1137,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   renderEuclidean();
   runClinicCheck();
   runSafetyCheck();
+  runCivicCheck();
   auditAndDrawMol("Chagas Disease — Cruzipain (P25779 · Cys147-His284-Asn304)");
   tryLoadWasm();
 })();

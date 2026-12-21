@@ -27,6 +27,7 @@ pub mod alphafold_next;
 pub mod anm;
 pub mod bias_audit;
 pub mod bioacoustics;
+pub mod civic_tutor;
 pub mod electrostatics;
 pub mod ew4all_safety;
 pub mod family_proofs;
@@ -44,6 +45,7 @@ pub use alphafold_next::*;
 pub use anm::*;
 pub use bias_audit::*;
 pub use bioacoustics::*;
+pub use civic_tutor::*;
 pub use electrostatics::*;
 pub use ew4all_safety::*;
 pub use family_proofs::*;
@@ -3358,6 +3360,54 @@ pub extern "C" fn wasm_green_nh3_faradaic_kwh_per_kg(
     green_nh3_faradaic_kwh_per_kg_scalar(cell_voltage_v, faradaic_efficiency)
 }
 
+/// 41st WebAssembly C-ABI export: runs the 16-mutant Civic Participatory Budgeting (`MES`),
+/// Archival/Creator Sovereignty & UNESCO Offline SLM-Tutor severe-testing battery.
+/// Returns `16` (`S_Mayo = 1.0000`) on clean pass, or `-1` fail-closed if sabotaged.
+#[no_mangle]
+pub extern "C" fn wasm_civic_tutor_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_civic_tutor_severe_testing_battery();
+    if !rep.all_ok || rep.mutants_killed != rep.mutants_total {
+        return -1;
+    }
+    rep.mutants_killed as i32
+}
+
+/// 42nd WebAssembly C-ABI export: exact integer Method of Equal Shares (`MES`) cohesive-minority
+/// affordability check (`1` = minority can strictly fund project from equal share without majority
+/// permission, `0` = unaffordable, `-1` = invalid input).
+#[no_mangle]
+pub extern "C" fn wasm_mes_minority_affordable(
+    minority_voters: i32,
+    total_voters: i32,
+    total_budget_cents: i64,
+    project_cost_cents: i64,
+) -> i32 {
+    mes_minority_affordable_scalar(
+        minority_voters,
+        total_voters,
+        total_budget_cents,
+        project_cost_cents,
+    )
+}
+
+/// 43rd WebAssembly C-ABI export: exact `i128` rational addition verifier for offline UNESCO
+/// `SLM + Deterministic Verifier` school tutors (`1` = exact `a/b + c/d == ans`, `0` = hallucinated,
+/// `-1` = zero denominator or overflow).
+#[no_mangle]
+pub extern "C" fn wasm_exact_rational_add_eq(
+    a_num: i64,
+    a_den: i64,
+    b_num: i64,
+    b_den: i64,
+    ans_num: i64,
+    ans_den: i64,
+) -> i32 {
+    exact_rational_add_eq_scalar(a_num, a_den, b_num, b_den, ans_num, ans_den)
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4185,5 +4235,13 @@ mod physics_2026_tests {
         assert_eq!(wasm_aflatoxin_grain_storage_safe(16.8, 0.82, 34.0, 20.9, 12.0, 1), 0);
         assert!(wasm_green_nh3_faradaic_kwh_per_kg(1.85, 0.68) > 12.0);
         assert!(wasm_green_nh3_faradaic_kwh_per_kg(0.80, 0.68).is_nan());
+        assert_eq!(wasm_civic_tutor_selftest(0), 16);
+        assert_eq!(wasm_civic_tutor_selftest(1), -1);
+        assert_eq!(wasm_mes_minority_affordable(3, 10, 10_000_000, 2_500_000), 1);
+        assert_eq!(wasm_mes_minority_affordable(3, 10, 10_000_000, 3_500_000), 0);
+        assert_eq!(wasm_mes_minority_affordable(11, 10, 10_000_000, 2_500_000), -1);
+        assert_eq!(wasm_exact_rational_add_eq(1, 3, 1, 6, 1, 2), 1);
+        assert_eq!(wasm_exact_rational_add_eq(1, 3, 1, 6, 2, 9), 0);
+        assert_eq!(wasm_exact_rational_add_eq(1, 0, 1, 6, 1, 2), -1);
     }
 }

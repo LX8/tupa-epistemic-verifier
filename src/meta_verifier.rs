@@ -597,6 +597,25 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         ),
     };
 
+    // 17. Civic Participatory Budgeting (MES), Archival/Creator Sovereignty & UNESCO Offline SLM-Tutor
+    let civic_rep = crate::run_civic_tutor_severe_testing_battery();
+    let e_civic = VerifierMetaAuditEntry {
+        verifier_id: "civic_archive_and_slm_tutor",
+        title: "Civic MES Budgeting, Archival/Creator Sovereignty & UNESCO SLM-Tutor Verifier",
+        positive_control_ok: civic_rep.all_ok
+            && civic_rep.minority_clinic_protected
+            && civic_rep.clean_stoichiometry_balanced,
+        mutants_killed: civic_rep.mutants_killed,
+        mutants_total: civic_rep.mutants_total,
+        passed: civic_rep.all_ok && civic_rep.mutants_killed == civic_rep.mutants_total,
+        summary: format!(
+            "Exact Method of Equal Shares (EJR-1 minority clinic protected, {} funded), Leiden/CARE archival & creator seal, exact i128 rational/stoichiometry/SI tutor guard; {}/{} traps killed.",
+            civic_rep.clean_mes_funded_count,
+            civic_rep.mutants_killed,
+            civic_rep.mutants_total
+        ),
+    };
+
     let verifiers = vec![
         e_cmi,
         e_struct,
@@ -614,6 +633,7 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         e_bias,
         e_ew4all,
         e_agro,
+        e_civic,
     ];
     let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
     let verifiers_total = verifiers.len();
@@ -716,11 +736,11 @@ mod tests {
     #[test]
     fn test_meta_verifier_kills_all_adversarial_mutants() {
         let rep = run_verify_verifiers_meta_audit();
-        assert!(rep.all_verifiers_ok, "all 16 verifiers must pass meta-audit: {:?}", rep.verifiers);
-        assert_eq!(rep.verifiers_passed, 16);
-        assert_eq!(rep.verifiers_total, 16);
+        assert!(rep.all_verifiers_ok, "all 17 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 17);
+        assert_eq!(rep.verifiers_total, 17);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert_eq!(rep.mutants_total, 301, "expected 301 mutants, got {}", rep.mutants_total);
+        assert_eq!(rep.mutants_total, 318, "expected 318 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);

@@ -1,28 +1,31 @@
 # Usage & API Guide (`tev` / `tupa-epistemic-verifier v0.20.0`)
 
-`tupa-epistemic-verifier` (short 3-letter binary: **`tev`**) builds cleanly with zero external crates (`[dependencies]` is empty, `0` `unsafe`) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (`40/40` stable `extern "C"` WebAssembly exports), ships a reusable GitHub Action ([`action.yml`](../action.yml)), a 6-language 7-tab offline Science & Mother-Tongue PWA (`tev pwa`), and a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `230/230` kernel-checked theorems across `9` modules, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`). For a side-by-side comparison with Lean 4, see [TUPA_VS_LEAN4.md](./TUPA_VS_LEAN4.md).
+`tupa-epistemic-verifier` (short 3-letter binary: **`tev`**) builds cleanly with zero external crates (`[dependencies]` is empty, `0` `unsafe`) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (`43/43` stable `extern "C"` WebAssembly exports), ships a reusable GitHub Action ([`action.yml`](../action.yml)), a 6-language 8-tab offline Science & Mother-Tongue PWA (`tev pwa`), and a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `235/235` kernel-checked theorems across `9` modules, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`). For a side-by-side comparison with Lean 4, see [TUPA_VS_LEAN4.md](./TUPA_VS_LEAN4.md).
 
 ## 1. Everyday Short Commands (`tev`) & Full CLI Quickstart
 
 ```bash
-# Run full deterministic release test suite (73/73 unit + WASM + CLI + Lean Lake receipt tests)
+# Run full deterministic release test suite (74/74 unit + WASM + CLI + Lean Lake receipt tests)
 cargo test --release
 
 # Plain-English tour, Contraponto emblem & unified executive dashboard
 tev why                                         # why `tev` is trusted & how Tupã Science + Uirapuru work
-tev status --json                               # unified 16-engine, 230-theorem Lean & brief dashboard
+tev status --json                               # unified 17-engine, 235-theorem Lean & brief dashboard
 
-# Run the 16-engine adversarial meta-verifier (301/301 mutants killed, S_Mayo = 1.0000)
+# Run the 17-engine adversarial meta-verifier (318/318 mutants killed, S_Mayo = 1.0000)
 tev check --json                                # alias for `tupa-epistemic-verifier verify-verifiers --json`
 
-# All 27 Knowledge Disciplines (0 out-of-scope), Agro-CRISPR, 6-Pillar De-Biasing, EW4All, Bioacoustics & Offline PWA
+# All 27 Knowledge Disciplines (0 out-of-scope), Civic/Tutor, Agro-CRISPR, De-Biasing, EW4All, Bioacoustics & PWA
 tev knowledge --json                            # 27/27 disciplines in-scope + PAD + Contraponto/Euclid + CARE
+tev civic [record.json] --json                  # Civic MES budgeting (EJR-1), archival/creator seal & SLM tutor
+tev tutor [lesson.json] --json                  # UNESCO offline SLM rational math, stoichiometry & SI dims check
+tev archive [record.json] --json                # Leiden [...] lacuna, radiocarbon interval & creator consent
 tev pad [card.json] --json                      # Weaver & Lieberman PAD fake-medicine card + fiducial camera check
 tev agro [field.json] --json                    # cold-chain-free CRISPR, Codex Aflatoxin B1 grain & solar green NH3
 tev bias [study.json] --json                    # 6-pillar de-biasing (Monk MST 1-10 SpO2, Simpson, bRo5, NDSI)
 tev dam [telemetry.json] --json                 # WMO EW4All 3f+1 dam/slope FS, ACI flash-flood & NRW water grid
 tev forest [recording.wav] --json               # Uirapuru chainsaw comb, wildfire 3f+1 & tropical NDSI guard
-tev pwa --export ./offline-school-pack          # 6-language 7-tab offline PWA + 3D DNDi & Dam/Equity/Grain viewer
+tev pwa --export ./offline-school-pack          # 6-language 8-tab offline PWA + 3D DNDi, Safety & Civic/Tutor
 
 # Audit AlphaFold 3 v3.0.5, AFDB v6, AlphaFold Kinome (Dec 2026), Dunbrack ipSAE2 & Boltz-2.1/OpenFold3
 tev af3                                         # 16/16 AlphaFold-Next severe-testing battery
@@ -42,7 +45,7 @@ tev ./my-proof -c ./my-proof/Challenge.lean -j  # locks solution signatures agai
 tev earth -j                                    # alias for `prove-humanity --json`
 cargo run --release -- export-lean-humanity lean/HumanityEnvironmentInvariants.lean
 
-# Machine-check all 230/230 zero-Mathlib Lean 4.34.1 theorems offline (< 15 s, zero Mathlib download)
+# Machine-check all 235/235 zero-Mathlib Lean 4.34.1 theorems offline (< 15 s, zero Mathlib download)
 (cd lean && lake build)
 
 # Run 6-category exact-i128 Tupã Family findings suite, K12 mesh & Uirapuru publicity gates
