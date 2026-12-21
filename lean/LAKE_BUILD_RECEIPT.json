@@ -2,7 +2,7 @@
   "schema": "Lean4LakeBuildReceiptV1",
   "package": "tupa_humanity_family_lean",
   "publisher": "Lx8 Labs (https://lx8labs.com)",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "toolchain": "leanprover/lean4:v4.34.1",
   "lean_version": "Lean (version 4.34.1, x86_64-apple-darwin24.6.0, commit 5045d0056413266e57c625dcd7c365b10e377c52, Release)",
   "lake_version": "Lake version 5.0.0-src+5045d00 (Lean version 4.34.1)",
@@ -16,7 +16,7 @@
   "total_declarations": 245,
   "zero_axiom_declarations": 52,
   "files": {
-    "lakefile.toml": "e53ff3415d2eadc884e2290edf21e5b1a82c8c5bb1b9a8c82e626414f611bc05",
+    "lakefile.toml": "fe718ccc8ff4e7bfe5bcbc779b51fb4af30b9678ad60977524a01b41c249d834",
     "lean-toolchain": "d5edba4e4b8faad9c1baeadb265716d20d03be4d1a2647dc5e35b0c0325bea7b",
     "HumanityEnvironmentInvariants.lean": "00875c91d50952214d98c9e4167652bd37a8cd717ddd3ef16a66a85d0e4009bc",
     "TupaFamilyCoreInvariants.lean": "b176646cd0e79579de2436e5612d8f8010aaf74819cd92637adbead4b7d8b42d",

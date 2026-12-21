@@ -4,7 +4,7 @@
 
 ```text
 ╔════════════════════════════════════════════════════════════════════════════════════╗
-║       ▄▄█▀▀▀▀              TUPÃ EPISTEMIC VERIFIER (`tev` v0.20.0) · LX8 LABS      ║
+║       ▄▄█▀▀▀▀              TUPÃ EPISTEMIC VERIFIER (`tev` v0.21.0) · LX8 LABS      ║
 ║      ██                    Contraponto × Tupã Science × Uirapuru Verification Loop ║
 ║       ▀█▄▄  ▄██▀▀          ─────────────────────────────────────────────────────── ║
 ║        ▄▄██▀  ▀▀█▄         [PASS] 100% Offline · 0 External Crates · Pure std Rust ║
@@ -13,7 +13,7 @@
 ╚════════════════════════════════════════════════════════════════════════════════════╝
 ```
 
-**A fast, joyful, offline scientific fact-checker, anti-"leanslop" Lean 4 CI referee & zero-Mathlib Lean 4.34.1 theorem package (`tev`) running in pure Rust & WebAssembly — zero dependencies, zero cloud uploads, zero GPU required (`v0.20.0`, `GPL-3.0-or-later`).**
+**A fast, joyful, offline scientific fact-checker, anti-"leanslop" Lean 4 CI referee & zero-Mathlib Lean 4.34.1 theorem package (`tev`) running in pure Rust & WebAssembly — zero dependencies, zero cloud uploads, zero GPU required (`v0.21.0`, `GPL-3.0-or-later`).**
 
 **Lokale Open-Source-Prüfbank gegen KI-Halluzinationen, Zitationsfälschungen, fehlerhafte Proteinstrukturen und nicht-reproduzierbare Datenanalysen — ohne Cloud-Zwang, ohne GPU und ohne Datenabfluss.**
 
@@ -97,7 +97,7 @@ cd lean && lake build                           # checks all 245/245 zero-Mathli
 
 **Option C — Drop into any GitHub Actions workflow ([GitHub Marketplace](https://github.com/marketplace/actions/tupa-epistemic-verifier)):**
 ```yaml
-- uses: LX8/tupa-epistemic-verifier@v0.20.0
+- uses: LX8/tupa-epistemic-verifier@v0.21.0
   with:
     mode: audit-lean-project                    # also: audit-alphafold, audit-pqc, audit-ntd, audit-civic, audit-agro, audit-ew4all, audit-bias, audit-knowledge, audit-bioacoustics, audit-pwa, audit-assembly, verify-verifiers
     target: ./my-lean-project

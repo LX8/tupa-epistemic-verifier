@@ -8,7 +8,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 All notable changes to `tupa-epistemic-verifier` are documented in this file.
 The project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html), FSFE [REUSE 3.3](https://reuse.software/), and Mayo severe-testing power $S_{\mathrm{Mayo}} = 1.0000$ across planted negative-control mutants.
 
-## [Unreleased]
+## [0.21.0] — 2026-12-21
 
 ### Added
 - **Engines #11–#19 (`10 → 19` Meta-Verifier Engines · `214 → 351` Planted Mutants Killed, $S_{\mathrm{Mayo}} = 1.0000$ · `26 → 49` Live WebAssembly C-ABI Exports in `<400 KiB` gzipped `wasm-release` · `76/76` Release Tests):**

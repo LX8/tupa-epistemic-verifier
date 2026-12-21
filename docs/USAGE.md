@@ -1,4 +1,4 @@
-# Usage & API Guide (`tev` / `tupa-epistemic-verifier v0.20.0`)
+# Usage & API Guide (`tev` / `tupa-epistemic-verifier v0.21.0`)
 
 `tupa-epistemic-verifier` (short 3-letter binary: **`tev`**) builds cleanly with zero external crates (`[dependencies]` is empty, `0` `unsafe`) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (`49/49` stable `extern "C"` WebAssembly exports, `<400 KiB` gzipped via `--profile wasm-release`), ships a reusable GitHub Action ([`action.yml`](../action.yml)), a 6-language 8-tab offline Science & Mother-Tongue PWA (`tev pwa`), an Open Tropical University Kit (`tev ntd --export-kit`), and a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `245/245` kernel-checked theorems across `9` modules, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`). For a side-by-side comparison with Lean 4, see [TUPA_VS_LEAN4.md](./TUPA_VS_LEAN4.md).
 

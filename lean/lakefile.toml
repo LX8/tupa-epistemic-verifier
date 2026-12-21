@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Zero-Mathlib Lean 4.34.1 package published by Lx8 Labs (https://lx8labs.com)
-# constructively machine-checking 212 exact algebraic, combinatorial, physical, statistical,
-# biomolecular co-folding, universal-knowledge, ecoacoustic, and sovereign-systems invariants
-# across 9 standalone modules (0 placeholders, 0 custom axioms).
+# constructively machine-checking 245 exact algebraic, combinatorial, physical, statistical,
+# biomolecular co-folding, universal-knowledge, ecoacoustic, humanitarian, civic, PQC,
+# and sovereign-systems invariants across 9 standalone modules (0 placeholders, 0 custom axioms).
 # Builds in seconds with official Lean 4.34.1 alone (no Mathlib download required).
 name = "tupa_humanity_family_lean"
-version = "0.20.0"
+version = "0.21.0"
 defaultTargets = [
   "HumanityEnvironmentInvariants",
   "TupaFamilyCoreInvariants",

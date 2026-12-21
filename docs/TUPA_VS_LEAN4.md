@@ -39,7 +39,7 @@ What is *probabilistic* is the **upstream AI / LLM** (or noisy empirical data). 
 
 ## Side-by-Side Summary
 
-| Question | Lean 4 (`4.34.1`) | `tupa-epistemic-verifier` (`tev v0.20.0`) |
+| Question | Lean 4 (`4.34.1`) | `tupa-epistemic-verifier` (`tev v0.21.0`) |
 | :--- | :--- | :--- |
 | Deterministic? | **Yes (100%)** | **Yes (100%)** |
 | Proves universal math theorems (`∀ x`)? | **Yes (primary job)** | **Uses Lean 4** (ships `245/245` zero-Mathlib theorems across `9` modules in `lean/`, builds in `< 15 s`) |
