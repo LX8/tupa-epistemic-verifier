@@ -5135,8 +5135,33 @@ fn main() {
                 "null".to_string()
             };
 
+            let pae_doms_js: Vec<String> = rep
+                .pae_rigid_domains
+                .iter()
+                .map(|d| {
+                    format!(
+                        "{{\"domainIdx\":{},\"chain\":\"{}\",\"start1Idx\":{},\"end1Idx\":{},\"meanIntraPaeA\":{:.2}}}",
+                        d.domain_idx,
+                        json_escape(&d.chain_id),
+                        d.start_1idx,
+                        d.end_1idx,
+                        d.mean_intra_pae_angstrom
+                    )
+                })
+                .collect();
+            let ss_js: Vec<String> = rep
+                .disulfide_bonds
+                .iter()
+                .map(|s| format!("\"{}\"", json_escape(s)))
+                .collect();
+            let motifs_js: Vec<String> = rep
+                .catalytic_motifs_3d
+                .iter()
+                .map(|m| format!("\"{}\"", json_escape(m)))
+                .collect();
+
             println!(
-                "{{\"ok\":{},\"schema\":\"TupaAlphaFoldBundleReceiptV1\",\"passed\":{},\"atomsInspected\":{},\"residuesInspected\":{},\"entryId\":{},\"uniprotAccession\":{},\"uniprotId\":{},\"gene\":{},\"proteinDescription\":{},\"organism\":{},\"taxId\":{},\"isUniProtReviewed\":{},\"afdbVersion\":{},\"globalPlddt\":{},\"plddtVeryHighFrac\":{},\"plddtConfidentFrac\":{},\"plddtLowFrac\":{},\"plddtVeryLowFrac\":{},\"paeTokens\":{},\"meanPaeAngstrom\":{},\"paeLt5aFrac\":{},\"autoSiblingsLoaded\":[{}],\"declaredCovalentBonds\":{},\"verifiedCovalentBonds\":{},\"covalentBondsIntactOk\":{},\"nonbondedSevereClashes\":{},\"silentClashFreeOk\":{},\"inputOk\":{},\"summaryOk\":{},\"paeIpsaeOk\":{},\"kinomeOk\":{},\"afdbV6Ok\":{},\"bestIpsaeMin\":{},\"expectedRankingScore\":{},\"biophysicsDossier\":{},\"findings\":[{}],\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                "{{\"ok\":{},\"schema\":\"TupaAlphaFoldBundleReceiptV1\",\"passed\":{},\"atomsInspected\":{},\"residuesInspected\":{},\"entryId\":{},\"uniprotAccession\":{},\"uniprotId\":{},\"gene\":{},\"proteinDescription\":{},\"organism\":{},\"taxId\":{},\"isUniProtReviewed\":{},\"afdbVersion\":{},\"globalPlddt\":{},\"plddtVeryHighFrac\":{},\"plddtConfidentFrac\":{},\"plddtLowFrac\":{},\"plddtVeryLowFrac\":{},\"paeTokens\":{},\"meanPaeAngstrom\":{},\"paeLt5aFrac\":{},\"paeRigidDomains\":[{}],\"disulfideBonds\":[{}],\"catalyticMotifs3d\":[{}],\"autoSiblingsLoaded\":[{}],\"declaredCovalentBonds\":{},\"verifiedCovalentBonds\":{},\"covalentBondsIntactOk\":{},\"nonbondedSevereClashes\":{},\"silentClashFreeOk\":{},\"inputOk\":{},\"summaryOk\":{},\"paeIpsaeOk\":{},\"kinomeOk\":{},\"afdbV6Ok\":{},\"bestIpsaeMin\":{},\"expectedRankingScore\":{},\"biophysicsDossier\":{},\"findings\":[{}],\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
                 rep.passed,
                 rep.passed,
                 rep.atoms_inspected,
@@ -5158,6 +5183,9 @@ fn main() {
                 opt_usize_js(rep.pae_tokens),
                 opt_f64_js(rep.mean_pae_angstrom, 2),
                 opt_f64_js(rep.pae_lt5a_frac, 4),
+                pae_doms_js.join(","),
+                ss_js.join(","),
+                motifs_js.join(","),
                 auto_js.join(","),
                 rep.declared_covalent_bonds,
                 rep.verified_covalent_bonds,
@@ -5322,12 +5350,42 @@ fn main() {
                         ),
                     );
                 }
+                if !rep.pae_rigid_domains.is_empty() {
+                    let dom_list: Vec<String> = rep
+                        .pae_rigid_domains
+                        .iter()
+                        .map(|d| {
+                            format!(
+                                "D{} {}:{}-{} (intra-PAE {:.2} A)",
+                                d.domain_idx,
+                                d.chain_id,
+                                d.start_1idx,
+                                d.end_1idx,
+                                d.mean_intra_pae_angstrom
+                            )
+                        })
+                        .collect();
+                    let label_cnt = if rep.pae_rigid_domains.len() == 1 {
+                        "1 rigid domain".to_string()
+                    } else {
+                        format!(
+                            "{} rigid domains (crop per domain for docking)",
+                            rep.pae_rigid_domains.len()
+                        )
+                    };
+                    print_report_kv(
+                        "PAE Rigid Domains",
+                        &format!("{} · {}", label_cnt, dom_list.join(" · ")),
+                    );
+                }
             }
 
             if hb_opt.is_some()
                 || elec_opt.is_some()
                 || pkt_opt.is_some()
                 || allo_opt.is_some()
+                || !rep.disulfide_bonds.is_empty()
+                || !rep.catalytic_motifs_3d.is_empty()
             {
                 print_report_section("3. 3D FOLD, DRUGGABLE POCKETS & ALLOSTERIC HOTSPOTS");
                 if let Some(ref hb) = hb_opt {
@@ -5364,6 +5422,25 @@ fn main() {
                             el.developability_score,
                             el.max_sap_residue_label,
                             el.max_residue_sap
+                        ),
+                    );
+                }
+                if !rep.disulfide_bonds.is_empty() {
+                    print_report_kv(
+                        "Disulfide Bridges",
+                        &format!(
+                            "{} detected · {}",
+                            rep.disulfide_bonds.len(),
+                            rep.disulfide_bonds.join(", ")
+                        ),
+                    );
+                }
+                if !rep.catalytic_motifs_3d.is_empty() {
+                    print_report_kv(
+                        "3D Catalytic Motifs",
+                        &format!(
+                            "geometric candidate(s): {}",
+                            rep.catalytic_motifs_3d.join(" · ")
                         ),
                     );
                 }
@@ -5446,9 +5523,19 @@ fn main() {
                     } else {
                         "substantially flexible or disordered; crop strictly to ordered domain boundaries before docking"
                     };
+                    let dom_hint = if rep.pae_rigid_domains.len() >= 2 {
+                        let spans: Vec<String> = rep
+                            .pae_rigid_domains
+                            .iter()
+                            .map(|d| format!("D{} {}:{}-{}", d.domain_idx, d.chain_id, d.start_1idx, d.end_1idx))
+                            .collect();
+                        format!(" [PAE domains: {}]", spans.join(", "))
+                    } else {
+                        String::new()
+                    };
                     print_report_wrapped(&format!(
-                        "1. Fold Reliability: {} shows a global pLDDT of {:.2}/100{} with {} severe clashes — {}.",
-                        who, g, pae_clause, rep.nonbonded_severe_clashes, readiness
+                        "1. Fold Reliability: {} shows a global pLDDT of {:.2}/100{}{} with {} severe clashes — {}.",
+                        who, g, pae_clause, dom_hint, rep.nonbonded_severe_clashes, readiness
                     ));
                 }
                 if let Some(ref pk) = pkt_opt {
@@ -5463,13 +5550,22 @@ fn main() {
                                 )
                             })
                             .unwrap_or_default();
+                        let motif_note = if !rep.catalytic_motifs_3d.is_empty() {
+                            format!(
+                                " [3D motif candidate: {}]",
+                                rep.catalytic_motifs_3d.join(", ")
+                            )
+                        } else {
+                            String::new()
+                        };
                         print_report_wrapped(&format!(
-                            "2. Medicine & Pocket Insight: `tev` detected {} pocket(s) ({} druggable), led by a {:.1} A^3 cavity (druggability D={:.3}){}.",
+                            "2. Medicine & Pocket Insight: `tev` detected {} pocket(s) ({} druggable), led by a {:.1} A^3 cavity (druggability D={:.3}){}{}.",
                             pk.pockets_found,
                             pk.druggable_pockets,
                             pk.top_pocket_volume_a3,
                             pk.top_druggability_score,
-                            hubs_note
+                            hubs_note,
+                            motif_note
                         ));
                     } else {
                         print_report_wrapped(&format!(

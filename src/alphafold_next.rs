@@ -779,12 +779,22 @@ pub struct IpSaePairScore {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct PaeRigidDomainSpan {
+    pub domain_idx: usize,
+    pub chain_id: String,
+    pub start_1idx: usize,
+    pub end_1idx: usize,
+    pub mean_intra_pae_angstrom: f64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct PaeInterfaceAuditReport {
     pub total_tokens: usize,
     pub distinct_chains: Vec<String>,
     pub pae_cutoff_angstrom: f64,
     pub mean_pae_angstrom: f64,
     pub confident_pairs_lt5a_frac: f64,
+    pub rigid_domains: Vec<PaeRigidDomainSpan>,
     pub pair_scores: Vec<IpSaePairScore>,
     pub best_ipsae_min: f64,
     pub best_ipsae_max: f64,
@@ -979,6 +989,8 @@ pub fn compute_ipsae_from_pae_matrix(
     } else {
         0.0
     };
+    let rigid_domains =
+        partition_pae_rigid_domains(token_chain_ids, ligand_chain_ids, pae, &distinct_chains);
 
     Ok(PaeInterfaceAuditReport {
         total_tokens: n,
@@ -986,11 +998,190 @@ pub fn compute_ipsae_from_pae_matrix(
         pae_cutoff_angstrom: cutoff,
         mean_pae_angstrom,
         confident_pairs_lt5a_frac,
+        rigid_domains,
         pair_scores,
         best_ipsae_min: best_min,
         best_ipsae_max: best_max,
         interface_confident,
     })
+}
+
+fn sub_block_mean_pae(
+    pae: &[Vec<f64>],
+    chain_idx: &[usize],
+    a0: usize,
+    a1: usize,
+    b0: usize,
+    b1: usize,
+) -> f64 {
+    let mut sum = 0.0f64;
+    let mut cnt = 0usize;
+    for &ii in &chain_idx[a0..=a1] {
+        for &jj in &chain_idx[b0..=b1] {
+            let v = 0.5 * (pae[ii][jj] + pae[jj][ii]);
+            if v.is_finite() && v >= 0.0 {
+                sum += v;
+                cnt += 1;
+            }
+        }
+    }
+    if cnt > 0 {
+        sum / (cnt as f64)
+    } else {
+        30.0
+    }
+}
+
+fn split_pae_segment_rec(
+    pae: &[Vec<f64>],
+    chain_idx: &[usize],
+    s: usize,
+    e: usize,
+    out: &mut Vec<(usize, usize)>,
+) {
+    if e.saturating_sub(s) + 1 < 60 {
+        out.push((s, e));
+        return;
+    }
+    let mut best_k: Option<usize> = None;
+    let mut best_cross = 0.0f64;
+    let mut k = s + 29;
+    while k + 29 <= e {
+        let cross = sub_block_mean_pae(pae, chain_idx, s, k, k + 1, e);
+        if cross > 10.0 && cross > best_cross {
+            let in_l = sub_block_mean_pae(pae, chain_idx, s, k, s, k);
+            let in_r = sub_block_mean_pae(pae, chain_idx, k + 1, e, k + 1, e);
+            if in_l < 7.0 && in_r < 7.0 {
+                best_cross = cross;
+                best_k = Some(k);
+            }
+        }
+        k += 3;
+    }
+    if let Some(cut) = best_k {
+        split_pae_segment_rec(pae, chain_idx, s, cut, out);
+        split_pae_segment_rec(pae, chain_idx, cut + 1, e, out);
+    } else {
+        out.push((s, e));
+    }
+}
+
+/// Partitions each polymer chain's 2D PAE submatrix into rigid 3D domains (`1`-indexed residue spans),
+/// stripping disordered terminal leaders/tails while merging intra-domain segments across mobile surface loops
+/// (`cross-segment PAE < 7.5 A`) and splitting multi-domain hinges (`cross-domain PAE > 10.0 A`).
+pub fn partition_pae_rigid_domains(
+    token_chain_ids: &[String],
+    ligand_chain_ids: &[String],
+    pae: &[Vec<f64>],
+    distinct_chains: &[String],
+) -> Vec<PaeRigidDomainSpan> {
+    let mut domains = Vec::new();
+    let mut dom_counter = 0usize;
+
+    for cid in distinct_chains {
+        if ligand_chain_ids.iter().any(|l| l == cid) {
+            continue;
+        }
+        let chain_idx: Vec<usize> = token_chain_ids
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| if c == cid { Some(i) } else { None })
+            .collect();
+        let m = chain_idx.len();
+        if m < 15 {
+            continue;
+        }
+        if m < 20 {
+            let me = sub_block_mean_pae(pae, &chain_idx, 0, m - 1, 0, m - 1);
+            if me < 8.0 {
+                dom_counter += 1;
+                domains.push(PaeRigidDomainSpan {
+                    domain_idx: dom_counter,
+                    chain_id: cid.clone(),
+                    start_1idx: 1,
+                    end_1idx: m,
+                    mean_intra_pae_angstrom: me,
+                });
+            }
+            continue;
+        }
+
+        let min_partners = (m / 5).clamp(6, 20);
+        let mut ordered = vec![false; m];
+        for (u, ord_u) in ordered.iter_mut().enumerate() {
+            let ii = chain_idx[u];
+            let mut cnt = 0usize;
+            for (v, &jj) in chain_idx.iter().enumerate() {
+                if u.abs_diff(v) >= 4 {
+                    let sym = 0.5 * (pae[ii][jj] + pae[jj][ii]);
+                    if sym.is_finite() && (0.0..6.0).contains(&sym) {
+                        cnt += 1;
+                    }
+                }
+            }
+            *ord_u = cnt >= min_partners;
+        }
+
+        let mut segs: Vec<(usize, usize)> = Vec::new();
+        let mut u = 0usize;
+        while u < m {
+            if !ordered[u] {
+                u += 1;
+                continue;
+            }
+            let mut v = u;
+            while v + 1 < m {
+                if ordered[v + 1] {
+                    v += 1;
+                } else {
+                    let upper = (v + 4).min(m - 1);
+                    if let Some(nxt) = ((v + 2)..=upper).find(|&k| ordered[k]) {
+                        v = nxt;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            if v - u + 1 >= 15 {
+                segs.push((u, v));
+            }
+            u = v + 1;
+        }
+
+        let mut split_segs = Vec::new();
+        for (s, e) in segs {
+            split_pae_segment_rec(pae, &chain_idx, s, e, &mut split_segs);
+        }
+
+        let mut merged: Vec<(usize, usize)> = Vec::new();
+        for seg in split_segs {
+            if let Some(prev) = merged.last_mut() {
+                let cross = sub_block_mean_pae(pae, &chain_idx, prev.0, prev.1, seg.0, seg.1);
+                if cross < 7.5 {
+                    prev.1 = seg.1;
+                    continue;
+                }
+            }
+            merged.push(seg);
+        }
+
+        let min_dom_len = m.min(20);
+        for (s, e) in merged {
+            if e - s + 1 >= min_dom_len {
+                dom_counter += 1;
+                let intra = sub_block_mean_pae(pae, &chain_idx, s, e, s, e);
+                domains.push(PaeRigidDomainSpan {
+                    domain_idx: dom_counter,
+                    chain_id: cid.clone(),
+                    start_1idx: s + 1,
+                    end_1idx: e + 1,
+                    mean_intra_pae_angstrom: intra,
+                });
+            }
+        }
+    }
+
+    domains
 }
 
 /// Parses either an AF3/Boltz-2 `*_confidences.json` (`token_chain_ids` + `pae`) or an
@@ -1438,6 +1629,7 @@ pub fn audit_alphafold_kinome_json(
 struct Simple3dAtom {
     chain: String,
     seq_1idx: i32,
+    comp_name: String,
     atom_name: String,
     is_metal: bool,
     b_iso: Option<f64>,
@@ -1589,6 +1781,14 @@ fn parse_simple_mmcif_or_pdb_atoms(src: &str) -> Vec<Simple3dAtom> {
                     continue;
                 }
                 let atom_name = get_tok("label_atom_id").to_string();
+                let comp_name = {
+                    let lc = get_tok("label_comp_id");
+                    if lc != "." && lc != "?" {
+                        lc.to_ascii_uppercase()
+                    } else {
+                        get_tok("auth_comp_id").to_ascii_uppercase()
+                    }
+                };
                 let chain = {
                     let l = get_tok("label_asym_id");
                     if l != "." {
@@ -1616,6 +1816,7 @@ fn parse_simple_mmcif_or_pdb_atoms(src: &str) -> Vec<Simple3dAtom> {
                 atoms.push(Simple3dAtom {
                     chain,
                     seq_1idx,
+                    comp_name,
                     atom_name,
                     is_metal,
                     b_iso,
@@ -1631,6 +1832,7 @@ fn parse_simple_mmcif_or_pdb_atoms(src: &str) -> Vec<Simple3dAtom> {
                 continue;
             }
             let atom_name = line[12..16].trim().to_string();
+            let comp_name = line[17..20].trim().to_ascii_uppercase();
             let chain = line[21..22].trim().to_string();
             let seq_1idx = line[22..26].trim().parse::<i32>().unwrap_or(1);
             let (Ok(x), Ok(y), Ok(z)) = (
@@ -1660,6 +1862,7 @@ fn parse_simple_mmcif_or_pdb_atoms(src: &str) -> Vec<Simple3dAtom> {
             atoms.push(Simple3dAtom {
                 chain,
                 seq_1idx,
+                comp_name,
                 atom_name,
                 is_metal,
                 b_iso,
@@ -1668,6 +1871,228 @@ fn parse_simple_mmcif_or_pdb_atoms(src: &str) -> Vec<Simple3dAtom> {
         }
     }
     atoms
+}
+
+fn detect_3d_disulfides_and_catalytic_motifs(
+    atoms: &[Simple3dAtom],
+) -> (Vec<String>, Vec<String>) {
+    use std::collections::BTreeMap;
+
+    let dist = |a: [f64; 3], b: [f64; 3]| -> f64 {
+        let dx = a[0] - b[0];
+        let dy = a[1] - b[1];
+        let dz = a[2] - b[2];
+        (dx * dx + dy * dy + dz * dz).sqrt()
+    };
+
+    type ResKey = (String, i32, String);
+    type NamedPos<'a> = (&'a str, [f64; 3]);
+
+    let mut by_res: BTreeMap<ResKey, Vec<NamedPos<'_>>> = BTreeMap::new();
+    let mut ca_list: Vec<(&str, i32, [f64; 3])> = Vec::new();
+    for a in atoms {
+        if a.comp_name.is_empty() || a.comp_name == "." || a.comp_name == "?" {
+            continue;
+        }
+        by_res
+            .entry((a.chain.clone(), a.seq_1idx, a.comp_name.clone()))
+            .or_default()
+            .push((a.atom_name.as_str(), a.pos));
+        if a.atom_name == "CA" {
+            ca_list.push((a.chain.as_str(), a.seq_1idx, a.pos));
+        }
+    }
+
+    let find_atom = |list: &[NamedPos<'_>], name: &str| -> Option<[f64; 3]> {
+        list.iter().find(|(an, _)| *an == name).map(|(_, p)| *p)
+    };
+
+    let burial_ca_10a = |ch: &str, seq: i32, ref_pos: [f64; 3]| -> usize {
+        ca_list
+            .iter()
+            .filter(|(c2, s2, p2)| {
+                (*c2 != ch || (*s2 - seq).abs() >= 5) && dist(ref_pos, *p2) <= 10.0
+            })
+            .count()
+    };
+
+    let res_entries: Vec<(&ResKey, &Vec<NamedPos<'_>>)> = by_res.iter().collect();
+
+    // 1. Disulfide bridges (`CYS SG` <-> `CYS SG` in `[1.80, 2.35]` A)
+    let mut disulfides = Vec::new();
+    let mut ss_locked_cys: Vec<(String, i32)> = Vec::new();
+    for i in 0..res_entries.len() {
+        let ((ch1, s1, c1), a1) = res_entries[i];
+        if c1 != "CYS" {
+            continue;
+        }
+        let Some(sg1) = find_atom(a1, "SG") else {
+            continue;
+        };
+        for ((ch2, s2, c2), a2) in res_entries.iter().skip(i + 1) {
+            if c2 != "CYS" || (ch1 == ch2 && (*s2 - *s1).abs() < 2) {
+                continue;
+            }
+            let Some(sg2) = find_atom(a2, "SG") else {
+                continue;
+            };
+            let d = dist(sg1, sg2);
+            if (1.80..=2.35).contains(&d) {
+                ss_locked_cys.push((ch1.clone(), *s1));
+                ss_locked_cys.push((ch2.clone(), *s2));
+                if ch1 == ch2 {
+                    disulfides.push(format!("{ch1}:CYS{s1}-CYS{s2} ({d:.2} A)"));
+                } else {
+                    disulfides.push(format!("{ch1}:CYS{s1}-{ch2}:CYS{s2} ({d:.2} A)"));
+                }
+            }
+        }
+    }
+
+    // 2. 3D geometric catalytic motif candidates (explicitly geometric, non-disulfide-locked)
+    let mut motifs = Vec::new();
+
+    // 2a. Cysteine-protease & Serine-hydrolase triads (`Cys/Ser-His-Asn/Asp/Glu` across distinct His ND1/NE2)
+    for ((ch1, s1, c1), a1) in &res_entries {
+        if c1 != "CYS" && c1 != "SER" {
+            continue;
+        }
+        if c1 == "CYS" && ss_locked_cys.iter().any(|(c, s)| c == ch1 && *s == *s1) {
+            continue;
+        }
+        let nuc_name = if c1 == "CYS" { "SG" } else { "OG" };
+        let Some(nuc_pos) = find_atom(a1, nuc_name) else {
+            continue;
+        };
+        let ca_ref = find_atom(a1, "CA").unwrap_or(nuc_pos);
+        if burial_ca_10a(ch1, *s1, ca_ref) < 12 {
+            continue;
+        }
+        let nuc_cut = if c1 == "CYS" { 4.2 } else { 3.8 };
+
+        for ((ch2, s2, c2), a2) in &res_entries {
+            if c2 != "HIS" || (ch1 == ch2 && (*s1 - *s2).abs() < 5) {
+                continue;
+            }
+            let (Some(nd1), Some(ne2)) = (find_atom(a2, "ND1"), find_atom(a2, "NE2")) else {
+                continue;
+            };
+            let relay_pairs = [(nd1, ne2), (ne2, nd1)];
+            let mut best_triad: Option<(String, i32, String, f64, f64)> = None;
+            for (n_nuc, n_acid) in relay_pairs {
+                let d_nuc = dist(nuc_pos, n_nuc);
+                if d_nuc > nuc_cut {
+                    continue;
+                }
+                for ((ch3, s3, c3), a3) in &res_entries {
+                    if !matches!(c3.as_str(), "ASN" | "ASP" | "GLU")
+                        || (ch2 == ch3 && (*s2 - *s3).abs() < 4)
+                        || (ch1 == ch3 && *s1 == *s3)
+                    {
+                        continue;
+                    }
+                    let polar_names: &[&str] = match c3.as_str() {
+                        "ASN" => &["OD1", "ND2"],
+                        "ASP" => &["OD1", "OD2"],
+                        _ => &["OE1", "OE2"],
+                    };
+                    let mut d_acid = f64::INFINITY;
+                    for &pn in polar_names {
+                        if let Some(p3) = find_atom(a3, pn) {
+                            d_acid = d_acid.min(dist(n_acid, p3));
+                        }
+                    }
+                    if d_acid <= 3.5
+                        && best_triad
+                            .as_ref()
+                            .map(|b| d_nuc + d_acid < b.3 + b.4)
+                            .unwrap_or(true)
+                    {
+                        best_triad = Some((ch3.clone(), *s3, c3.clone(), d_nuc, d_acid));
+                    }
+                }
+            }
+            if let Some((ch3, s3, c3, dn, da)) = best_triad {
+                let fam = if c1 == "CYS" {
+                    "Cys-protease triad"
+                } else {
+                    "Ser-hydrolase triad"
+                };
+                let h_lbl = if ch2 == ch1 {
+                    format!("HIS{s2}")
+                } else {
+                    format!("{ch2}:HIS{s2}")
+                };
+                let a_lbl = if &ch3 == ch1 {
+                    format!("{c3}{s3}")
+                } else {
+                    format!("{ch3}:{c3}{s3}")
+                };
+                motifs.push(format!("{fam} {ch1}:{c1}{s1}-{h_lbl}-{a_lbl} ({dn:.2}/{da:.2} A)"));
+            }
+        }
+    }
+
+    // 2b. Classical & divergent SDR oxidoreductase motifs (`Asp/Ser-Tyr-Lys` / buried `Y-(X)3..7-K`)
+    for ((ch1, s1, c1), a1) in &res_entries {
+        if c1 != "TYR" {
+            continue;
+        }
+        let Some(tyr_oh) = find_atom(a1, "OH") else {
+            continue;
+        };
+        let ca_ref = find_atom(a1, "CA").unwrap_or(tyr_oh);
+        let burial = burial_ca_10a(ch1, *s1, ca_ref);
+        if burial < 12 {
+            continue;
+        }
+        for ((ch2, s2, c2), a2) in &res_entries {
+            if ch2 != ch1 || c2 != "LYS" || !(3..=7).contains(&(*s2 - *s1)) {
+                continue;
+            }
+            let Some(lys_nz) = find_atom(a2, "NZ") else {
+                continue;
+            };
+            let d_yk = dist(tyr_oh, lys_nz);
+            if d_yk > 4.8 {
+                continue;
+            }
+            let mut best_relay: Option<(i32, &str, f64)> = None;
+            for ((ch3, s3, c3), a3) in &res_entries {
+                if ch3 != ch1
+                    || !matches!(c3.as_str(), "ASP" | "SER")
+                    || (*s1 - *s3).abs() < 6
+                {
+                    continue;
+                }
+                let pnames: &[&str] = if c3 == "ASP" { &["OD1", "OD2"] } else { &["OG"] };
+                let mut d_rel = f64::INFINITY;
+                for &pn in pnames {
+                    if let Some(p3) = find_atom(a3, pn) {
+                        d_rel = d_rel.min(dist(tyr_oh, p3));
+                    }
+                }
+                if d_rel <= 3.4
+                    && best_relay
+                        .map(|b| d_rel < b.2)
+                        .unwrap_or(true)
+                {
+                    best_relay = Some((*s3, c3.as_str(), d_rel));
+                }
+            }
+            if let Some((s3, c3, d_rel)) = best_relay {
+                motifs.push(format!(
+                    "SDR triad {ch1}:{c3}{s3}-TYR{s1}-LYS{s2} ({d_rel:.2}/{d_yk:.2} A)"
+                ));
+            } else if burial >= 15 {
+                motifs.push(format!(
+                    "SDR YxK active dyad {ch1}:TYR{s1}-LYS{s2} ({d_yk:.2} A)"
+                ));
+            }
+        }
+    }
+
+    (disulfides, motifs)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1691,6 +2116,9 @@ pub struct Af3BundleAuditReport {
     pub pae_tokens: Option<usize>,
     pub mean_pae_angstrom: Option<f64>,
     pub pae_lt5a_frac: Option<f64>,
+    pub pae_rigid_domains: Vec<PaeRigidDomainSpan>,
+    pub disulfide_bonds: Vec<String>,
+    pub catalytic_motifs_3d: Vec<String>,
     pub declared_covalent_bonds: usize,
     pub verified_covalent_bonds: usize,
     pub covalent_bonds_intact_ok: bool,
@@ -1763,12 +2191,14 @@ pub fn audit_af3_structure_bundle(
     let mut pae_tokens = None;
     let mut mean_pae_angstrom = None;
     let mut pae_lt5a_frac = None;
+    let mut pae_rigid_domains = Vec::new();
     let pae_ipsae_ok = if let Some(raw) = pae_json {
         let rep = audit_pae_interface_json(raw, 10.0)?;
         best_ipsae_min = Some(rep.best_ipsae_min);
         pae_tokens = Some(rep.total_tokens);
         mean_pae_angstrom = Some(rep.mean_pae_angstrom);
         pae_lt5a_frac = Some(rep.confident_pairs_lt5a_frac);
+        pae_rigid_domains = rep.rigid_domains;
         if !rep.interface_confident {
             findings.push(format!(
                 "IPSAE_INTERFACE_UNCONFIDENT: best ipSAE_min={:.4} (< 0.35 threshold at PAE < 10 A)",
@@ -1837,6 +2267,8 @@ pub fn audit_af3_structure_bundle(
     let mut covalent_bonds_intact_ok = true;
     let mut nonbonded_severe_clashes = 0usize;
     let mut silent_clash_free_ok = true;
+    let mut disulfide_bonds = Vec::new();
+    let mut catalytic_motifs_3d = Vec::new();
 
     if let Some(src) = cif_or_pdb_src {
         let hdr = extract_cif_or_pdb_bio_header(src);
@@ -1867,6 +2299,9 @@ pub fn audit_af3_structure_bundle(
 
         let atoms = parse_simple_mmcif_or_pdb_atoms(src);
         atoms_inspected = atoms.len();
+        let (det_ss, det_motifs) = detect_3d_disulfides_and_catalytic_motifs(&atoms);
+        disulfide_bonds = det_ss;
+        catalytic_motifs_3d = det_motifs;
 
         // Collect unique residues and per-residue representative B_iso / pLDDT (prefer CA / C3')
         let mut res_plddt: Vec<(String, i32, Option<f64>, bool)> = Vec::new();
@@ -2033,6 +2468,9 @@ pub fn audit_af3_structure_bundle(
         pae_tokens,
         mean_pae_angstrom,
         pae_lt5a_frac,
+        pae_rigid_domains,
+        disulfide_bonds,
+        catalytic_motifs_3d,
         declared_covalent_bonds,
         verified_covalent_bonds,
         covalent_bonds_intact_ok,

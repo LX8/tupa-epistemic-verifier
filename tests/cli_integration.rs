@@ -1550,6 +1550,7 @@ fn test_tev_af3_kinome_afdb_v6_and_ipsae2_bundle_cli() {
     assert!(exp_h_out.contains("Enoyl-[acyl-carrier-protein] reductase [NADH]"), "got:\n{}", exp_h_out);
     assert!(exp_h_out.contains("inhA") && exp_h_out.contains("P9WGR1"), "got:\n{}", exp_h_out);
     assert!(exp_h_out.contains("2. ALPHAFOLD CONFIDENCE (pLDDT) & PAE / ipSAE2 RIGIDITY"), "got:\n{}", exp_h_out);
+    assert!(exp_h_out.contains("PAE Rigid Domains") && exp_h_out.contains("D1 A:1-24"), "got:\n{}", exp_h_out);
     assert!(exp_h_out.contains("3. 3D FOLD, DRUGGABLE POCKETS & ALLOSTERIC HOTSPOTS"), "got:\n{}", exp_h_out);
     assert!(exp_h_out.contains("4. PLAIN-ENGLISH TAKEAWAY"), "got:\n{}", exp_h_out);
     assert!(!exp_h_out.contains('…'), "unexpected truncation in tev explain:\n{}", exp_h_out);
@@ -1562,8 +1563,99 @@ fn test_tev_af3_kinome_afdb_v6_and_ipsae2_bundle_cli() {
     let exp_j_out = String::from_utf8_lossy(&exp_j.stdout);
     assert!(exp_j_out.contains("\"uniprotAccession\":\"P9WGR1\""), "got: {}", exp_j_out);
     assert!(exp_j_out.contains("\"gene\":\"inhA\""), "got: {}", exp_j_out);
+    assert!(exp_j_out.contains("\"paeRigidDomains\":[{\"domainIdx\":1,\"chain\":\"A\",\"start1Idx\":1,\"end1Idx\":24,"), "got: {}", exp_j_out);
+    assert!(exp_j_out.contains("\"disulfideBonds\":[]") && exp_j_out.contains("\"catalyticMotifs3d\":[]"), "got: {}", exp_j_out);
     assert!(exp_j_out.contains("\"autoSiblingsLoaded\":[\"AF-P9WGR1-F1-metadata.json\",\"AF-P9WGR1-F1-predicted_aligned_error_v6.json\"]"), "got: {}", exp_j_out);
     assert!(exp_j_out.contains("\"biophysicsDossier\":{"), "got: {}", exp_j_out);
+
+    // 4. Two-domain PAE hinge partitioning + disulfide bridge & 3D Cys-His-Asn catalytic triad detection
+    let dom2_dir = dir.join("afdb_2dom");
+    fs::create_dir_all(&dom2_dir).unwrap();
+    let dom2_cif = dom2_dir.join("AF-TEST2D-F1-model_v6.cif");
+    let dom2_pae = dom2_dir.join("AF-TEST2D-F1-predicted_aligned_error_v6.json");
+    let mut c2 = String::from(
+        "data_AF-TEST2D-F1\n_entry.id AF-TEST2D-F1\n_ma_qa_metric_global.metric_value 92.40\nloop_\n\
+         _atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_comp_id\n\
+         _atom_site.label_asym_id\n_atom_site.label_seq_id\n\
+         _atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n\
+         _atom_site.B_iso_or_equiv\n_atom_site.type_symbol\n_atom_site.pdbx_PDB_model_num\n",
+    );
+    // Pack 50 compact CA residues within 10 A sphere around origin so active site is buried (>= 12 CA neighbors)
+    for k in 0..50usize {
+        let seq = k + 1;
+        let gx = ((k % 5) as f64 - 2.0) * 3.85;
+        let gy = (((k / 5) % 5) as f64 - 2.0) * 3.85;
+        let gz = ((k / 25) as f64) * 3.85 - 2.0;
+        let comp = match seq {
+            6 => "CYS",
+            14 => "CYS",
+            22 => "CYS",
+            31 => "HIS",
+            40 => "ASN",
+            _ => "ALA",
+        };
+        c2.push_str(&format!(
+            "ATOM CA {comp} A {seq} {:.3} {:.3} {:.3} 93.0 C 1\n",
+            gx, gy, gz
+        ));
+    }
+    // Add disulfide pair CYS6(SG) <-> CYS14(SG) at 2.04 A, plus catalytic triad CYS22(SG) - HIS31(ND1/NE2) - ASN40(OD1)
+    c2.push_str(
+        "ATOM SG  CYS A 6  12.000  0.000  0.000 94.0 S 1\n\
+         ATOM SG  CYS A 14 14.040  0.000  0.000 94.0 S 1\n\
+         ATOM SG  CYS A 22  0.000 12.000  0.000 95.0 S 1\n\
+         ATOM ND1 HIS A 31  0.000 15.300  0.000 95.0 N 1\n\
+         ATOM NE2 HIS A 31  0.000 17.400  0.000 95.0 N 1\n\
+         ATOM OD1 ASN A 40  0.000 20.250  0.000 95.0 O 1\n#\n",
+    );
+    fs::write(&dom2_cif, c2).unwrap();
+
+    // 50x50 PAE with Domain 1 = 1..22 (PAE 1.2 A), flexible hinge = 23..28 (PAE 22 A), Domain 2 = 29..50 (PAE 1.3 A)
+    let mut rows2 = Vec::new();
+    for r in 0..50usize {
+        let mut cells = Vec::new();
+        for c in 0..50usize {
+            let v = if r == c {
+                0.2
+            } else if r < 22 && c < 22 {
+                1.2
+            } else if r >= 28 && c >= 28 {
+                1.3
+            } else {
+                22.0
+            };
+            cells.push(format!("{v:.1}"));
+        }
+        rows2.push(format!("[{}]", cells.join(",")));
+    }
+    fs::write(
+        &dom2_pae,
+        format!("[{{\"predicted_aligned_error\":[{}]}}]", rows2.join(",")),
+    )
+    .unwrap();
+
+    let exp2 = Command::new(tev)
+        .args(["explain", dom2_cif.to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev explain 2dom json");
+    let exp2_out = String::from_utf8_lossy(&exp2.stdout);
+    assert!(exp2.status.success(), "2dom explain failed: {}", exp2_out);
+    assert!(
+        exp2_out.contains("\"domainIdx\":1,\"chain\":\"A\",\"start1Idx\":1,\"end1Idx\":22")
+            && exp2_out.contains("\"domainIdx\":2,\"chain\":\"A\",\"start1Idx\":29,\"end1Idx\":50"),
+        "expected 2 PAE rigid domains, got: {}",
+        exp2_out
+    );
+    assert!(
+        exp2_out.contains("\"A:CYS6-CYS14 (2.04 A)\""),
+        "expected disulfide CYS6-CYS14, got: {}",
+        exp2_out
+    );
+    assert!(
+        exp2_out.contains("Cys-protease triad A:CYS22-HIS31-ASN40 (3.30/2.85 A)"),
+        "expected 3D Cys-His-Asn triad without false positive on disulfide CYS6/14, got: {}",
+        exp2_out
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }
