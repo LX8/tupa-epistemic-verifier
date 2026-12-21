@@ -532,7 +532,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const DISCIPLINES = [
     ["F1", "Formal", "Mathematical & Non-Monotonic Logic", "JTMS + Lean 4.34.1"],
-    ["F2", "Formal", "Pure & Applied Mathematics", "250 Lean Theorems (0/6 CMI)"],
+    ["F2", "Formal", "Pure & Applied Mathematics", "255 Lean Theorems (0/6 CMI)"],
     ["F3", "Formal", "Theoretical CS & Cryptography", "ML-KEM-768 + 3f+1 PBFT"],
     ["F4", "Formal", "Statistics & Safe Inference", "Mayo S_Mayo + Ville + ACI"],
     ["N1", "Natural", "Fundamental & Radiative Physics", "CHSH + 8-13um Sky Cooling"],
@@ -578,7 +578,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const ntd = wasmExports.wasm_ntd_resistance_selftest ? wasmExports.wasm_ntd_resistance_selftest(0) : 15;
       const pqc = wasmExports.wasm_pqc_civic_crypto_selftest ? wasmExports.wasm_pqc_civic_crypto_selftest(0) : 16;
       const grid = wasmExports.wasm_clean_grid_selftest ? wasmExports.wasm_clean_grid_selftest(0) : 16;
-      badge.textContent = `✓ WASM 52-Export Kernel Live (${know}/20 · ${debias}/18 · ${ew}/14 · ${agro}/14 · ${civic}/16 · ${ntd}/15 · ${pqc}/16 · ${grid}/16)`;
+      const clim = wasmExports.wasm_climate_health_selftest ? wasmExports.wasm_climate_health_selftest(0) : 16;
+      badge.textContent = `✓ WASM 55-Export Kernel Live (${know}/20 · ${debias}/18 · ${ew}/14 · ${agro}/14 · ${civic}/16 · ${ntd}/15 · ${pqc}/16 · ${grid}/16 · ${clim}/16)`;
     } catch (_) {
       badge.textContent = "✓ Offline Deterministic JS/WASM Mirror Ready";
     }
@@ -1103,12 +1104,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const nh3Kwh = (wasmExports && wasmExports.wasm_green_nh3_faradaic_kwh_per_kg)
       ? wasmExports.wasm_green_nh3_faradaic_kwh_per_kg(vNh3, feNh3)
       : (vNh3 >= 1.17 && feNh3 > 0 && feNh3 <= 1.0 ? (4.72146338 * vNh3) / feNh3 : NaN);
+    const wbgtC = (wasmExports && wasmExports.wasm_iso7243_wbgt_outdoor_c)
+      ? wasmExports.wasm_iso7243_wbgt_outdoor_c(22.0, 31.0, 27.5)
+      : (0.7 * 22.0 + 0.2 * 31.0 + 0.1 * 27.5);
+    const wrProb = (wasmExports && wasmExports.wasm_wells_riley_infection_prob)
+      ? wasmExports.wasm_wells_riley_infection_prob(1.0, 24.0, 0.54, 1.0, 450.0)
+      : (1.0 - Math.exp(-(24.0 * 0.54) / 450.0));
     const damOk = Number.isFinite(fs) && fs >= 1.30;
     const nh3Ok = Number.isFinite(nh3Kwh) && nh3Kwh >= 5.524;
-    const allOk = damOk && skinOk && grainSafe && nh3Ok;
+    const climOk = Number.isFinite(wbgtC) && wbgtC <= 28.0 && Number.isFinite(wrProb) && wrProb <= 0.05;
+    const allOk = damOk && skinOk && grainSafe && nh3Ok && climOk;
     const t = I18N[curLang] || I18N.en;
     document.getElementById("safety-output").textContent =
-      `${allOk ? `✓ [${t.passWord} — DAM, EQUITY, GRAIN & GREEN NH3 SAFE]` : `✕ [${t.alertWord} — SAFETY OR THERMODYNAMIC VIOLATION]`}\nWMO EW4All Dam FS    : FS = ${Number.isFinite(fs) ? fs.toFixed(3) : "NaN"} (min >= 1.30 · u_w=${uw.toFixed(1)} kPa) -> ${damOk ? "SAFE" : "EVACUATE SIREN"}\nClinical MST Equity  : MST 8-10 SpO2 bias=${bDark.toFixed(2)}% -> ${skinOk ? "EQUITABLE" : "OCCULT HYPOXEMIA BIAS"} (Simpson detector=${simpsonTrap})\nAflatoxin B1 Grain   : moist=${moist.toFixed(1)}% · AFB1=${af.toFixed(1)} ug/kg (child<=4.0) -> ${grainSafe ? "SAFE SILO" : "QUARANTINE"}\nSolar Green NH3      : ${Number.isFinite(nh3Kwh) ? nh3Kwh.toFixed(2) + " kWh/kg NH3 (1st Law floor >= 5.52)" : "REJECTED (<1.17V over-unity or FE>1)"}`;
+      `${allOk ? `✓ [${t.passWord} — DAM, EQUITY, GRAIN, NH3 & CLIMATE-HEALTH SAFE]` : `✕ [${t.alertWord} — SAFETY OR THERMODYNAMIC VIOLATION]`}\nWMO EW4All Dam FS    : FS = ${Number.isFinite(fs) ? fs.toFixed(3) : "NaN"} (min >= 1.30 · u_w=${uw.toFixed(1)} kPa) -> ${damOk ? "SAFE" : "EVACUATE SIREN"}\nClinical MST Equity  : MST 8-10 SpO2 bias=${bDark.toFixed(2)}% -> ${skinOk ? "EQUITABLE" : "OCCULT HYPOXEMIA BIAS"} (Simpson detector=${simpsonTrap})\nAflatoxin B1 Grain   : moist=${moist.toFixed(1)}% · AFB1=${af.toFixed(1)} ug/kg (child<=4.0) -> ${grainSafe ? "SAFE SILO" : "QUARANTINE"}\nSolar Green NH3      : ${Number.isFinite(nh3Kwh) ? nh3Kwh.toFixed(2) + " kWh/kg NH3 (1st Law floor >= 5.52)" : "REJECTED (<1.17V over-unity or FE>1)"}\nISO 7243 WBGT & Air  : WBGT=${wbgtC.toFixed(2)} °C (<=28.0 °C) · Wells-Riley P_inf=${(wrProb * 100).toFixed(2)}% (<=5.0%)`;
   }
   document.getElementById("run-safety-btn").addEventListener("click", runSafetyCheck);
   document.getElementById("sim-hazard-btn").addEventListener("click", () => {

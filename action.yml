@@ -3,14 +3,14 @@
 
 name: 'Tupã Epistemic Verifier'
 author: 'Lx8 Labs'
-description: 'Zero-dependency Rust verifier: Lean 4 locks, AF3/v6, PQC, 48V Grid, NTDs & 368/368 checks.'
+description: 'Zero-dependency Rust verifier: Lean 4 locks, AF3/v6, Climate, 48V Grid, PQC & 385/385 checks.'
 branding:
   icon: 'shield'
   color: 'blue'
 
 inputs:
   mode:
-    description: 'Verification mode: audit-lean-project, audit-lean, audit-lean-statement, audit-cmi-statement, audit-assembly, audit-alphafold, audit-knowledge, audit-bioacoustics, audit-pwa, audit-bias, audit-ew4all, audit-agro, audit-civic, audit-ntd, audit-pqc, audit-grid, or verify-verifiers'
+    description: 'Verification mode: audit-lean-project, audit-lean, audit-lean-statement, audit-cmi-statement, audit-assembly, audit-alphafold, audit-knowledge, audit-bioacoustics, audit-pwa, audit-bias, audit-ew4all, audit-agro, audit-civic, audit-ntd, audit-pqc, audit-grid, audit-climate, or verify-verifiers'
     required: false
     default: 'audit-lean-project'
   target:
@@ -164,7 +164,7 @@ runs:
               CMD+=("--json")
             fi
             ;;
-          audit-knowledge|audit-bioacoustics|audit-bias|audit-ew4all|audit-agro|audit-civic|audit-ntd|audit-pqc|audit-grid)
+          audit-knowledge|audit-bioacoustics|audit-bias|audit-ew4all|audit-agro|audit-civic|audit-ntd|audit-pqc|audit-grid|audit-climate)
             if [ -n "$INPUT_TARGET" ] && [ "$INPUT_TARGET" != "." ]; then
               CMD+=("$INPUT_MODE" "$INPUT_TARGET")
             else

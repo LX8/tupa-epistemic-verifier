@@ -3,7 +3,7 @@
   "file": "UniversalKnowledgeAndHumanity.lean",
   "toolchain": "leanprover/lean4:v4.34.1",
   "lean_version": "Lean (version 4.34.1, x86_64-apple-darwin24.6.0, commit 5045d0056413266e57c625dcd7c365b10e377c52, Release)",
-  "file_sha256": "118c38d15ce0fb0dc5f155fa4d9141b5c9fd464a81b3f9103552a8eb8a6c990f",
+  "file_sha256": "876ef9aa19f8ff3f08e78a5b3487505024c7b882fd0d2e091aba26336111a027",
   "mathlib_dependency": false,
   "exit_code": 0,
   "sorry_warnings": 0,
@@ -58,8 +58,13 @@
     "carnot_heatpump_and_cooler_second_law_witness",
     "lifepo4_subzero_charge_and_voltage_window_safety",
     "microgrid_n_minus_one_reserve_covers_critical_load",
-    "dc_cable_voltage_drop_and_clean_grid_sovereignty_firewall"
+    "dc_cable_voltage_drop_and_clean_grid_sovereignty_firewall",
+    "iso7243_wbgt_convex_combination_and_lethal_wetbulb_stop",
+    "wells_riley_ventilation_doubling_reduces_quanta_dose",
+    "who_drinking_water_zero_ecoli_and_chemical_safety_gate",
+    "ocean_acidification_ph_drop_strictly_amplifies_acidity_witness",
+    "climate_health_public_advisory_nonsuppressible_firewall"
   ],
-  "verified_at_utc": "2026-12-21T16:14:05Z",
-  "scope": "50 exact algebraic, combinatorial, domain-demarcation, scientific de-biasing, WMO EW4All civil/water-safety, cold-chain-free CRISPR/Aflatoxin/Solar-NH3, Civic MES/Archival/UNESCO SLM-Tutor, NTD Drug-Resistance ddG / Global-South CRISPR Guide, Post-Quantum NIST FIPS 203 ML-KEM / Shamir M31, and Clean-Energy 48V LiFePO4 / Shockley-Queisser / Carnot Microgrid theorems mirroring Engines #11-#20 (`src/knowledge_domains.rs`, `src/bioacoustics.rs`, `src/pwa_bundle.rs`, `src/bias_audit.rs`, `src/ew4all_safety.rs`, `src/agro_crispr.rs`, `src/civic_tutor.rs`, `src/ntd_resistance.rs`, `src/pqc_civic_crypto.rs`, `src/clean_grid.rs`) and `tupa-eco-house` (`src/rural_clinic.rs`): 0 sorry, 0 custom axioms."
+  "verified_at_utc": "2026-12-21T16:32:20Z",
+  "scope": "55 exact algebraic, combinatorial, domain-demarcation, scientific de-biasing, WMO EW4All civil/water-safety, cold-chain-free CRISPR/Aflatoxin/Solar-NH3, Civic MES/Archival/UNESCO SLM-Tutor, NTD Drug-Resistance ddG / Global-South CRISPR Guide, Post-Quantum NIST FIPS 203 ML-KEM / Shamir M31, Clean-Energy 48V LiFePO4 / Shockley-Queisser / Carnot Microgrid, and Climate-Health WHO 2021 Air/Wells-Riley / ISO 7243 WBGT / WHO GDWQ Water / Ocean pH theorems mirroring Engines #11-#21 (`src/knowledge_domains.rs`, `src/bioacoustics.rs`, `src/pwa_bundle.rs`, `src/bias_audit.rs`, `src/ew4all_safety.rs`, `src/agro_crispr.rs`, `src/civic_tutor.rs`, `src/ntd_resistance.rs`, `src/pqc_civic_crypto.rs`, `src/clean_grid.rs`, `src/climate_health.rs`) and `tupa-eco-house` (`src/rural_clinic.rs`): 0 sorry, 0 custom axioms."
 }

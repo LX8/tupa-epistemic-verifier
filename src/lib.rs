@@ -33,6 +33,7 @@ pub mod ew4all_safety;
 pub mod family_proofs;
 pub mod humanity_lean4;
 pub mod clean_grid;
+pub mod climate_health;
 pub mod knowledge_domains;
 pub mod membrane;
 pub mod meta_verifier;
@@ -50,6 +51,7 @@ pub use bias_audit::*;
 pub use bioacoustics::*;
 pub use civic_tutor::*;
 pub use clean_grid::*;
+pub use climate_health::*;
 pub use electrostatics::*;
 pub use ew4all_safety::*;
 pub use family_proofs::*;
@@ -3540,6 +3542,41 @@ pub extern "C" fn wasm_lifepo4_dc_cable_safe(
     )
 }
 
+/// 53rd WebAssembly C-ABI export: runs the 16-mutant Atmospheric Air (`WHO 2021` + `Wells-Riley`),
+/// `ISO 7243 WBGT` Heat-Stress, `WHO GDWQ` Drinking-Water & Ocean Acidification severe-testing battery.
+/// Returns `16` (`S_Mayo = 1.0000`) on clean pass, or `-1` fail-closed if sabotaged.
+#[no_mangle]
+pub extern "C" fn wasm_climate_health_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_climate_health_severe_testing_battery();
+    if !rep.all_ok || rep.mutants_killed != rep.mutants_total {
+        return -1;
+    }
+    rep.mutants_killed as i32
+}
+
+/// 54th WebAssembly C-ABI export: exact `ISO 7243` outdoor Wet-Bulb Globe Temperature
+/// `WBGT = 0.7 * T_nw + 0.2 * T_g + 0.1 * T_a` (°C), or `NaN` fail-closed on psychrometric spoof (`T_nw > T_a`).
+#[no_mangle]
+pub extern "C" fn wasm_iso7243_wbgt_outdoor_c(t_nw_c: f64, t_g_c: f64, t_a_c: f64) -> f64 {
+    iso7243_wbgt_outdoor_c_scalar(t_nw_c, t_g_c, t_a_c)
+}
+
+/// 55th WebAssembly C-ABI export: exact `Wells–Riley` (1978) airborne infection probability
+/// `P_inf = 1 - exp(-I * q * p * t / Q)` in `[0, 1]`, or `NaN` fail-closed on `Q <= 0` or negative inputs.
+#[no_mangle]
+pub extern "C" fn wasm_wells_riley_infection_prob(
+    infectious_i: f64,
+    quanta_q: f64,
+    breath_p_m3h: f64,
+    hours_t: f64,
+    vent_q_m3h: f64,
+) -> f64 {
+    wells_riley_infection_prob_scalar(infectious_i, quanta_q, breath_p_m3h, hours_t, vent_q_m3h)
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4397,5 +4434,11 @@ mod physics_2026_tests {
         assert_eq!(wasm_lifepo4_dc_cable_safe(3300, 245, 40_000, 51.2, 80.0, 6.0, 25.0), 1);
         assert_eq!(wasm_lifepo4_dc_cable_safe(3300, -40, 25_000, 51.2, 80.0, 6.0, 25.0), 0);
         assert_eq!(wasm_lifepo4_dc_cable_safe(3300, 245, 40_000, 51.2, 80.0, 15.0, 10.0), 0);
+        assert_eq!(wasm_climate_health_selftest(0), 16);
+        assert_eq!(wasm_climate_health_selftest(1), -1);
+        assert!((wasm_iso7243_wbgt_outdoor_c(22.0, 31.0, 27.5) - 24.35).abs() < 1.0e-12);
+        assert!(wasm_iso7243_wbgt_outdoor_c(30.0, 32.0, 27.0).is_nan());
+        assert!((wasm_wells_riley_infection_prob(1.0, 24.0, 0.54, 1.0, 450.0) - 0.028388).abs() < 1.0e-4);
+        assert!(wasm_wells_riley_infection_prob(1.0, 24.0, 0.54, 1.0, 0.0).is_nan());
     }
 }

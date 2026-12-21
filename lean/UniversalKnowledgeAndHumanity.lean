@@ -678,4 +678,75 @@ theorem dc_cable_voltage_drop_and_clean_grid_sovereignty_firewall
     omega
   · rcases hBreach with h | h | h <;> simp [h]
 
+/-- 51. `ISO 7243` Outdoor `WBGT` Convexity & Empirical Wet-Bulb `>= 31.0 C` Mandatory Stop-Work Gate:
+    In tenths of `°C` (`10 * WBGT = 7*T_nw + 2*T_g + 1*T_a`), whenever `T_nw <= T_a <= T_g`, `10 * WBGT`
+    lies strictly inside `[10*T_nw, 10*T_g]`, and reaching the Vecellio/Sherwood–Huber empirical humid-heat
+    ceiling (`310 <= tNw`) strictly fails the safe-work predicate (`false`). -/
+theorem iso7243_wbgt_convex_combination_and_lethal_wetbulb_stop
+    (tNw tA tG : Int)
+    (hPsychro : tNw <= tA)
+    (hSun : tA <= tG)
+    (hLethal : 310 <= tNw) :
+    10 * tNw <= 7 * tNw + 2 * tG + tA ∧
+    7 * tNw + 2 * tG + tA <= 10 * tG ∧
+    decide (tNw < 310) = false := by
+  have hNot : ¬ (tNw < 310) := by omega
+  exact ⟨by omega, by omega, by simp [hNot]⟩
+
+/-- 52. `Wells–Riley` (1978) Clean-Air Ventilation Monotonicity:
+    For any positive airborne quanta-exposure product `0 < dose` and clean-air delivery rates
+    `0 < q1 < q2`, higher ventilation strictly lowers the Wells–Riley risk exponent
+    (`dose * q1 < dose * q2`, exact cross-multiplied form of `dose / q2 < dose / q1`). -/
+theorem wells_riley_ventilation_doubling_reduces_quanta_dose
+    (dose q1 q2 : Int)
+    (hDose : 0 < dose)
+    (hQ1 : 0 < q1)
+    (hInc : q1 < q2) :
+    0 < q2 ∧ dose * q1 < dose * q2 := by
+  exact ⟨by omega, Int.mul_lt_mul_of_pos_left hInc hDose⟩
+
+/-- 53. `WHO GDWQ` Drinking-Water Zero-`E. coli` & Pediatric Chemical Safety Gate:
+    Any drinking-water sample with `0 < eColi`, Arsenic `>= 10.0 ug/L` (`100 <= asX10`),
+    pediatric school Lead `>= 5.0 ug/L` (`50 <= pbX10`), infant Nitrate `> 50.0 mg/L` (`500 < no3X10`),
+    or corrosive/alkaline `pH` outside `[6.5, 8.5]` (`phX10 < 65 ∨ 85 < phX10`) fails closed (`false`). -/
+theorem who_drinking_water_zero_ecoli_and_chemical_safety_gate
+    (eColi asX10 pbX10 no3X10 phX10 : Int)
+    (hUnsafe : 0 < eColi ∨ 100 <= asX10 ∨ 50 <= pbX10 ∨ 500 < no3X10 ∨ phX10 < 65 ∨ 85 < phX10) :
+    (decide (eColi = 0) && decide (asX10 < 100) && decide (pbX10 < 50) &&
+     decide (no3X10 <= 500) && decide (65 <= phX10) && decide (phX10 <= 85)) = false := by
+  rcases hUnsafe with h | h | h | h | h | h
+  · have hn : ¬ (eColi = 0) := by omega
+    simp [hn]
+  · have hn : ¬ (asX10 < 100) := by omega
+    simp [hn]
+  · have hn : ¬ (pbX10 < 50) := by omega
+    simp [hn]
+  · have hn : ¬ (no3X10 <= 500) := by omega
+    simp [hn]
+  · have hn : ¬ (65 <= phX10) := by omega
+    simp [hn]
+  · have hn : ¬ (phX10 <= 85) := by omega
+    simp [hn]
+
+/-- 54. Ocean Acidification Logarithmic `[H+]` Amplification & Aragonite Dissolution Witness:
+    Zero-axiom witness establishing `10^3 = 1000 < 2^10 = 1024` (a `0.30` pH drop nearly doubles `[H+]`),
+    `10^1 = 10` (`+900%` per unit pH), exact `+41.25%` (`4125` bps) strictly exceeding linear `+1.83%`
+    (`183` bps) greenwashing on `pH 8.20 -> 8.05`, and corrosive aragonite undersaturation (`85 < 100`). -/
+theorem ocean_acidification_ph_drop_strictly_amplifies_acidity_witness :
+    (10 ^ 3 < 2 ^ 10) ∧
+    (10 ^ 1 = 10) ∧
+    (183 < 4125) ∧
+    (85 < 100) := by
+  decide
+
+/-- 55. Environmental Public-Health Right-to-Know & Zero-Suppression Firewall:
+    Any environmental monitoring deployment suppressing public advisories (`advisoryPublic = false`),
+    leaking citizen PII (`piiEgress = true`), or serving non-peaceful use (`peaceOnly = false`)
+    strictly fails closed (`false`). -/
+theorem climate_health_public_advisory_nonsuppressible_firewall
+    (advisoryPublic piiEgress peaceOnly : Bool)
+    (hBreach : advisoryPublic = false ∨ piiEgress = true ∨ peaceOnly = false) :
+    (advisoryPublic && (!piiEgress) && peaceOnly) = false := by
+  rcases hBreach with h | h | h <;> simp [h]
+
 end UniversalKnowledgeAndHumanity

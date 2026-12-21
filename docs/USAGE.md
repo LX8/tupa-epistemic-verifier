@@ -1,22 +1,23 @@
 # Usage & API Guide (`tev` / `tupa-epistemic-verifier v0.21.0`)
 
-`tupa-epistemic-verifier` (short 3-letter binary: **`tev`**) builds cleanly with zero external crates (`[dependencies]` is empty, `0` `unsafe`) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (`52/52` stable `extern "C"` WebAssembly exports, `<400 KiB` gzipped via `--profile wasm-release`), ships a reusable GitHub Action ([`action.yml`](../action.yml)), a 6-language 8-tab offline Science & Mother-Tongue PWA (`tev pwa`), an Open Tropical University Kit (`tev ntd --export-kit`), and a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `250/250` kernel-checked theorems across `9` modules, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`). For a side-by-side comparison with Lean 4, see [TUPA_VS_LEAN4.md](./TUPA_VS_LEAN4.md).
+`tupa-epistemic-verifier` (short 3-letter binary: **`tev`**) builds cleanly with zero external crates (`[dependencies]` is empty, `0` `unsafe`) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (`55/55` stable `extern "C"` WebAssembly exports, `<400 KiB` gzipped via `--profile wasm-release`), ships a reusable GitHub Action ([`action.yml`](../action.yml)), a 6-language 8-tab offline Science & Mother-Tongue PWA (`tev pwa`), an Open Tropical University Kit (`tev ntd --export-kit`), and a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `255/255` kernel-checked theorems across `9` modules, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`). For a side-by-side comparison with Lean 4, see [TUPA_VS_LEAN4.md](./TUPA_VS_LEAN4.md).
 
 ## 1. Everyday Short Commands (`tev`) & Full CLI Quickstart
 
 ```bash
-# Run full deterministic release test suite (77/77 unit + WASM + CLI + Lean Lake receipt tests)
+# Run full deterministic release test suite (78/78 unit + WASM + CLI + Lean Lake receipt tests)
 cargo test --release
 
 # Plain-English tour, Contraponto emblem & unified executive dashboard
 tev why                                         # why `tev` is trusted & how Tupã Science + Uirapuru work
-tev status --json                               # unified 20-engine, 250-theorem Lean & brief dashboard
+tev status --json                               # unified 21-engine, 255-theorem Lean & brief dashboard
 
-# Run the 20-engine adversarial meta-verifier (368/368 mutants killed, S_Mayo = 1.0000)
+# Run the 21-engine adversarial meta-verifier (385/385 mutants killed, S_Mayo = 1.0000)
 tev check --json                                # alias for `tupa-epistemic-verifier verify-verifiers --json`
 
-# All 27 Knowledge Disciplines (0 out-of-scope), Clean-Grid, PQC/Shamir, NTDs, Civic/Tutor, Agro-CRISPR, De-Biasing, EW4All & PWA
+# All 27 Knowledge Disciplines (0 out-of-scope), Climate-Health, Clean-Grid, PQC/Shamir, NTDs, Civic/Tutor, Agro-CRISPR, De-Biasing, EW4All & PWA
 tev knowledge --json                            # 27/27 disciplines in-scope + PAD + Contraponto/Euclid + CARE
+tev climate [env.json] --json                   # WHO Air/Water, Wells-Riley, ISO 7243 WBGT & ocean pH
 tev grid [microgrid.json] --json                # 48V LiFePO4, Shockley-Queisser PV, Carnot COP & N-1 grid
 tev pqc [vault.json] --json                     # NIST FIPS 203 ML-KEM & Shamir GF(2^31-1) zero-escrow vault
 tev ntd [assay.json] --json                     # NTD drug-resistance ddG (Boltzmann IC50) & Global-South CRISPR guide

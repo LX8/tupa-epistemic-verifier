@@ -671,6 +671,25 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         ),
     };
 
+    // 21. Atmospheric Air (WHO 2021 + Wells-Riley), ISO 7243 WBGT Heat-Stress, WHO Water & Ocean pH Verifier
+    let clim_rep = crate::run_climate_health_severe_testing_battery();
+    let e_clim = VerifierMetaAuditEntry {
+        verifier_id: "climate_health_air_wbgt_water_ocean",
+        title: "Climate-Health Air (WHO/Wells-Riley), ISO 7243 WBGT, WHO Water & Ocean pH Verifier",
+        positive_control_ok: clim_rep.all_ok && clim_rep.positive_control.passed,
+        mutants_killed: clim_rep.mutants_killed,
+        mutants_total: clim_rep.mutants_total,
+        passed: clim_rep.all_ok && clim_rep.mutants_killed == clim_rep.mutants_total,
+        summary: format!(
+            "WHO 2021 air + Wells-Riley ({:.2}%), ISO 7243 WBGT ({:.2} C) & >=31 C stop-work, WHO 0-E.coli/Pb/As/NO3 water & exact ocean [H+] ({:+.1}%); {}/{} traps killed.",
+            clim_rep.positive_control.wells_riley_exact_prob * 100.0,
+            clim_rep.positive_control.wbgt_outdoor_c,
+            clim_rep.positive_control.ocean_exact_acidity_increase_pct,
+            clim_rep.mutants_killed,
+            clim_rep.mutants_total
+        ),
+    };
+
     let verifiers = vec![
         e_cmi,
         e_struct,
@@ -692,6 +711,7 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         e_ntd,
         e_pqc,
         e_grid,
+        e_clim,
     ];
     let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
     let verifiers_total = verifiers.len();
@@ -794,11 +814,11 @@ mod tests {
     #[test]
     fn test_meta_verifier_kills_all_adversarial_mutants() {
         let rep = run_verify_verifiers_meta_audit();
-        assert!(rep.all_verifiers_ok, "all 20 verifiers must pass meta-audit: {:?}", rep.verifiers);
-        assert_eq!(rep.verifiers_passed, 20);
-        assert_eq!(rep.verifiers_total, 20);
+        assert!(rep.all_verifiers_ok, "all 21 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 21);
+        assert_eq!(rep.verifiers_total, 21);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert_eq!(rep.mutants_total, 368, "expected 368 mutants, got {}", rep.mutants_total);
+        assert_eq!(rep.mutants_total, 385, "expected 385 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);
