@@ -6,7 +6,7 @@ tupa-epistemic-verifier — Universal Human Knowledge Constitution, Global-South
 Ecoacoustics & World-Music Polyrhythm Invariants (Pure Lean 4.34.1, zero Mathlib).
 Scope: Machine-checks 12 exact algebraic, combinatorial, and domain-demarcation theorems mirroring
 Engines #11–#13 (`src/knowledge_domains.rs`, `src/bioacoustics.rs`, `src/pwa_bundle.rs`) and
-companion `tupa-eco-house` (`src/rural_clinic.rs`):
+standalone rural-clinic clean-energy & water verification:
   1. Lx8 Labs Zero-Out-Of-Scope Research Constitution across all 27 sub-disciplines
   2. Mandal et al. (2018) 8-13 um Passive Daytime Radiative Sky Cooling sub-ambient net balance
   3. Fe-biochar pre-breakthrough Arsenic (< 10 ug/L WHO) mass-balance safety bound

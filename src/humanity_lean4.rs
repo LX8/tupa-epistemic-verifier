@@ -136,7 +136,7 @@ theorem brier_skill_beats_climatology (bModel bClim : Nat) (hBetter : bModel < b
     0 < bClim - bModel := by
   omega
 
-/-- 12. Flora-Box M3 / MatterMem H12 Bipolar Hadamard Orthogonality & Exact Norm-Squared 12 (0 axioms). -/
+/-- 12. Flora-Box M3 H12 Bipolar Hadamard Orthogonality & Exact Norm-Squared 12 (0 axioms). -/
 theorem flora_box_hadamard_h12_orthogonal_norm :
     let r0 : List Int := [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
     let r1 : List Int := [1, -1, 1, -1, 1, 1, 1, -1, -1, -1, 1, -1]
@@ -341,7 +341,7 @@ pub fn prove_humanity_environment_suite() -> HumanityEnvironmentReport {
     let c11_ok = b_model < b_clim && (b_clim - b_model) > 0;
     let c11_neg = 9200i128 >= b_clim; // worse-than-climatology mutant rejected
 
-    // 12. Flora-Box M3 / MatterMem H12 Bipolar Hadamard Orthogonality & Norm^2 = 12
+    // 12. Flora-Box M3 H12 Bipolar Hadamard Orthogonality & Norm^2 = 12
     let h12_r0: [i128; 12] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1];
     let h12_r1: [i128; 12] = [1, -1, 1, -1, 1, 1, 1, -1, -1, -1, 1, -1];
     let dot12 = |a: &[i128; 12], b: &[i128; 12]| -> i128 {
@@ -450,7 +450,7 @@ pub fn prove_humanity_environment_suite() -> HumanityEnvironmentReport {
             domain: "Disaster Early Warning",
             title: "BFT 3f+1 Sensor Quorum Safety & Brier Storm Honesty",
             lean_decl_name: "bft_disaster_quorum_honest_overlap",
-            target_project: "Tupan (:8080) & Hybrid Weather",
+            target_project: "Open Disaster Early-Warning & Hybrid Weather",
             exact_i128_ok: c6_ok,
             negative_control_rejected: c6_neg,
             summary: "Exact BFT overlap f+1 > f (vs n=3f split-brain) + 121-pair exact i128 Brier strictness.",
@@ -514,7 +514,7 @@ pub fn prove_humanity_environment_suite() -> HumanityEnvironmentReport {
         HumanityInvariantRecord {
             invariant_id: "flora_box_hadamard_h12_provenance",
             domain: "Food Security & Water",
-            title: "MatterMem H12 Bipolar Hadamard Orthogonality (Norm^2 = 12)",
+            title: "H12 Bipolar Hadamard Orthogonality (Norm^2 = 12)",
             lean_decl_name: "flora_box_hadamard_h12_orthogonal_norm",
             target_project: "Tupã Flora-Box M3 (180-Row Environmental CSV)",
             exact_i128_ok: c12_ok,

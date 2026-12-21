@@ -8,7 +8,7 @@
   "sorry_warnings": 0,
   "custom_axioms": [],
   "file": "HumanityEnvironmentInvariants.lean",
-  "file_sha256": "00875c91d50952214d98c9e4167652bd37a8cd717ddd3ef16a66a85d0e4009bc",
+  "file_sha256": "ac768710dab4767d41e18bb1d14dee4127b06eb5f71533b6db929468e24a9c9e",
   "declarations": [
     "stefan_boltzmann_warming_strict",
     "polar_albedo_drop_increases_absorbed_flux",

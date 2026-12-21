@@ -12,7 +12,7 @@ This directory packages **100% IP-safe, self-contained, review-ready public-good
 
 ## Strict IP & Verification Boundary
 
-1. **Zero Proprietary Lx8 Labs IP:** None of Lx8 Labs's private local-first software engines (`Tupã` Life-OS, `aimem` pro memory/federation engine, `Curupira` security shield, `Tupã Artesão` native IDE, `Uirapuru` events engine, internal frontier hunters, or unpublished private pipelines) is included or referenced.
+1. **Zero Proprietary Lx8 Labs IP:** None of Lx8 Labs's private commercial software engines, internal orchestration pipelines, or closed-source products is included or referenced — only universal open-science proofs and verification harnesses.
 2. **Honest Compiler-Verification Demarcation:**
    - Every **Lean `4.34.1`** positive contribution file in this directory is **locally kernel-compiled (`lean` `4.34.1`, `0` errors, `0` warnings, `0` `sorry`, `0` custom axioms)** and verified by `#print axioms`.
    - Every **adversarial fixture** in `leanprover-lean4/adversarial-fixtures/` is an *intentional planted defect* verifying fail-closed rejection (`10/10` caught, `1/1` clean control accepted, $S_{\mathrm{Mayo}} = 1.0000$).

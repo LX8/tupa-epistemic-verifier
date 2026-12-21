@@ -18,15 +18,15 @@
   "files": {
     "lakefile.toml": "fe718ccc8ff4e7bfe5bcbc779b51fb4af30b9678ad60977524a01b41c249d834",
     "lean-toolchain": "d5edba4e4b8faad9c1baeadb265716d20d03be4d1a2647dc5e35b0c0325bea7b",
-    "HumanityEnvironmentInvariants.lean": "00875c91d50952214d98c9e4167652bd37a8cd717ddd3ef16a66a85d0e4009bc",
-    "TupaFamilyCoreInvariants.lean": "b176646cd0e79579de2436e5612d8f8010aaf74819cd92637adbead4b7d8b42d",
+    "HumanityEnvironmentInvariants.lean": "ac768710dab4767d41e18bb1d14dee4127b06eb5f71533b6db929468e24a9c9e",
+    "TupaFamilyCoreInvariants.lean": "926f0233b02d6d204c5c774260e7865cf0eb35b41961c69faed4a74d3d92b94d",
     "TupaEpistemicCoreInvariants.lean": "c257bea90f9bab52451f6ea268de574663ebd5fd2e9d1fd5223fd93922f763a2",
     "MillenniumFrontierSublemmas.lean": "29379ab2a25a26bf9ce8a45dbd454661e006011a164591d577f0114f5e3002ec",
     "OpenQuestionsPhysicsAndNature.lean": "c8edfb79a56be7013adcb3398af7a0c5af6580678a732264fa56eafa5f742a25",
     "OnlineLearningStatisticalBounds.lean": "4f59dce7076c92e390669f7395a6b29efd0744f6d125e24f7b7db7428a6a1654",
     "SovereignSystemsContainment.lean": "4ffcb6a0e42fc113c4e2a57334797e3c46e270816e15b127ee17e6c57699a063",
     "AlphaFoldCofoldingInvariants.lean": "ea86b83f3bad4789d8d55c838f5e135cdd0a7812bc8303583d7d2254b0da5bd2",
-    "UniversalKnowledgeAndHumanity.lean": "faf32fe5380747f9f630a70ebf37033a356ea026bce2a57fe436e7c193f7d5d2"
+    "UniversalKnowledgeAndHumanity.lean": "7c3e6ecac34ac2723ad023c18a875c96e0304f09b31b8fc6089a282c60f5f3ce"
   },
   "declarations": {
     "HumanityEnvironmentInvariants.lean": [

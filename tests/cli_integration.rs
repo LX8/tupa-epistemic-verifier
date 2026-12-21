@@ -1358,7 +1358,7 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(why_out.contains("▄▄▄▄█▀▀"), "missing Contraponto 180-deg lower ribbon: {}", why_out);
     assert!(why_out.contains("▀█▄▄  ▄██▀▀"), "missing Contraponto central waist: {}", why_out);
     assert!(why_out.contains("5 REASONS PEOPLE TRUST & ENJOY USING `tev`"), "got: {}", why_out);
-    assert!(why_out.contains("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER"), "got: {}", why_out);
+    assert!(why_out.contains("HOW OPEN DISCOVERY, ADVERSARIAL TESTING & PLAIN-ENGLISH PROOFS WORK"), "got: {}", why_out);
     assert!(why_out.contains("453/453 Fake Cheats Caught"), "got: {}", why_out);
     assert!(!why_out.contains('…'), "unexpected truncation in tev why:\n{}", why_out);
 

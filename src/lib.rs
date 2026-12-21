@@ -4098,7 +4098,7 @@ mod family_mesh_audit_tests {
             "armsTotal": 12,
             "directedLearningEdges": 132,
             "collectiveLessonsCount": 13,
-            "vovkArmReliability": {"eta": 1.5, "weights": {"curupira": 0.4, "tupa-science": 0.35, "uirapuru": 0.25}},
+            "vovkArmReliability": {"eta": 1.5, "weights": {"node-alpha": 0.4, "node-beta": 0.35, "node-gamma": 0.25}},
             "zeroPii": true,
             "outboundTransmitted": false,
             "arms": [{"id": "tupa-science", "outboundSignals": {"openCmiSolvedByLx8": 0, "openQuestionsClosed": 0}}],
@@ -4129,10 +4129,10 @@ mod family_mesh_audit_tests {
         assert!(!audit_all_to_all_family_mesh_json(&m_edges).all_invariants_hold);
 
         // Mutant 2b: unnormalized Vovk weights (sum=1.60) and negative weights must fail closed
-        let m_vovk_sum = valid.replace("\"uirapuru\": 0.25", "\"uirapuru\": 0.85");
+        let m_vovk_sum = valid.replace("\"node-gamma\": 0.25", "\"node-gamma\": 0.85");
         assert!(!audit_all_to_all_family_mesh_json(&m_vovk_sum).vovk_weights_normalized_ok);
         assert!(!audit_all_to_all_family_mesh_json(&m_vovk_sum).all_invariants_hold);
-        let m_vovk_neg = valid.replace("\"uirapuru\": 0.25", "\"uirapuru\": -0.25");
+        let m_vovk_neg = valid.replace("\"node-gamma\": 0.25", "\"node-gamma\": -0.25");
         assert!(!audit_all_to_all_family_mesh_json(&m_vovk_neg).vovk_weights_normalized_ok);
 
         // Mutant 3: raw email or token leak must fail closed
@@ -4167,7 +4167,7 @@ mod family_mesh_audit_tests {
         let brief = r#"{
             "schema": "lx8.uirapuru-family-science-brief.v1",
             "canonicalBrand": "Lx8 Labs",
-            "vovkArmReliability": {"eta": 1.5, "weights": {"curupira": 0.5, "tupa-science": 0.5}},
+            "vovkArmReliability": {"eta": 1.5, "weights": {"node-alpha": 0.5, "node-beta": 0.5}},
             "verifiedScienceMilestones": {"trainsGlobalNwpModel": false, "exactI128Certificates": 15},
             "epistemicLocks": {"openCmiSolvedByLx8": 0, "openQuestionsClosed": 0, "speculationFreeze": "0.5/11", "outboundTransmitted": false},
             "zeroPii": true
@@ -4192,7 +4192,7 @@ mod family_mesh_audit_tests {
         assert!(!audit_uirapuru_publicity_brief_json(brief, Some(&m_over)).all_invariants_hold);
 
         // Mutant D: unnormalized Vovk weights in brief
-        let m_vovk = brief.replace("\"tupa-science\": 0.5", "\"tupa-science\": 0.9");
+        let m_vovk = brief.replace("\"node-beta\": 0.5", "\"node-beta\": 0.9");
         assert!(!audit_uirapuru_publicity_brief_json(&m_vovk, Some(camps)).vovk_weights_normalized_ok);
     }
 }

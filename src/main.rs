@@ -4880,7 +4880,7 @@ fn main() {
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
         if json_out {
             println!(
-                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":67,\"lean4ZeroMathlibTheorems\":275,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Tupa Science discovers & routes via Pearl Causal-DAG + Josang (b,d,u,a) + Bayes-UCB\",\"2. tev attacks proofs, 3D molecules & all 27 disciplines offline with 453 planted cheats, Materials/BCS/DFT/Fusion Falsifier, Exact-i128 Frontier Math Certifier, Disaster-Resilience, Maternal/Pediatric, Climate-Health, Clean-Grid, PQC/Shamir, NTD ddG/CRISPR, de-biasing, EW4All, Agro & Civic/Tutor guards\",\"3. Uirapuru enforces Biosphere Cert #144 & Wave DN claim-quality before human storytelling\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":67,\"lean4ZeroMathlibTheorems\":275,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Open Scientific Discovery formulates testable mathematical, biophysical, climate, energy & humanitarian hypotheses\",\"2. tev attacks proofs, 3D molecules & all 27 disciplines offline with 453 planted cheats, Materials/BCS/DFT/Fusion Falsifier, Exact-i128 Frontier Math Certifier, Disaster-Resilience, Maternal/Pediatric, Climate-Health, Clean-Grid, PQC/Shamir, NTD ddG/CRISPR, de-biasing, EW4All, Agro & Civic/Tutor guards\",\"3. Human-Readable Proof Reporting translates SHA-256 receipts & 275 Lean 4.34.1 theorems into clear plain-language explanations with zero proprietary IP and mandatory human review\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
                 meta.all_verifiers_ok,
                 VERSION,
                 meta.verifiers_passed,
@@ -4922,15 +4922,15 @@ fn main() {
             print_report_wrapped(
                 "5. De-Biased, Life-Saving & Strictly Peaceful: Quantum Materials/BCS/DFT/D-T Fusion/Battery falsifier, Exact-i128 Frontier Math Certifier (kissing/Hadamard/BB6/Ramsey), Seismic/Wildfire/Tsunami/Levee guards, Maternal/Neonatal PPH/NICU/Pediatric dosing guards, WHO air/water & ISO 7243 WBGT heat-stress guards, clean-energy 48V LiFePO4/Carnot microgrids, FIPS 203 ML-KEM + Shamir zero-escrow vaults, NTD resistance ddG & CRISPR guides, 6-pillar de-biasing, WMO EW4All, Agro-CRISPR/NH3, Civic MES + SLM-tutor, 8-tab 6-language offline PWA, CARE/Nagoya RO-Crate seals, and 275 Lean 4.34.1 theorems.",
             );
-            print_report_section("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER");
+            print_report_section("HOW OPEN DISCOVERY, ADVERSARIAL TESTING & PLAIN-ENGLISH PROOFS WORK");
             print_report_wrapped(
-                "* Stage 1 — Tupã Science (Discovery + Causal GPS): Models real human & planetary problems (76-card open-cures corpus, 141+ exact-i128 certs) guided by Uirapuru's Pearl Causal-DAG, Josang (b,d,u,a) uncertainty & Bayes-UCB.",
+                "* Stage 1 — Open Scientific Discovery: Formulates falsifiable mathematical, biophysical, climate, clean-energy, and humanitarian hypotheses anchored to primary peer-reviewed literature.",
             );
             print_report_wrapped(
                 "* Stage 2 — `tev` (The Honest Referee): Tries to break every theorem, superconductor/DFT/fusion/battery claim, exact-i128 kissing/Hadamard/BB(6)/Ramsey certificate, 3D/AlphaFold molecule, seismic/wildfire/tsunami plan, maternal/pediatric triage case, climate-health record, 48V microgrid, PQC/Shamir vault, NTD resistance assay, rainforest audio, dam/flood telemetry, CRISPR/grain record, civic budget/tutor lesson & 27-discipline claim with 453 cheats while locking humility (0/6 CMI, 0/155 open-Q, 0.5/11 freeze).",
             );
             print_report_wrapped(
-                "* Stage 3 — Uirapuru (Clear Storyteller & Claim Guard): Translates raw SHA-256 receipts into accessible Contraponto stories while enforcing Biosphere Cert #144, Wave DN claim-quality & `outbound=false` human sign-off.",
+                "* Stage 3 — Human-Readable Proof Reporting: Translates raw SHA-256 receipts and all 275 zero-Mathlib Lean 4.34.1 theorems (`lean/HUMAN_READABLE_PROOFS.md`) into clear plain-language explanations with zero proprietary IP and mandatory human review.",
             );
             print_report_section("TRY 4 FUN 30-SECOND EXPERIMENTS RIGHT NOW");
             print_report_row("tev check      Watch `tev` catch 453/453 planted cheats across 25 engines");

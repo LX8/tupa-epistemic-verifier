@@ -83,7 +83,7 @@ theorem brier_skill_beats_climatology (bModel bClim : Nat) (hBetter : bModel < b
     0 < bClim - bModel := by
   omega
 
-/-- 12. Flora-Box M3 / MatterMem H12 Bipolar Hadamard Orthogonality & Exact Norm-Squared 12 (0 axioms). -/
+/-- 12. Flora-Box M3 H12 Bipolar Hadamard Orthogonality & Exact Norm-Squared 12 (0 axioms). -/
 theorem flora_box_hadamard_h12_orthogonal_norm :
     let r0 : List Int := [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
     let r1 : List Int := [1, -1, 1, -1, 1, 1, 1, -1, -1, -1, 1, -1]

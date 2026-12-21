@@ -2,15 +2,15 @@
 SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
 SPDX-License-Identifier: GPL-3.0-or-later
 
-Tupã Family 6-Arm Core Mathematical Invariants (Pure Lean 4.34.1 Core, Zero Mathlib).
-Constructively machine-checks the algebraic & finite-enumeration invariants applied
-across all 6 Tupã Family arms:
-  Arm 1 (Tupan :8080)       : BFT 3f+1 quorum overlap, K12=132 directed mesh, Brier strictness
-  Arm 2 (Uirapuru :8087)    : IPD Grim-Trigger dominance, Arrow/founder non-outbound gate
-  Arm 3 (MatterMem Rust)    : Eigen fidelity threshold vs catastrophe, Mackay Euler=2, 61+3=64
-  Arm 4 (Curupira & Epistemic Verifier): Exhaustive 16-case CHSH LHV |S|<=2, SM 4-channel gauge anomaly=0, quark charges
-  Arm 5 (Weather & Astro)   : Stefan-Boltzmann exact quartic factorization, DESI CPL z_x=13/37, Snowball 32%
-  Arm 6 (millennium-lab)    : Leray dissipation sign, YM AF vs Abelian sign, Hodge K3/cubic (24/27)
+Universal 6-Category Core Mathematical Invariants (Pure Lean 4.34.1 Core, Zero Mathlib).
+Constructively machine-checks exact algebraic & finite-enumeration invariants across
+6 open scientific & engineering domains:
+  Category 1 (Consensus & Scoring)   : BFT 3f+1 quorum overlap, K12=132 complete directed graph, Brier strictness
+  Category 2 (Social Choice)         : IPD Grim-Trigger dominance, Arrow/human sign-off non-outbound gate
+  Category 3 (Information & Biology) : Eigen fidelity threshold vs catastrophe, Mackay Euler=2, 61+3=64
+  Category 4 (Quantum & Gauge)       : Exhaustive 16-case CHSH LHV |S|<=2, SM 4-channel gauge anomaly=0, quark charges
+  Category 5 (Weather & Cosmology)   : Stefan-Boltzmann exact quartic factorization, DESI CPL z_x=13/37, Snowball 32%
+  Category 6 (Millennium Algebra)    : Leray dissipation sign, YM AF vs Abelian sign, Hodge K3/cubic (24/27)
 
 Strict epistemic lock: Open Clay Millennium Problems remain 0/6 solved and catalogued
 open questions remain 0/155 closed; every theorem here is an exact finite/algebraic invariant.
@@ -19,7 +19,7 @@ open questions remain 0/155 closed; every theorem here is an exact finite/algebr
 namespace TupaFamilyCore
 
 -- =========================================================================
--- ARM 1: Tupan (:8080) — BFT Quorum Safety, K12 Mesh & Brier Proper Scoring
+-- CATEGORY 1: BFT Quorum Safety, Complete Directed Graph & Brier Proper Scoring
 -- =========================================================================
 
 /-- 1. Exact BFT quorum intersection: n = 3f + 1, q = 2f + 1 => overlap = f + 1 > f. -/
@@ -27,7 +27,7 @@ theorem bft_quorum_overlap_exact (f : Nat) :
     2 * (2 * f + 1) - (3 * f + 1) = f + 1 ∧ f < 2 * (2 * f + 1) - (3 * f + 1) := by
   omega
 
-/-- 2. Complete directed K_12 Tupã Family learning mesh has exactly 132 directed edges. -/
+/-- 2. Complete directed graph K_12 on 12 nodes has exactly 132 directed edges. -/
 theorem k12_directed_mesh_edges : 12 * (12 - 1) = 132 := by
   rfl
 
@@ -50,7 +50,7 @@ theorem brier_proper_scoring_strict (d p q : Int) (hd : 0 < d) :
       simp
 
 -- =========================================================================
--- ARM 2: Uirapuru (:8087) — IPD Reciprocity & Calibration Threshold
+-- CATEGORY 2: Social Choice — IPD Reciprocity & Calibration Threshold
 -- =========================================================================
 
 /-- 4. Exact scaled IPD Grim-Trigger cooperation dominance (T=5, R=3, P=1, delta=85/100):
@@ -60,7 +60,7 @@ theorem ipd_grim_trigger_dominance_exact :
   omega
 
 -- =========================================================================
--- ARM 3: MatterMem (Rust) — Eigen Fidelity, Mackay Euler & Genetic Code
+-- CATEGORY 3: Information & Biology — Eigen Fidelity, Mackay Euler & Genetic Code
 -- =========================================================================
 
 /-- 5. Eigen error threshold (L=10, sigma=10): q=9/10 survives (9^10*10 > 10^10),
@@ -78,7 +78,7 @@ theorem genetic_code_partition_exact : 61 + 3 = 4 ^ 3 := by
   rfl
 
 -- =========================================================================
--- ARM 4: Curupira & Epistemic Verifier — Exhaustive CHSH LHV & SM 4-Channel Gauge Anomaly
+-- CATEGORY 4: Quantum & Gauge — Exhaustive CHSH LHV & SM 4-Channel Gauge Anomaly
 -- =========================================================================
 
 /-- 8. Exhaustive 16-assignment CHSH local-hidden-variable bound:

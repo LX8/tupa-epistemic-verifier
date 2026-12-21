@@ -26,20 +26,20 @@ jobs:
         uses: fsfe/reuse-action@v5
       - name: Validate codemeta.json syntax
         run: jq empty codemeta.json
-      - name: Verify Unicode OPSEC zero-leak boundary
+      - name: Verify Unicode OPSEC & Company IP zero-leak boundary
         run: |
           python3 -c '
           import pathlib, re, sys
-          pat = re.compile(r"pharos|24502868|science-against-authoritarianism|\u00f1amandu|nhamandu|namandu", re.I)
+          pat = re.compile(r"pharos|24502868|science-against-authoritarianism|\u00f1amandu|nhamandu|namandu|mattermem|curupira|morphic.?swarm|aimem-os|tupa-lx8|tupa-eco-house|tupa-artesao|pearl.?causal-dag|bayes-ucb|biosphere.?cert|wave.?dn|:8080|:8087|vovk_bft|provenance_proofs|\baegis\b|life-os|artes\u00e3o", re.I)
           hits = []
           for p in pathlib.Path(".").rglob("*"):
-              if any(x in {".git", "target", ".lake"} for x in p.parts) or not p.is_file(): continue
+              if any(x in {".git", "target", ".lake", ".claude"} for x in p.parts) or not p.is_file(): continue
               if p.name == "ci.yml": continue
-              if p.suffix in {".rs",".lean",".md",".json",".toml",".yml",".yaml",".txt",".cff",".bib"}:
+              if p.suffix in {".rs",".lean",".md",".json",".toml",".yml",".yaml",".txt",".cff",".bib",".html",".js"}:
                   if pat.search(p.read_text(encoding="utf-8", errors="ignore")):
                       hits.append(str(p))
-          assert not hits, f"OPSEC leak in public repo: {hits}"
-          print("Unicode OPSEC zero-leak check: PASS (0 hits)")
+          assert not hits, f"OPSEC / Company IP leak in public repo: {hits}"
+          print("Unicode OPSEC & Company IP zero-leak check: PASS (0 hits)")
           '
       - name: Run release unit, manifest-parity, and severe-testing mutant suite
         env:

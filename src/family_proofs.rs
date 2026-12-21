@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Zero-dependency exact `i128` software proof suite for all computable mathematical,
-//! algorithmic, physical, and governance findings across the 6 Tupã Family categories.
+//! algorithmic, physical, and governance invariants across 6 universal open-science categories.
 //!
 //! Strict epistemic lock: every proof here verifies an exact finite/algebraic identity
 //! or exhaustive finite enumeration paired with fail-closed negative-control mutants.
@@ -43,7 +43,7 @@ pub struct FamilyFindingsProofReport {
     pub elapsed_ms: f64,
 }
 
-/// Category 1: Distributed Consensus, BFT Quorum Safety, K12 Graph & Exact Brier Proper Scoring -> Tupan
+/// Category 1: Distributed Consensus, BFT Quorum Safety, Complete Directed Graph & Exact Brier Proper Scoring
 pub fn prove_distributed_consensus_bft_vovk() -> CategoryProofRecord {
     // 1. Exact Byzantine quorum overlap: n = 3f + 1, q = 2f + 1 => 2q - n = f + 1 > f (for f = 1..=8)
     let mut bft_ok = true;
@@ -90,15 +90,15 @@ pub fn prove_distributed_consensus_bft_vovk() -> CategoryProofRecord {
     let passed = checks.iter().filter(|&&x| x).count();
     CategoryProofRecord {
         category_id: "distributed_consensus_bft_vovk",
-        category_title: "Distributed Consensus, K12 Mesh & Proper-Scoring Routing",
-        target_arm: "Tupan (:8080)",
-        target_module: "Tupan/pkg/vovkbft/vovk_bft.go",
+        category_title: "Distributed Consensus, Complete Directed Graph & Proper-Scoring",
+        target_arm: "Distributed Consensus & Proper-Scoring Kernel",
+        target_module: "open-science/bft-proper-scoring",
         exact_proof_ok: passed == checks.len(),
         negative_control_rejected: bft_neg_ctrl_caught,
         checks_passed: passed,
         checks_total: checks.len(),
-        theorem_summary: "BFT n=3f+1 quorum overlap >= f+1 (f=1..8) vs n=3f split-brain mutant; K12=132 edges; exhaustive 121-pair exact-i128 Brier proper-scoring strictness.",
-        application_note: "Governs Tupã multi-arm routing, Vovk exponential weights, K12 mesh integrity, and Gray-Swan deterministic fallback.",
+        theorem_summary: "BFT n=3f+1 quorum overlap >= f+1 (f=1..8) vs n=3f split-brain mutant; complete directed K_12=132 edges; exhaustive 121-pair exact-i128 Brier proper-scoring strictness.",
+        application_note: "Enforces Byzantine quorum overlap, Vovk proper-scoring weights, complete-graph edge conservation, and deterministic fallback.",
     }
 }
 
@@ -204,15 +204,15 @@ pub fn prove_social_choice_governance_publicity() -> CategoryProofRecord {
     let passed = checks.iter().filter(|&&x| x).count();
     CategoryProofRecord {
         category_id: "social_choice_governance_publicity",
-        category_title: "Social Choice, Founder Governance & Publicity Calibration",
-        target_arm: "Uirapuru (:8087)",
-        target_module: "Events/lx8_social_choice_proofs.py",
+        category_title: "Social Choice, Human Governance & Calibration",
+        target_arm: "Social Choice & Human Governance Kernel",
+        target_module: "open-science/social-choice-governance",
         exact_proof_ok: passed == checks.len(),
         negative_control_rejected: arrow_neg_ctrl_caught && ipd_neg_ctrl_caught,
         checks_passed: passed,
         checks_total: checks.len(),
         theorem_summary: "Exhaustive 64-rule Arrow impossibility proof (0/64 non-dictatorial transitive Pareto+IIA rules; 62/64 cycle) + exact-i128 IPD Grim-Trigger dominance (delta=0.85 vs delta=0).",
-        application_note: "Proves why Uirapuru enforces explicit founder sign-off (outbound=false) rather than automated multi-channel voting, plus proper-scoring campaign calibration.",
+        application_note: "Proves why explicit human sign-off (outbound=false) is mathematically required instead of automated multi-channel voting, plus proper-scoring calibration.",
     }
 }
 
@@ -276,7 +276,7 @@ fn paley_hadamard_max_offdiag_i128(q: usize, flip_one: bool) -> (bool, i128) {
     (diag_ok, max_off)
 }
 
-/// Category 3: Physical Provenance, Orthogonal Codebooks & Eigen Fidelity -> MatterMem
+/// Category 3: Physical Provenance, Orthogonal Codebooks & Eigen Fidelity
 pub fn prove_memory_provenance_hadamard_eigen() -> CategoryProofRecord {
     // 1. Exact i128 Paley Hadamard orthogonality for n in {12, 20, 24} + single-flip tamper detection
     let mut paley_ok = true;
@@ -304,18 +304,18 @@ pub fn prove_memory_provenance_hadamard_eigen() -> CategoryProofRecord {
     CategoryProofRecord {
         category_id: "memory_provenance_hadamard_eigen",
         category_title: "Provenance Integrity, Orthogonal Codebooks & Fidelity Thresholds",
-        target_arm: "MatterMem (Rust)",
-        target_module: "mattermem/src/provenance_proofs.rs",
+        target_arm: "Physical Provenance & Orthogonal Codebooks (Rust)",
+        target_module: "open-science/hadamard-provenance",
         exact_proof_ok: passed == checks.len(),
         negative_control_rejected: tamper_caught && eigen_catastrophe_caught,
         checks_passed: passed,
         checks_total: checks.len(),
         theorem_summary: "Exact-i128 Paley Hadamard H*H^T=n*I (n=12,20,24) with single-bit tamper offDiag>=2; Eigen fidelity 9^10*10>10^10 vs 7^10*10 catastrophe; genetic 61+3=64; Mackay V-E+F=2.",
-        application_note: "Backs MatterMem physical-asset tamper-evident orthogonal labels and recall-fidelity drift thresholds.",
+        application_note: "Backs tamper-evident orthogonal Hadamard codebooks and replication-fidelity drift thresholds.",
     }
 }
 
-/// Category 4: Quantum Bounds, Gauge Anomaly Cancellation & Security Conservation -> Curupira & Verifier
+/// Category 4: Quantum Bounds, Gauge Anomaly Cancellation & Conservation Invariants
 pub fn prove_security_gauge_chsh_invariants() -> CategoryProofRecord {
     // 1. Exhaustive 16-assignment exact-i128 CHSH Bell LHV bound: |a0(b0+b1) + a1(b0-b1)| <= 2
     let mut max_abs_s = 0i128;
@@ -361,7 +361,7 @@ pub fn prove_security_gauge_chsh_invariants() -> CategoryProofRecord {
     CategoryProofRecord {
         category_id: "security_gauge_chsh_invariants",
         category_title: "Quantum Correlation Bounds & 4-Channel Conservation Invariants",
-        target_arm: "Curupira & Epistemic Verifier (Rust)",
+        target_arm: "Epistemic Verifier Core (Rust)",
         target_module: "tupa-epistemic-verifier/src/family_proofs.rs",
         exact_proof_ok: passed == checks.len(),
         negative_control_rejected: tsirelson_exceeds_lhv && sm_mutant_caught,
@@ -626,9 +626,9 @@ mod tests {
         let js = family_findings_proof_to_json(&rep);
         assert!(js.contains("\"allProofsHold\":true"));
         assert!(js.contains("\"openCmiSolvedByLx8\":0"));
-        assert!(js.contains("Tupan/pkg/vovkbft/vovk_bft.go"));
-        assert!(js.contains("Events/lx8_social_choice_proofs.py"));
-        assert!(js.contains("mattermem/src/provenance_proofs.rs"));
+        assert!(js.contains("open-science/bft-proper-scoring"));
+        assert!(js.contains("open-science/social-choice-governance"));
+        assert!(js.contains("open-science/hadamard-provenance"));
         assert!(js.contains("tupa-epistemic-verifier/src/family_proofs.rs"));
     }
 

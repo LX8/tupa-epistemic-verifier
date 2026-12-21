@@ -14,8 +14,8 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 | Contribute Openly Upstream (Public Good) | Keep Private inside Lx8 Labs (Protected IP) |
 | :--- | :--- |
-| Adversarial Lean 4 trust-boundary & elaborator-bypass test fixtures (`sorry`, `admit`, `axiom`, `native_decide`, `@[extern]`, `unsafe`, `skipKernelTC`, `MVarId.assign`, `kexactB`, `kcopy`, nested comment/string evasion, `Statement.lean` drift mutants) | Private multi-agent runtime orchestration (`Tupã` Life-OS, `aimem` pro memory/federation engine, `Curupira` fleet/RF shield, `Tupã Artesão` native IDE, `Uirapuru` live-events platform) |
-| Zero-Mathlib `grind`/`omega` regression suite (`192` standalone Lean `4.34.1` theorems compiling in `< 15 s` with zero dependencies) | Proprietary closed-loop frontier optimization heuristics, internal cluster orchestration, and private domain datasets |
+| Adversarial Lean 4 trust-boundary & elaborator-bypass test fixtures (`sorry`, `admit`, `axiom`, `native_decide`, `@[extern]`, `unsafe`, `skipKernelTC`, `MVarId.assign`, `kexactB`, `kcopy`, nested comment/string evasion, `Statement.lean` drift mutants) | Private commercial Lx8 Labs runtimes, proprietary orchestration, and closed-source products (strictly excluded from public repos) |
+| Zero-Mathlib `grind`/`omega` regression suite (`275` standalone Lean `4.34.1` theorems compiling in `< 15 s` with zero dependencies) | Proprietary closed-loop frontier optimization heuristics, internal cluster orchestration, and private domain datasets |
 | Reusable pure mathematical & physical lemmas (e.g., exact-integer Brier/Murphy shrinkage, Herbster–Warmuth Fixed-Share simplex conservation, Ville e-value martingale conservation, Gibbs–Candès ACI telescoping, Pauli/Clifford, 4-channel chiral anomalies, Betz 16/27, Steane `[[7,1,3]]`, Mermin–Peres) | Commercial product UX, desktop/mobile native clients, and unreleased research pipelines |
 | Open provenance schemas (`Lean4LakeBuildReceiptV1`, W3C RO-Crate 1.1 SHA-256 receipts, multi-kernel `lake check --paranoid` / `nanoda` audit envelopes) | Private signing keys, internal fleet topology, and operational telemetry |
 
@@ -27,7 +27,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 1. **`leanprover/lean4` (`lake check` / `lake comparator` in `v4.35.0+`):**
    - **Adversarial Trust-Boundary Regression Fixtures:** Contribute a clean, self-contained suite of *planted-defect* `.lean` test cases (the `12/12` CMI statement-fidelity mutants + elaborator-bypass & comment-obfuscation probes from `src/lib.rs` / `tests/cmi_fidelity_tests.rs`) so `lake check --paranoid` and `lake comparator` are continuously regression-tested against AI-generated proof shortcuts.
-   - **Zero-Mathlib `grind`/`omega` Benchmark Corpus:** Offer this 7-module, `192`-theorem zero-Mathlib Lake package (`lean/`) as a fast (`< 15 s`) CI benchmark for `grind`/`omega` soundness and compile-time regressions across Lean 4 releases (`v4.34.1 → v4.35.0+`).
+   - **Zero-Mathlib `grind`/`omega` Benchmark Corpus:** Offer this 9-module, `275`-theorem zero-Mathlib Lake package (`lean/`) as a fast (`< 15 s`) CI benchmark for `grind`/`omega` soundness and compile-time regressions across Lean 4 releases (`v4.34.1 → v4.35.0+`).
    - **Deterministic Tamper-Evident Receipt Output (`--receipt-json` RFC):** Propose an optional JSON receipt format for `lake check` recording exact toolchain commit, per-file SHA-256, `#print axioms` output, and multi-kernel verdict (`official` + `nanoda` + `lean4lean`) compatible with W3C RO-Crate 1.1.
 2. **`leanprover-community/physlib` (formerly `PhysLean` / `HepLean` + `Lean-QuantumInfo`):**
    - **Governance:** Community-run open-science repository under `leanprover-community`, initiated by Joseph Tooby-Smith (University of Bath), dedicated to open digitalization of physics & quantum information.
