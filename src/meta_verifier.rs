@@ -690,6 +690,25 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         ),
     };
 
+    // 22. Maternal/Neonatal Emergency, Obstetric PPH, NICU & Pediatric Triage Guard
+    let mp_rep = crate::run_maternal_pediatric_severe_testing_battery();
+    let e_mp = VerifierMetaAuditEntry {
+        verifier_id: "maternal_pediatric_obstetric_nicu_triage",
+        title: "Maternal/Neonatal Emergency, Obstetric PPH & Pediatric Triage Guard",
+        positive_control_ok: mp_rep.all_ok && mp_rep.positive_control.passed,
+        mutants_killed: mp_rep.mutants_killed,
+        mutants_total: mp_rep.mutants_total,
+        passed: mp_rep.all_ok && mp_rep.mutants_killed == mp_rep.mutants_total,
+        summary: format!(
+            "WHO E-MOTIVE PPH Shock Index ({:.2}), MgSO4 toxicity, NICU 21%/ROP/Apgar, pediatric dual-cap ({:.0} mg) & isotonic 4-2-1 ({:.0} mL/h), ABO/Rh crossmatch; {}/{} traps killed.",
+            mp_rep.positive_control.shock_index,
+            mp_rep.positive_control.exact_capped_dose_mg,
+            mp_rep.positive_control.exact_holliday_segar_ml_per_h,
+            mp_rep.mutants_killed,
+            mp_rep.mutants_total
+        ),
+    };
+
     let verifiers = vec![
         e_cmi,
         e_struct,
@@ -712,6 +731,7 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         e_pqc,
         e_grid,
         e_clim,
+        e_mp,
     ];
     let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
     let verifiers_total = verifiers.len();
@@ -814,11 +834,11 @@ mod tests {
     #[test]
     fn test_meta_verifier_kills_all_adversarial_mutants() {
         let rep = run_verify_verifiers_meta_audit();
-        assert!(rep.all_verifiers_ok, "all 21 verifiers must pass meta-audit: {:?}", rep.verifiers);
-        assert_eq!(rep.verifiers_passed, 21);
-        assert_eq!(rep.verifiers_total, 21);
+        assert!(rep.all_verifiers_ok, "all 22 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 22);
+        assert_eq!(rep.verifiers_total, 22);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert_eq!(rep.mutants_total, 385, "expected 385 mutants, got {}", rep.mutants_total);
+        assert_eq!(rep.mutants_total, 402, "expected 402 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);

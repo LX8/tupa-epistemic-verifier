@@ -35,6 +35,7 @@ pub mod humanity_lean4;
 pub mod clean_grid;
 pub mod climate_health;
 pub mod knowledge_domains;
+pub mod maternal_pediatric;
 pub mod membrane;
 pub mod meta_verifier;
 pub mod ntd_resistance;
@@ -57,6 +58,7 @@ pub use ew4all_safety::*;
 pub use family_proofs::*;
 pub use humanity_lean4::*;
 pub use knowledge_domains::*;
+pub use maternal_pediatric::*;
 pub use membrane::*;
 pub use meta_verifier::*;
 pub use ntd_resistance::*;
@@ -3577,6 +3579,39 @@ pub extern "C" fn wasm_wells_riley_infection_prob(
     wells_riley_infection_prob_scalar(infectious_i, quanta_q, breath_p_m3h, hours_t, vent_q_m3h)
 }
 
+/// 56th WebAssembly C-ABI export: runs the 16-mutant Maternal/Neonatal Emergency, Obstetric PPH,
+/// NICU Golden-Minute/ROP & WHO Pediatric Weight-Band Triage severe-testing battery.
+/// Returns `16` (`S_Mayo = 1.0000`) on clean pass, or `-1` fail-closed if sabotaged.
+#[no_mangle]
+pub extern "C" fn wasm_maternal_pediatric_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_maternal_pediatric_severe_testing_battery();
+    if !rep.all_ok || rep.mutants_killed != rep.mutants_total {
+        return -1;
+    }
+    rep.mutants_killed as i32
+}
+
+/// 57th WebAssembly C-ABI export: exact obstetric Shock Index (`SI = HR / SBP`),
+/// or `NaN` fail-closed on non-finite or physiologically impossible vitals.
+#[no_mangle]
+pub extern "C" fn wasm_obstetric_shock_index(hr_bpm: f64, sbp_mmhg: f64) -> f64 {
+    obstetric_shock_index_scalar(hr_bpm, sbp_mmhg)
+}
+
+/// 58th WebAssembly C-ABI export: exact pediatric weight-based single dose with hard adult ceiling
+/// `min(weight_kg * mg_per_kg, max_single_mg)`, or `NaN` fail-closed on invalid bounds.
+#[no_mangle]
+pub extern "C" fn wasm_pediatric_capped_dose_mg(
+    weight_kg: f64,
+    mg_per_kg: f64,
+    max_single_mg: f64,
+) -> f64 {
+    pediatric_capped_dose_mg_scalar(weight_kg, mg_per_kg, max_single_mg)
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4440,5 +4475,11 @@ mod physics_2026_tests {
         assert!(wasm_iso7243_wbgt_outdoor_c(30.0, 32.0, 27.0).is_nan());
         assert!((wasm_wells_riley_infection_prob(1.0, 24.0, 0.54, 1.0, 450.0) - 0.028388).abs() < 1.0e-4);
         assert!(wasm_wells_riley_infection_prob(1.0, 24.0, 0.54, 1.0, 0.0).is_nan());
+        assert_eq!(wasm_maternal_pediatric_selftest(0), 16);
+        assert_eq!(wasm_maternal_pediatric_selftest(1), -1);
+        assert!((wasm_obstetric_shock_index(84.0, 120.0) - 0.70).abs() < 1.0e-12);
+        assert!(wasm_obstetric_shock_index(84.0, 0.0).is_nan());
+        assert!((wasm_pediatric_capped_dose_mg(48.0, 15.0, 500.0) - 500.0).abs() < 1.0e-12);
+        assert!(wasm_pediatric_capped_dose_mg(-2.0, 15.0, 500.0).is_nan());
     }
 }

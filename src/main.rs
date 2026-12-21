@@ -12,7 +12,7 @@ use tupa_epistemic_verifier::{
     audit_all_to_all_family_mesh_json, audit_arm_snapshot_json, audit_bias_study_json,
     audit_binding_pockets, audit_bioacoustic_wav_edge, audit_civic_archive_and_tutor,
     audit_cmi_statement_fidelity, audit_clean_grid, audit_climate_health,
-    audit_uirapuru_publicity_brief_json,
+    audit_maternal_pediatric, audit_uirapuru_publicity_brief_json,
     audit_conformational_ensemble, audit_ew4all_dam_flood_and_water_grid, audit_gnm_dynamics, audit_hbond_and_sasa,
     audit_lean4_project_dir, audit_lean4_statement_surface, audit_macromolecular_assembly, audit_membrane_topology,
     audit_pad_medicine_screening, audit_physics_2026_breakthroughs,
@@ -45,12 +45,14 @@ use tupa_epistemic_verifier::{
     run_assembly_severe_testing_battery, run_binding_pocket_severe_testing_battery,
     run_bioacoustics_severe_testing_battery, run_casp16_posebusters_severe_testing_battery,
     clean_grid_audit_to_json, clean_grid_battery_to_json, climate_health_audit_to_json,
-    climate_health_battery_to_json, parse_clean_grid_json, parse_climate_health_json,
-    run_civic_tutor_severe_testing_battery, run_clean_grid_severe_testing_battery,
-    run_climate_health_severe_testing_battery,
+    climate_health_battery_to_json, maternal_pediatric_audit_to_json,
+    maternal_pediatric_battery_to_json, parse_clean_grid_json, parse_climate_health_json,
+    parse_maternal_pediatric_json, run_civic_tutor_severe_testing_battery,
+    run_clean_grid_severe_testing_battery, run_climate_health_severe_testing_battery,
     run_cmi_fidelity_severe_testing_battery, run_electrostatics_severe_testing_battery,
     run_ew4all_severe_testing_battery, run_gnm_dynamics_severe_testing_battery, run_hbond_and_sasa_severe_testing_battery,
-    run_ligand_severe_testing_battery, run_membrane_severe_testing_battery,
+    run_ligand_severe_testing_battery, run_maternal_pediatric_severe_testing_battery,
+    run_membrane_severe_testing_battery,
     run_multimer_interface_severe_testing_battery, run_ntd_resistance_severe_testing_battery,
     run_nucleic_acid_severe_testing_battery,
     run_offline_pwa_severe_testing_battery, run_parallel_stream_severe_testing_battery,
@@ -127,8 +129,8 @@ fn print_contraponto_banner(tagline: &str) {
         tagline.to_string(),
         "───────────────────────────────────────────────────────".to_string(),
         "[PASS] 100% Offline · 0 External Crates · Pure std Rust".to_string(),
-        "21/21 Self-Tested Engines · 385/385 Fake Cheats Caught".to_string(),
-        "255 Lean 4.34.1 Proofs · De-Biased & Peaceful Science".to_string(),
+        "22/22 Self-Tested Engines · 402/402 Fake Cheats Caught".to_string(),
+        "260 Lean 4.34.1 Proofs · De-Biased & Peaceful Science".to_string(),
     ];
     let bar = "═".repeat(REPORT_INNER_W + 2);
     print_box_frame_line(&format!("╔{}╗", bar));
@@ -385,6 +387,8 @@ fn plain_english_verifier_name(title: &str) -> (&'static str, &'static str) {
         ("Clean-Energy 48V Grid", "Solar SQ, LiFePO4, Carnot & N-1")
     } else if title.contains("Climate-Health") {
         ("Climate-Health Env Guard", "WHO Air, WBGT, Water & Ocean pH")
+    } else if title.contains("Maternal/Neonatal") {
+        ("Maternal & Pediatric", "PPH Shock, NICU, Dual-Cap & ABO")
     } else if title.contains("CRISPR") {
         ("Agro-CRISPR & Green NH3", "Cas12a, Aflatoxin B1 & solar NH3")
     } else {
@@ -450,6 +454,7 @@ fn is_known_canonical_command(cmd: &str) -> bool {
             | "audit-pqc"
             | "audit-grid"
             | "audit-climate"
+            | "audit-maternal"
             | "audit-publicity-brief"
             | "audit-pwa"
             | "compress"
@@ -560,6 +565,9 @@ fn normalize_cli_args(raw: Vec<String>) -> Vec<String> {
             Some("audit-grid")
         }
         "climate" | "air" | "water" | "heat" | "wbgt" | "ocean" | "aqi" => Some("audit-climate"),
+        "maternal" | "pediatric" | "nicu" | "obgyn" | "pph" | "triage" | "apgar" => {
+            Some("audit-maternal")
+        }
         "af3" | "alphafold" | "af" | "kinome" | "ipsae" | "cofold" | "explain" | "dossier" => {
             Some("audit-alphafold")
         }
@@ -597,8 +605,9 @@ fn print_help() {
     );
     print_report_section("1. EVERYDAY SHORT COMMANDS (`tev` — AUTO-DETECTS FILES & FOLDERS)");
     print_report_row("tev why [-j]                           Why this software is good + Tupã × Uirapuru");
-    print_report_row("tev status [-j]                        Unified 21-engine, Lean & brief dashboard");
-    print_report_row("tev check [-j]                         Full 21-engine, 385/385 self-test scorecard");
+    print_report_row("tev status [-j]                        Unified 22-engine, Lean & brief dashboard");
+    print_report_row("tev check [-j]                         Full 22-engine, 402/402 self-test scorecard");
+    print_report_row("tev maternal [case.json] [-j]          PPH Shock Index, NICU, 4-2-1 IV & ABO/Rh");
     print_report_row("tev climate [env.json] [-j]            WHO Air/Water, ISO 7243 WBGT & Ocean pH");
     print_report_row("tev grid [microgrid.json] [-j]         Solar SQ, 48V LiFePO4, Carnot & N-1 grid");
     print_report_row("tev pqc | shamir [vault.json] [-j]     FIPS 203 ML-KEM & Shamir M31 zero-escrow");
@@ -627,7 +636,7 @@ fn print_help() {
     println!("Full Canonical Commands (both `tev` and `tupa-epistemic-verifier` work identically):");
     println!("  tupa-epistemic-verifier                              Run quick core epistemic health check");
     println!("  tupa-epistemic-verifier why [--json]                 Plain-English guide: why `tev` is good & how Tupã Science + Uirapuru work");
-    println!("  tupa-epistemic-verifier status [--json]              Unified 21-engine, Lean & Uirapuru status dashboard");
+    println!("  tupa-epistemic-verifier status [--json]              Unified 22-engine, Lean & Uirapuru status dashboard");
     println!("  tupa-epistemic-verifier audit-alphafold [model.cif|file.json] [--crop <D1|A:123-336>] [--write-cropped <out.cif>] [--input <fold_input.json>] [--summary <summary.json>] [--pae <pae.json>] [--kinome <kinome.json>] [--afdb <meta.json>] [--commercial] [--json]");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified] [--json]");
@@ -639,11 +648,11 @@ fn print_help() {
     println!("  tupa-epistemic-verifier prove-findings [--json]      Exact-i128 6-category Tupã Family proof suite with fail-closed negative controls");
     println!("  tupa-epistemic-verifier prove-humanity [--json]      Exact-i128 18-invariant Humanity & Environment proof suite + Lean 4.34.1 static audit");
     println!("  tupa-epistemic-verifier export-lean-humanity <file>  Export pure Lean 4.34.1 HumanityEnvironmentInvariants.lean (0 sorry, 0 axiom, zero Mathlib)");
-    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 21 verifier engines (385/385 mutants, S_Mayo=1.0000)");
+    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 22 verifier engines (402/402 mutants, S_Mayo=1.0000)");
     println!("  tupa-epistemic-verifier audit-physics-2026 [--json]  Exact-i128 2026 Universe, Biosphere, Health & Reasoning audit (6 pillars, 18/18 mutants)");
     println!("  tupa-epistemic-verifier audit-knowledge [pad.json] [--json]  27-discipline Zero-Out-Of-Scope atlas or local PAD medicine card verifier (20/20 traps)");
     println!("  tupa-epistemic-verifier audit-bioacoustics [file.wav] [--zone <id>] [--json]  Offline Uirapuru rainforest NDSI/H/ACI, 2-stroke chainsaw comb, wildfire 3f+1 BFT & zero-GPS-leak verifier (12/12 traps)");
-    println!("  tupa-epistemic-verifier audit-pwa [--export <dir>] [--json]  Audit or export self-contained 6-language Offline Science & Mother-Tongue Verifier PWA (14/14 traps)");
+    println!("  tupa-epistemic-verifier audit-pwa [--export <dir>] [--json]  Audit or export self-contained 6-language Offline Science & Mother-Tongue Verifier PWA (15/15 traps)");
     println!("  tupa-epistemic-verifier audit-bias [study.json] [--json]     6-pillar scientific/clinical de-biasing battery or local study JSON equity audit (18/18 traps)");
     println!("  tupa-epistemic-verifier audit-ew4all [telemetry.json] [--json]  WMO EW4All 3f+1 tailings-dam, ACI flash-flood & NRW water-grid verifier (14/14 traps)");
     println!("  tupa-epistemic-verifier audit-agro [field.json] [--json]     Cold-chain-free CRISPR, Aflatoxin B1 grain storage & solar green NH3 verifier (14/14 traps)");
@@ -652,6 +661,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier audit-pqc [vault.json] [--json]      Post-Quantum NIST FIPS 203 ML-KEM & Shamir M31 (t,n) zero-escrow civic cryptography verifier (16/16 traps)");
     println!("  tupa-epistemic-verifier audit-grid [microgrid.json] [--json] Clean-Energy Microgrid: Shockley-Queisser PV, 48V LiFePO4, Carnot COP, N-1 & copper cable verifier (16/16 traps)");
     println!("  tupa-epistemic-verifier audit-climate [env.json] [--json]    Climate-Health: WHO 2021 Air, Wells-Riley ventilation, ISO 7243 WBGT, WHO Water & Ocean pH verifier (16/16 traps)");
+    println!("  tupa-epistemic-verifier audit-maternal [case.json] [--json]  Maternal/Neonatal Emergency, Obstetric PPH Shock Index, NICU ROP/Apgar, Pediatric Dual-Cap & ABO/Rh guard (16/16 traps)");
     println!("  tupa-epistemic-verifier audit-family-mesh [path] [--json]      Audit K12 Tupã Family mesh invariants, Vovk weights & zero-PII locks");
     println!("  tupa-epistemic-verifier audit-publicity-brief [path] [--json]  Audit Uirapuru publicity brief & campaigns for Lx8 Labs brand & epistemic locks");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
@@ -4845,7 +4855,7 @@ fn main() {
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
         if json_out {
             println!(
-                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":55,\"lean4ZeroMathlibTheorems\":255,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Tupa Science discovers & routes via Pearl Causal-DAG + Josang (b,d,u,a) + Bayes-UCB\",\"2. tev attacks proofs, 3D molecules & all 27 disciplines offline with 385 planted cheats, Climate-Health, Clean-Grid, PQC/Shamir, NTD ddG/CRISPR, de-biasing, EW4All, Agro & Civic/Tutor guards\",\"3. Uirapuru enforces Biosphere Cert #144 & Wave DN claim-quality before human storytelling\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":58,\"lean4ZeroMathlibTheorems\":260,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Tupa Science discovers & routes via Pearl Causal-DAG + Josang (b,d,u,a) + Bayes-UCB\",\"2. tev attacks proofs, 3D molecules & all 27 disciplines offline with 402 planted cheats, Maternal/Pediatric, Climate-Health, Clean-Grid, PQC/Shamir, NTD ddG/CRISPR, de-biasing, EW4All, Agro & Civic/Tutor guards\",\"3. Uirapuru enforces Biosphere Cert #144 & Wave DN claim-quality before human storytelling\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
                 meta.all_verifiers_ok,
                 VERSION,
                 meta.verifiers_passed,
@@ -4882,28 +4892,28 @@ fn main() {
                 &meta.meta_receipt_sha256[..12]
             ));
             print_report_wrapped(
-                "4. Zero Dependency Bloat — Built to Last Decades: `[dependencies]` is completely empty (100% pure Rust stdlib, 0 `unsafe`, 49 browser WebAssembly exports, <400 KiB gzip WASM) — immune to crate/npm supply-chain attacks.",
+                "4. Zero Dependency Bloat — Built to Last Decades: `[dependencies]` is completely empty (100% pure Rust stdlib, 0 `unsafe`, 58 browser WebAssembly exports, <400 KiB gzip WASM) — immune to crate/npm supply-chain attacks.",
             );
             print_report_wrapped(
-                "5. De-Biased, Life-Saving & Strictly Peaceful: WHO air/water & ISO 7243 WBGT heat-stress guards, clean-energy 48V LiFePO4/Carnot microgrids, FIPS 203 ML-KEM + Shamir zero-escrow vaults, NTD resistance ddG & CRISPR guides, 6-pillar de-biasing, WMO EW4All, Agro-CRISPR/NH3, Civic MES + SLM-tutor, 8-tab 6-language offline PWA, CARE/Nagoya RO-Crate seals, and 255 Lean 4.34.1 theorems.",
+                "5. De-Biased, Life-Saving & Strictly Peaceful: Maternal/Neonatal PPH/NICU/Pediatric dosing guards, WHO air/water & ISO 7243 WBGT heat-stress guards, clean-energy 48V LiFePO4/Carnot microgrids, FIPS 203 ML-KEM + Shamir zero-escrow vaults, NTD resistance ddG & CRISPR guides, 6-pillar de-biasing, WMO EW4All, Agro-CRISPR/NH3, Civic MES + SLM-tutor, 8-tab 6-language offline PWA, CARE/Nagoya RO-Crate seals, and 260 Lean 4.34.1 theorems.",
             );
             print_report_section("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER");
             print_report_wrapped(
                 "* Stage 1 — Tupã Science (Discovery + Causal GPS): Models real human & planetary problems (76-card open-cures corpus, 141+ exact-i128 certs) guided by Uirapuru's Pearl Causal-DAG, Josang (b,d,u,a) uncertainty & Bayes-UCB.",
             );
             print_report_wrapped(
-                "* Stage 2 — `tev` (The Honest Referee): Tries to break every theorem, 3D/AlphaFold molecule, climate-health record, 48V microgrid, PQC/Shamir vault, NTD resistance assay, rainforest audio, dam/flood telemetry, CRISPR/grain record, civic budget/tutor lesson & 27-discipline claim with 385 cheats while locking humility (0/6 CMI, 0/155 open-Q, 0.5/11 freeze).",
+                "* Stage 2 — `tev` (The Honest Referee): Tries to break every theorem, 3D/AlphaFold molecule, maternal/pediatric triage case, climate-health record, 48V microgrid, PQC/Shamir vault, NTD resistance assay, rainforest audio, dam/flood telemetry, CRISPR/grain record, civic budget/tutor lesson & 27-discipline claim with 402 cheats while locking humility (0/6 CMI, 0/155 open-Q, 0.5/11 freeze).",
             );
             print_report_wrapped(
                 "* Stage 3 — Uirapuru (Clear Storyteller & Claim Guard): Translates raw SHA-256 receipts into accessible Contraponto stories while enforcing Biosphere Cert #144, Wave DN claim-quality & `outbound=false` human sign-off.",
             );
             print_report_section("TRY 4 FUN 30-SECOND EXPERIMENTS RIGHT NOW");
-            print_report_row("tev check      Watch `tev` catch 385/385 planted cheats across 21 engines");
+            print_report_row("tev check      Watch `tev` catch 402/402 planted cheats across 22 engines");
+            print_report_row("tev maternal   Verify PPH Shock Index, NICU ROP, pediatric cap & ABO/Rh");
             print_report_row("tev climate    Verify WHO air/water, ISO 7243 WBGT heat & ocean pH");
             print_report_row("tev grid       Verify 48V LiFePO4, Shockley-Queisser PV, Carnot & N-1 grid");
             print_report_row("tev pqc        Verify NIST FIPS 203 ML-KEM & Shamir 3-of-5 zero-escrow");
-            print_report_row("tev ntd        Test DNDi Malaria S108N resistance ddG & CRISPR guide");
-            print_report_row("tev ./lean     Scan 255 Lean 4.34.1 theorems for hidden AI shortcuts");
+            print_report_row("tev ./lean     Scan 260 Lean 4.34.1 theorems for hidden AI shortcuts");
             print_report_bottom();
         }
         if !meta.all_verifiers_ok {
@@ -7498,6 +7508,120 @@ fn main() {
         return;
     }
 
+    if args.len() >= 2 && args[1] == "audit-maternal" {
+        let json_out = has_flag(&args, "--json");
+        let file_arg: Option<&str> = args
+            .iter()
+            .skip(2)
+            .find(|a| !a.starts_with('-'))
+            .map(String::as_str);
+
+        if let Some(case_path) = file_arg {
+            let raw = match fs::read_to_string(case_path) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("error: failed to read maternal/pediatric JSON '{}': {}", case_path, e);
+                    std::process::exit(1);
+                }
+            };
+            let spec = match parse_maternal_pediatric_json(&raw) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("error: invalid maternal/pediatric JSON '{}': {}", case_path, e);
+                    std::process::exit(1);
+                }
+            };
+            let rep = audit_maternal_pediatric(&spec);
+            let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+            if json_out {
+                println!("{}", maternal_pediatric_audit_to_json(&rep));
+            } else {
+                let badge = if rep.passed { "PASS" } else { "ALERT" };
+                print_contraponto_banner("Maternal/Neonatal PPH, NICU & Pediatric Triage Guard");
+                print_report_top(
+                    &format!("TUPÃ EPISTEMIC VERIFIER v{} · MATERNAL & PEDIATRIC AUDIT", VERSION),
+                    "WHO E-MOTIVE PPH · NICU 21%/ROP/Apgar · Dual-Cap & 4-2-1 IV · ABO/Rh",
+                );
+                print_report_kv("Facility ID", &rep.facility_id);
+                print_report_kv("Audit Verdict", &format!("[{}] {}", badge, rep.status));
+                print_report_kv(
+                    "Obstetric & MgSO4",
+                    &format!(
+                        "SI={:.2} · pph_ok={} · mgso4_ok={} · pph_req={}",
+                        rep.shock_index,
+                        rep.obstetric_pph_ok,
+                        rep.mgso4_safety_ok,
+                        rep.pph_emergency_required
+                    ),
+                );
+                print_report_kv(
+                    "NICU & Pediatric",
+                    &format!(
+                        "neo_ok={} · cap={:.0}mg · 421={:.0}mL/h · abo_ok={}",
+                        rep.neonatal_resus_ok && rep.neonatal_thermal_and_apgar_ok,
+                        rep.exact_capped_dose_mg,
+                        rep.exact_holliday_segar_ml_per_h,
+                        rep.blood_crossmatch_ok
+                    ),
+                );
+                print_report_kv(
+                    "Digital Seal & Speed",
+                    &format!("sha256:{} · {:.2} ms (100% offline)", &rep.receipt_sha256[..16], elapsed_ms),
+                );
+                print_report_bottom();
+            }
+            if !rep.passed {
+                std::process::exit(2);
+            }
+            return;
+        }
+
+        let rep = run_maternal_pediatric_severe_testing_battery();
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+        if json_out {
+            println!("{}", maternal_pediatric_battery_to_json(&rep));
+        } else {
+            let badge = if rep.all_ok { "PASS" } else { "FAIL" };
+            let bar = report_progress_bar(rep.mutants_killed, rep.mutants_total, 12);
+            print_contraponto_banner("Maternal/Neonatal PPH, NICU & Pediatric Triage Guard");
+            print_report_top(
+                &format!("TUPÃ EPISTEMIC VERIFIER v{} · MATERNAL & PEDIATRIC GUARD", VERSION),
+                "WHO E-MOTIVE PPH · NICU 21%/ROP/Apgar · Dual-Cap & 4-2-1 IV · ABO/Rh",
+            );
+            print_report_kv(
+                "Clinical Battery",
+                &format!("[{}] {} {}/{} traps (S={:.4})", badge, bar, rep.mutants_killed, rep.mutants_total, rep.mayo_severity),
+            );
+            print_report_kv(
+                "Reference Case",
+                &format!(
+                    "SI={:.2} · Dose={:.0}mg · 4-2-1={:.0}mL/h · O-->A- OK",
+                    rep.positive_control.shock_index,
+                    rep.positive_control.exact_capped_dose_mg,
+                    rep.positive_control.exact_holliday_segar_ml_per_h
+                ),
+            );
+            print_report_kv(
+                "Clinical Boundary",
+                "Clinician decision-support only · 0 patient PII · peaceful care",
+            );
+            print_report_kv(
+                "Digital Seal & Speed",
+                &format!("sha256:{} · {:.2} ms (100% offline)", &rep.receipt_sha256[..16], elapsed_ms),
+            );
+            print_report_section("16 POPPERIAN MATERNAL PPH, NICU, PEDIATRIC DOSING & ABO TRAPS");
+            for m in &rep.mutants {
+                let st = if m.killed { "[OK]" } else { "[!!]" };
+                print_report_row(&format!("{:<4} {:<72} {}", m.id, m.description, st));
+            }
+            print_report_bottom();
+        }
+        if !rep.all_ok {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "compress" {
         let path = &args[2];
         let bytes = match fs::read(path) {
@@ -7577,6 +7701,6 @@ fn main() {
     print_report_kv("Probability Scoring", &format!("CE {:.4} vs {:.4} bits · Tsallis {:.4} · JSD {:.4} · FR {:.4}", ce_cal, ce_raw, tsallis_out, jsd, fr));
     print_report_kv("Self-Check Latency", &format!("{:.2} µs (100% offline)", t0.elapsed().as_secs_f64() * 1e6));
     print_report_section("TIP FOR FULL REPORT");
-    print_report_wrapped("Run `tev check` for the full 21-engine, 385-cheat plain-English scorecard, `tev climate` for WHO Air/Water & WBGT, `tev grid` for 48V LiFePO4/Carnot, `tev pqc` for ML-KEM/Shamir, `tev ntd` for NTD ddG/CRISPR, or `tev why` for the tour.");
+    print_report_wrapped("Run `tev check` for the full 22-engine, 402-cheat plain-English scorecard, `tev maternal` for PPH/NICU/Pediatric triage, `tev climate` for WHO Air/Water & WBGT, `tev grid` for 48V LiFePO4/Carnot, `tev pqc` for ML-KEM/Shamir, or `tev why` for the tour.");
     print_report_bottom();
 }

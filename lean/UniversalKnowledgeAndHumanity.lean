@@ -749,4 +749,66 @@ theorem climate_health_public_advisory_nonsuppressible_firewall
     (advisoryPublic && (!piiEgress) && peaceOnly) = false := by
   rcases hBreach with h | h | h <;> simp [h]
 
+/-- 56. Obstetric PPH Shock Index (`SI = HR / SBP >= 0.90` & `>= 1.00`) Escalation Monotonicity:
+    For any positive systolic blood pressure `0 < sbp` and heart rate `hr`, overt shock (`sbp <= hr`)
+    strictly implies the early-warning obstetric Shock Index threshold (`9 * sbp <= 10 * hr`), and
+    leaving PPH unescalated (`bundleTriggered = false`) strictly fails closed (`false`). -/
+theorem obstetric_shock_index_pph_escalation_monotone
+    (hr sbp : Int)
+    (bundleTriggered : Bool)
+    (hSbp : 0 < sbp)
+    (hShock : sbp <= hr)
+    (hUnesc : bundleTriggered = false) :
+    9 * sbp <= 10 * hr ∧ (decide (10 * hr < 9 * sbp) || bundleTriggered) = false := by
+  have hNot : ¬ (10 * hr < 9 * sbp) := by omega
+  exact ⟨by omega, by simp [hNot, hUnesc]⟩
+
+/-- 57. WHO Pediatric Weight-Band Dual-Cap Dosing Ceiling Guarantee:
+    For any weight-scaled dose `dose` and single-dose protocol ceiling `maxCap`, the capped dose
+    `min dose maxCap` never exceeds either `maxCap` or `dose`, and whenever an uncapped dose
+    exceeds `maxCap` (`maxCap < dose`), the dual-cap clamps strictly to `maxCap`. -/
+theorem pediatric_dual_cap_dose_never_exceeds_ceiling
+    (dose maxCap : Int)
+    (hOver : maxCap < dose) :
+    min dose maxCap <= maxCap ∧ min dose maxCap <= dose ∧ min dose maxCap = maxCap := by
+  omega
+
+/-- 58. Holliday–Segar (`4-2-1`) Maintenance IV Rate & AAP 2018 Isotonic Sodium (`>= 130 mEq/L`) Gate:
+    For any child weight `w` in the `10..=20 kg` band (`10 < w`, `w <= 20`), the exact `4-2-1`
+    maintenance rate `40 + 2 * (w - 10)` lies strictly inside `(40, 60] mL/h`, and any hypotonic
+    maintenance fluid (`naMeqL < 130`) fails the pediatric hyponatremia safety gate (`false`). -/
+theorem holliday_segar_421_monotone_and_isotonic_iv_gate
+    (w naMeqL : Int)
+    (hLow : 10 < w)
+    (hHigh : w <= 20)
+    (hHypo : naMeqL < 130) :
+    40 < 40 + 2 * (w - 10) ∧ 40 + 2 * (w - 10) <= 60 ∧ decide (130 <= naMeqL) = false := by
+  have hNot : ¬ (130 <= naMeqL) := by omega
+  exact ⟨by omega, by omega, by simp [hNot]⟩
+
+/-- 59. Packed-RBC ABO & Rh(D) Transfusion Crossmatch Safety Witness (Zero-Axiom):
+    Encoding `O=0, A=1, B=2, AB=3` and `Rh-=false, Rh+=true`, zero-axiom kernel evaluation proves
+    `O-` is universally compatible with all four ABO groups, fatal hemolytic mismatches (`A->O`,
+    `B->O`, `AB->O`, `A->B`, `B->A`) are strictly rejected (`false`), and `Rh+ -> Rh-` childbearing
+    transfusion is strictly blocked (`false`). -/
+theorem abo_rh_blood_crossmatch_safety_witness :
+    let aboOk : Nat → Nat → Bool := fun d r =>
+      (d == 0) || (d == 1 && (r == 1 || r == 3)) || (d == 2 && (r == 2 || r == 3)) || (d == 3 && r == 3)
+    let rhOk : Bool → Bool → Bool := fun dRh rRh => (!dRh) || rRh
+    (aboOk 0 0 && aboOk 0 1 && aboOk 0 2 && aboOk 0 3) = true ∧
+    (aboOk 1 0 || aboOk 2 0 || aboOk 3 0 || aboOk 1 2 || aboOk 2 1) = false ∧
+    rhOk true false = false ∧
+    (rhOk false false && rhOk false true && rhOk true true) = true := by
+  decide
+
+/-- 60. Maternal/Neonatal Non-Autonomous Clinical Demarcation & Peaceful Zero-PII Firewall:
+    Any deployment enabling autonomous prescribing (`clinicianSupportOnly = false`), suppressing
+    emergency obstetric/neonatal red-flags (`redFlagNonsuppressible = false`), leaking patient PII
+    (`piiEgress = true`), or serving non-peaceful use (`peaceOnly = false`) strictly fails closed (`false`). -/
+theorem maternal_nicu_clinician_demarcation_and_peace_firewall
+    (clinicianSupportOnly redFlagNonsuppressible piiEgress peaceOnly : Bool)
+    (hBreach : clinicianSupportOnly = false ∨ redFlagNonsuppressible = false ∨ piiEgress = true ∨ peaceOnly = false) :
+    (clinicianSupportOnly && redFlagNonsuppressible && (!piiEgress) && peaceOnly) = false := by
+  rcases hBreach with h | h | h | h <;> simp [h]
+
 end UniversalKnowledgeAndHumanity
