@@ -3,14 +3,14 @@
 
 name: 'Tupã Epistemic Verifier'
 author: 'Lx8 Labs'
-description: 'Zero-dependency Rust verifier: Lean 4 locks, AF3/v6/Kinome, 3D biophysics, EW4All, de-biasing & 287/287 checks.'
+description: 'Zero-dependency Rust verifier: Lean 4 locks, AF3/v6/Kinome, 3D biophysics, EW4All, CRISPR/NH3 & 301/301 checks.'
 branding:
   icon: 'shield'
   color: 'blue'
 
 inputs:
   mode:
-    description: 'Verification mode: audit-lean-project, audit-lean, audit-lean-statement, audit-cmi-statement, audit-assembly, audit-alphafold, or verify-verifiers'
+    description: 'Verification mode: audit-lean-project, audit-lean, audit-lean-statement, audit-cmi-statement, audit-assembly, audit-alphafold, audit-knowledge, audit-bioacoustics, audit-pwa, audit-bias, audit-ew4all, audit-agro, or verify-verifiers'
     required: false
     default: 'audit-lean-project'
   target:
@@ -159,6 +159,25 @@ runs:
               CMD+=("audit-alphafold" "$INPUT_TARGET")
             else
               CMD+=("audit-alphafold")
+            fi
+            if [ "$INPUT_JSON" = "true" ]; then
+              CMD+=("--json")
+            fi
+            ;;
+          audit-knowledge|audit-bioacoustics|audit-bias|audit-ew4all|audit-agro)
+            if [ -n "$INPUT_TARGET" ] && [ "$INPUT_TARGET" != "." ]; then
+              CMD+=("$INPUT_MODE" "$INPUT_TARGET")
+            else
+              CMD+=("$INPUT_MODE")
+            fi
+            if [ "$INPUT_JSON" = "true" ]; then
+              CMD+=("--json")
+            fi
+            ;;
+          audit-pwa)
+            CMD+=("audit-pwa")
+            if [ -n "$INPUT_TARGET" ] && [ "$INPUT_TARGET" != "." ]; then
+              CMD+=("--export" "$INPUT_TARGET")
             fi
             if [ "$INPUT_JSON" = "true" ]; then
               CMD+=("--json")

@@ -36,7 +36,7 @@
 use crate::{
     audit_bioacoustic_wav_edge, audit_music_with_tradition, generate_euclidean_rhythm,
     normalize_pad_fiducial_intensity, sha256_hex, synthesize_nocturnal_tropical_anuran_chorus_wav,
-    BioacousticEdgeContext, MusicalTradition,
+    AfJsonValue, BioacousticEdgeContext, MusicalTradition,
 };
 
 // ============================================================================
@@ -335,6 +335,183 @@ pub fn audit_biomolecular_and_ntd_screening_bias(
         pocket_confidence_and_safety_ok: pocket_ok,
         passed: ro5_or_bro5_ok && pathogen_ok && pocket_ok,
     }
+}
+
+/// Offline field-study JSON de-biasing report (`tev bias <study.json>`), evaluating any subset
+/// of `clinical`, `strata` (Simpson's Paradox & Sen floor), `publication`, and `biomolecular`.
+#[derive(Debug, Clone)]
+pub struct BiasStudyFieldReport {
+    pub study_name: String,
+    pub sections_audited: usize,
+    pub clinical_ok: Option<bool>,
+    pub skin_tone_bias_delta_pct: Option<f64>,
+    pub strata_ok: Option<bool>,
+    pub simpsons_paradox_detected: Option<bool>,
+    pub subgroup_harm_detected: Option<bool>,
+    pub publication_ok: Option<bool>,
+    pub debiased_cohens_d: Option<f64>,
+    pub biomolecular_ok: Option<bool>,
+    pub status: &'static str,
+    pub passed_all_equity_checks: bool,
+    pub findings: Vec<String>,
+    pub receipt_sha256: String,
+}
+
+/// Parses and audits a local scientific/clinical study JSON file offline (`tev bias <study.json>`).
+pub fn audit_bias_study_json(src: &str) -> Result<BiasStudyFieldReport, String> {
+    let v = AfJsonValue::parse(src)?;
+    let study_name = v
+        .get("studyName")
+        .and_then(AfJsonValue::as_str)
+        .unwrap_or("Local Field Study")
+        .to_string();
+
+    let mut sections_audited = 0usize;
+    let mut findings = Vec::new();
+    let mut all_ok = true;
+
+    let mut clinical_ok = None;
+    let mut skin_tone_bias_delta_pct = None;
+    if let Some(c) = v.get("clinical") {
+        sections_audited += 1;
+        let spec = ClinicalEquitySpec {
+            optical_bias_mst1_3_pct: c.get("opticalBiasMst1_3Pct").and_then(AfJsonValue::as_f64).unwrap_or(0.25),
+            optical_bias_mst8_10_pct: c.get("opticalBiasMst8_10Pct").and_then(AfJsonValue::as_f64).unwrap_or(0.50),
+            optical_arms_mst1_3_pct: c.get("opticalArmsMst1_3Pct").and_then(AfJsonValue::as_f64).unwrap_or(2.0),
+            optical_arms_mst8_10_pct: c.get("opticalArmsMst8_10Pct").and_then(AfJsonValue::as_f64).unwrap_or(2.2),
+            mst8_10_calibration_share: c.get("mst8_10CalibrationShare").and_then(AfJsonValue::as_f64).unwrap_or(0.30),
+            female_participant_share: c.get("femaleParticipantShare").and_then(AfJsonValue::as_f64).unwrap_or(0.50),
+            sex_specific_indication: c.get("sexSpecificIndication").and_then(AfJsonValue::as_bool).unwrap_or(false),
+            applies_to_pediatric_patients: c.get("appliesToPediatricPatients").and_then(AfJsonValue::as_bool).unwrap_or(false),
+            pediatric_weight_band_dosing_verified: c.get("pediatricWeightBandDosingVerified").and_then(AfJsonValue::as_bool).unwrap_or(false),
+        };
+        let cv = audit_clinical_sensor_and_cohort_equity(&spec);
+        clinical_ok = Some(cv.passed);
+        skin_tone_bias_delta_pct = Some(cv.skin_tone_bias_delta_pct);
+        if !cv.passed {
+            all_ok = false;
+            if !cv.pulse_ox_skin_tone_equity_ok {
+                findings.push(format!("clinical:monk_mst_skin_tone_optical_bias(delta={:.2}%)", cv.skin_tone_bias_delta_pct));
+            }
+            if !cv.sex_disaggregated_equity_ok {
+                findings.push("clinical:sabv_sex_disaggregated_cohort_bias".to_string());
+            }
+            if !cv.pediatric_allometric_equity_ok {
+                findings.push("clinical:unverified_pediatric_weight_band_dosing".to_string());
+            }
+        }
+    }
+
+    let mut strata_ok = None;
+    let mut simpsons_paradox_detected = None;
+    let mut subgroup_harm_detected = None;
+    if let Some(arr) = v.get("strata").and_then(AfJsonValue::as_arr) {
+        sections_audited += 1;
+        let mut parsed = Vec::with_capacity(arr.len());
+        for item in arr {
+            let ts = item.get("treatedSuccesses").and_then(AfJsonValue::as_i64).ok_or("strata missing treatedSuccesses")?;
+            let tt = item.get("treatedTotal").and_then(AfJsonValue::as_i64).ok_or("strata missing treatedTotal")?;
+            let cs = item.get("controlSuccesses").and_then(AfJsonValue::as_i64).ok_or("strata missing controlSuccesses")?;
+            let ct = item.get("controlTotal").and_then(AfJsonValue::as_i64).ok_or("strata missing controlTotal")?;
+            let fl = item.get("minCapabilityFloorBps").and_then(AfJsonValue::as_i64).unwrap_or(5_000);
+            parsed.push(SubgroupOutcomeStratum {
+                label: "JSON Stratum",
+                treated_successes: i128::from(ts),
+                treated_total: i128::from(tt),
+                control_successes: i128::from(cs),
+                control_total: i128::from(ct),
+                min_capability_floor_bps: i128::from(fl),
+            });
+        }
+        let sv = audit_simpsons_paradox_and_subgroup_floor(&parsed);
+        strata_ok = Some(sv.passed);
+        simpsons_paradox_detected = Some(sv.simpsons_paradox_reversal_detected);
+        subgroup_harm_detected = Some(sv.subgroup_harm_detected);
+        if !sv.passed {
+            all_ok = false;
+            if sv.simpsons_paradox_reversal_detected {
+                findings.push("stats:simpsons_paradox_pooled_vs_stratum_reversal".to_string());
+            }
+            if sv.subgroup_harm_detected {
+                findings.push("ethics:pooled_gain_masks_minority_subgroup_harm".to_string());
+            }
+            if sv.capability_floor_breached {
+                findings.push("ethics:rawls_sen_subgroup_capability_floor_breached".to_string());
+            }
+        }
+    }
+
+    let mut publication_ok = None;
+    let mut debiased_cohens_d = None;
+    if let Some(p) = v.get("publication") {
+        sections_audited += 1;
+        let spec = PublicationBiasSpec {
+            published_positive_studies: p.get("publishedPositiveStudies").and_then(AfJsonValue::as_i64).unwrap_or(0).max(0) as usize,
+            registered_null_or_negative_studies_included: p.get("registeredNullStudiesIncluded").and_then(AfJsonValue::as_i64).unwrap_or(0).max(0) as usize,
+            estimated_suppressed_file_drawer_nulls: p.get("estimatedSuppressedFileDrawerNulls").and_then(AfJsonValue::as_i64).unwrap_or(0).max(0) as usize,
+            reported_pooled_cohens_d: p.get("reportedPooledCohensD").and_then(AfJsonValue::as_f64).unwrap_or(0.0),
+            min_meaningful_cohens_d: p.get("minMeaningfulCohensD").and_then(AfJsonValue::as_f64).unwrap_or(0.25),
+            egger_funnel_asymmetry_intercept: p.get("eggerFunnelAsymmetryIntercept").and_then(AfJsonValue::as_f64).unwrap_or(0.0),
+            all_trials_preregistered: p.get("allTrialsPreregistered").and_then(AfJsonValue::as_bool).unwrap_or(false),
+        };
+        let pv = audit_publication_and_file_drawer_bias(&spec);
+        publication_ok = Some(pv.passed);
+        debiased_cohens_d = Some(pv.debiased_cohens_d);
+        if !pv.passed {
+            all_ok = false;
+            findings.push(format!("publication:file_drawer_or_funnel_bias(debiased_d={:.3})", pv.debiased_cohens_d));
+        }
+    }
+
+    let mut biomolecular_ok = None;
+    if let Some(b) = v.get("biomolecular") {
+        sections_audited += 1;
+        let spec = BiomolecularScreeningBiasSpec {
+            candidate_name: b.get("candidateName").and_then(AfJsonValue::as_str).unwrap_or("Candidate").to_string(),
+            molecular_weight_da: b.get("molecularWeightDa").and_then(AfJsonValue::as_f64).unwrap_or(450.0),
+            validated_bro5_natural_product_or_transporter: b.get("validatedBro5NaturalProductOrTransporter").and_then(AfJsonValue::as_bool).unwrap_or(false),
+            pocket_steric_clash_free: b.get("pocketStericClashFree").and_then(AfJsonValue::as_bool).unwrap_or(false),
+            therapeutic_index_ti: b.get("therapeuticIndexTi").and_then(AfJsonValue::as_f64).unwrap_or(0.0),
+            target_pocket_mean_plddt: b.get("targetPocketMeanPlddt").and_then(AfJsonValue::as_f64).unwrap_or(0.0),
+            target_is_divergent_ntd_pathogen: b.get("targetIsDivergentNtdPathogen").and_then(AfJsonValue::as_bool).unwrap_or(false),
+            relies_solely_on_human_pdb_homology_without_pathogen_structure: b.get("reliesSolelyOnHumanPdbHomologyWithoutPathogenStructure").and_then(AfJsonValue::as_bool).unwrap_or(false),
+        };
+        let bv = audit_biomolecular_and_ntd_screening_bias(&spec);
+        biomolecular_ok = Some(bv.passed);
+        if !bv.passed {
+            all_ok = false;
+            findings.push("biomolecular:ro5_bro5_pdb_taxonomic_or_disorder_bias".to_string());
+        }
+    }
+
+    if sections_audited == 0 {
+        return Err("JSON must contain at least one of: clinical, strata, publication, biomolecular".to_string());
+    }
+    let status = if all_ok {
+        "STUDY_EQUITY_AND_DEBIASING_PASS"
+    } else {
+        "BIAS_OR_EQUITY_DEFECT_DETECTED"
+    };
+    let receipt_sha256 = sha256_hex(
+        format!("lx8-bias-study-v1|name={study_name}|sec={sections_audited}|ok={all_ok}|f={}", findings.len()).as_bytes(),
+    );
+
+    Ok(BiasStudyFieldReport {
+        study_name,
+        sections_audited,
+        clinical_ok,
+        skin_tone_bias_delta_pct,
+        strata_ok,
+        simpsons_paradox_detected,
+        subgroup_harm_detected,
+        publication_ok,
+        debiased_cohens_d,
+        biomolecular_ok,
+        status,
+        passed_all_equity_checks: all_ok,
+        findings,
+        receipt_sha256,
+    })
 }
 
 // ============================================================================
@@ -791,5 +968,14 @@ mod tests {
         assert!((rep.bernoulli_ville_null_expectation - 1.0).abs() < 1.0e-12);
         assert!(rep.fiducial_camera_gain_drift_abs < 1.0e-11);
         assert!(rep.all_ok);
+
+        // Field JSON study positive + Simpson's Paradox & dark-skin SpO2 negative control
+        let clean_js = r#"{"studyName":"Bahia Clinic Trial","clinical":{"opticalBiasMst1_3Pct":0.2,"opticalBiasMst8_10Pct":0.5,"opticalArmsMst1_3Pct":1.9,"opticalArmsMst8_10Pct":2.1,"mst8_10CalibrationShare":0.35,"femaleParticipantShare":0.51,"appliesToPediatricPatients":true,"pediatricWeightBandDosingVerified":true},"strata":[{"treatedSuccesses":90,"treatedTotal":100,"controlSuccesses":80,"controlTotal":100,"minCapabilityFloorBps":7000}]}"#;
+        let ok_r = audit_bias_study_json(clean_js).expect("parse clean study JSON");
+        assert!(ok_r.passed_all_equity_checks && ok_r.sections_audited == 2);
+
+        let simpson_js = r#"{"studyName":"Biased Pooled Study","strata":[{"treatedSuccesses":261,"treatedTotal":290,"controlSuccesses":95,"controlTotal":100,"minCapabilityFloorBps":4000},{"treatedSuccesses":51,"treatedTotal":110,"controlSuccesses":185,"controlTotal":300,"minCapabilityFloorBps":4000}]}"#;
+        let bad_r = audit_bias_study_json(simpson_js).expect("parse simpson JSON");
+        assert!(!bad_r.passed_all_equity_checks && bad_r.simpsons_paradox_detected == Some(true));
     }
 }

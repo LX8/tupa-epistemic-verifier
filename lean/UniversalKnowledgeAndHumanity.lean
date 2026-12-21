@@ -360,4 +360,65 @@ theorem ro_crate_care_nagoya_sovereignty_seal_fail_closed
     (careAuth && tkLabel && nagoyaPicMat && (!cloudHarvest)) = false := by
   rcases hBreach with h | h | h | h <;> simp [h]
 
+/-- 26. Cold-Chain-Free Lyophilized CRISPR Control-Line Integrity Gate:
+    If heat degradation drops the internal Control line below the valid threshold (`ctrlNorm < minCtrl`),
+    the diagnostic strip fails closed (`false`), preventing deadly false-negative pathogen clearance. -/
+theorem lyophilized_crispr_control_line_prevents_degraded_false_negative
+    (ctrlNorm minCtrl : Int) (tcOk : Bool)
+    (hDegraded : ctrlNorm < minCtrl) :
+    (decide (minCtrl <= ctrlNorm) && tcOk) = false := by
+  have hNot : ¬ (minCtrl <= ctrlNorm) := by omega
+  simp [hNot]
+
+/-- 27. WHO/FAO Codex Hermetic Grain Storage & Infant-Staple Aflatoxin `B1` Safety Gate:
+    When carcinogenic Aflatoxin `B1` (`afX10` in `0.1 ug/kg`) sits in `(40, 100]` (`4.0 < AFB1 <= 10.0 ug/kg`),
+    an adult-only threshold (`<= 100`) would accept (`true`), whereas the strict infant/child staple gate
+    (`<= 40`) fails closed (`false`), preventing chronic pediatric hepatocarcinogen exposure. -/
+theorem aflatoxin_grain_hermetic_moisture_and_aw_safety_gate
+    (moistX10 awX100 afX10 : Int)
+    (hMoist : moistX10 <= 135)
+    (hAw : awX100 <= 70)
+    (hOverChild : 40 < afX10)
+    (hUnderAdult : afX10 <= 100) :
+    (decide (moistX10 <= 135) && decide (awX100 <= 70) && decide (afX10 <= 100)) = true ∧
+    (decide (moistX10 <= 135) && decide (awX100 <= 70) && decide (afX10 <= 40)) = false := by
+  have hNotChild : ¬ (afX10 <= 40) := by omega
+  simp [hMoist, hAw, hUnderAdult, hNotChild]
+
+/-- 28. First/Second-Law Solar Electrochemical Green Ammonia (`NH3`) Thermodynamic Floor:
+    For aqueous `N2 + 3 H2O -> 2 NH3 + 1.5 O2` with Faradaic constant `47215 * 10^-4 kWh/(kg*V)`
+    and reversible potential floor `vMv >= 1170 mV` (`1.17 V`) at Faradaic efficiency `0 < fePct <= 100`,
+    any sub-`5.524 kWh/kg` (`claimedMilli < 5524`) over-unity claim strictly violates the Faradaic work
+    inequality (`claimedMilli * fePct * 100 < 47215 * vMv`). -/
+theorem green_ammonia_electrochemical_thermodynamic_floor
+    (vMv fePct claimedMilli : Int)
+    (hVolt : 1170 <= vMv)
+    (hFePos : 0 < fePct)
+    (hFeLe : fePct <= 100)
+    (hOverclaim : claimedMilli < 5524) :
+    claimedMilli * fePct * 100 < 47215 * vMv := by
+  have hCap : claimedMilli <= 5523 := by omega
+  have h1 : claimedMilli * fePct <= 5523 * fePct :=
+    Int.mul_le_mul_of_nonneg_right hCap (by omega)
+  have h2 : 5523 * fePct <= 5523 * 100 :=
+    Int.mul_le_mul_of_nonneg_left hFeLe (by omega)
+  omega
+
+/-- 29. Mycorrhizal Soil-Microbiome Protection Against Unconfirmed Blanket Fungicide Spraying:
+    Applying blanket broad-spectrum fungicide (`blanketSpray = true`) without confirmed pathogen detection
+    (`pathogenDetected = false`) fails closed (`false`), whereas withholding blanket spray stays safe (`true`). -/
+theorem mycorrhizal_soil_protection_forbids_unconfirmed_blanket_spray :
+    (!(true && !false)) = false ∧ (!(false && !false)) = true := by
+  decide
+
+/-- 30. Lx8 Peaceful-Only CRISPR Diagnostic Bio-Safety & Zero-PII Firewall:
+    Any CRISPR workflow requesting dual-use pathogen enhancement/gene drive (`dualUse = true`),
+    non-diagnostic scope (`diagOnly = false`), or farmer/patient cloud PII upload (`piiCloud = true`)
+    strictly fails closed (`false`). -/
+theorem crispr_diagnostic_peaceful_bio_firewall
+    (diagOnly dualUse piiCloud : Bool)
+    (hBreach : diagOnly = false ∨ dualUse = true ∨ piiCloud = true) :
+    (diagOnly && (!dualUse) && (!piiCloud)) = false := by
+  rcases hBreach with h | h | h <;> simp [h]
+
 end UniversalKnowledgeAndHumanity

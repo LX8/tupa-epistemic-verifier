@@ -1266,13 +1266,13 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let help_out = String::from_utf8_lossy(&help.stdout);
     assert!(help_out.contains("tev check"), "got: {}", help_out);
 
-    // 2. `tev check -j` == `verify-verifiers --json` (15/15 engines, 287/287 mutants)
+    // 2. `tev check -j` == `verify-verifiers --json` (16/16 engines, 301/301 mutants)
     let chk = Command::new(tev).args(["check", "-j"]).output().expect("tev check -j");
     assert!(chk.status.success(), "tev check -j failed: {}", String::from_utf8_lossy(&chk.stderr));
     let chk_out = String::from_utf8_lossy(&chk.stdout);
     assert!(chk_out.contains("\"allVerifiersOk\":true"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"verifiersPassed\":15"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"mutantsKilled\":287"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"verifiersPassed\":16"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"mutantsKilled\":301"), "got: {}", chk_out);
 
     // 3. `tev earth -j` == `prove-humanity --json`
     let earth = Command::new(tev).args(["earth", "-j"]).output().expect("tev earth -j");
@@ -1341,7 +1341,7 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let st = Command::new(tev).args(["status", "-j"]).output().expect("tev status -j");
     assert!(st.status.success(), "tev status -j failed: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("\"enginesPassed\":15") && st_out.contains("\"mutantsKilled\":287"), "got: {}", st_out);
+    assert!(st_out.contains("\"enginesPassed\":16") && st_out.contains("\"mutantsKilled\":301"), "got: {}", st_out);
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -1359,7 +1359,7 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(why_out.contains("▀█▄▄  ▄██▀▀"), "missing Contraponto central waist: {}", why_out);
     assert!(why_out.contains("5 REASONS PEOPLE TRUST & ENJOY USING `tev`"), "got: {}", why_out);
     assert!(why_out.contains("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER"), "got: {}", why_out);
-    assert!(why_out.contains("287/287 Fake Cheats Caught"), "got: {}", why_out);
+    assert!(why_out.contains("301/301 Fake Cheats Caught"), "got: {}", why_out);
     assert!(!why_out.contains('…'), "unexpected truncation in tev why:\n{}", why_out);
 
     // 2. `--no-banner` suppresses the Contraponto ASCII emblem cleanly while keeping the report card
@@ -1379,10 +1379,10 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(wj_out.trim_start().starts_with('{'), "JSON polluted by banner: {}", wj_out);
     assert!(wj_out.contains("\"schema\":\"TupaWhyGoodAndSynergyV1\""), "got: {}", wj_out);
     assert!(wj_out.contains("\"brandEmblem\":\"Contraponto-180deg-Mobius\""), "got: {}", wj_out);
-    assert!(wj_out.contains("\"enginesPassed\":15"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"mutantsKilled\":287"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"wasmExports\":37"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"lean4ZeroMathlibTheorems\":225"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"enginesPassed\":16"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"mutantsKilled\":301"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"wasmExports\":40"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"lean4ZeroMathlibTheorems\":230"), "got: {}", wj_out);
     assert!(wj_out.contains("\"externalCrates\":0"), "got: {}", wj_out);
     assert!(wj_out.contains("\"peacefulOnly\":true"), "got: {}", wj_out);
 }
@@ -1894,6 +1894,57 @@ fn test_cli_bioacoustics_wav_autodetect_and_offline_6lang_pwa_export() {
         .expect("ro-crate CARE/Nagoya pass");
     assert!(ok_roc.status.success());
     assert!(String::from_utf8_lossy(&ok_roc.stdout).contains("#care-nagoya-sovereignty-covenant"));
+
+    // 6. Cold-Chain-Free CRISPR, Aflatoxin B1 Grain Storage & Solar Green NH3 (`tev agro`) + Field JSON CLI (`tev agro/bias/pad <file.json>`)
+    let agro_cmd = Command::new(tev)
+        .args(["agro", "--no-color"])
+        .output()
+        .expect("tev agro");
+    let agro_txt = String::from_utf8_lossy(&agro_cmd.stdout);
+    assert!(agro_cmd.status.success(), "tev agro failed:\n{}", agro_txt);
+    assert!(
+        agro_txt.contains("14/14 traps") && !agro_txt.contains('…'),
+        "unexpected tev agro output:\n{}",
+        agro_txt
+    );
+
+    let wet_silo = dir.join("wet_maize_silo.json");
+    fs::write(&wet_silo, r#"{"siteLabel":"wet-silo","grainMoisturePct":17.5,"aflatoxinB1UgKg":14.0}"#).unwrap();
+    let bad_agro = Command::new(tev)
+        .args(["agro", wet_silo.to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev agro wet_silo.json");
+    assert_eq!(bad_agro.status.code(), Some(2), "wet Aflatoxin silo must exit 2");
+    assert!(String::from_utf8_lossy(&bad_agro.stdout).contains("QUARANTINE_AFLATOXIN_B1_GRAIN_HAZARD"));
+
+    let simpson_study = dir.join("simpson_study.json");
+    fs::write(&simpson_study, r#"{"studyName":"Pooled Paradox","strata":[{"treatedSuccesses":261,"treatedTotal":290,"controlSuccesses":95,"controlTotal":100,"minCapabilityFloorBps":4000},{"treatedSuccesses":51,"treatedTotal":110,"controlSuccesses":185,"controlTotal":300,"minCapabilityFloorBps":4000}]}"#).unwrap();
+    let bad_bias = Command::new(tev)
+        .args(["bias", simpson_study.to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev bias simpson_study.json");
+    assert_eq!(bad_bias.status.code(), Some(2), "Simpson's Paradox JSON study must exit 2");
+    assert!(String::from_utf8_lossy(&bad_bias.stdout).contains("\"simpsonsParadoxDetected\":true"));
+
+    // Authentic PAD medicine card normalized from 2.5x bright sun camera exposure via black/white fiducial patches!
+    let pad_ok = dir.join("pad_artemether_ok.json");
+    fs::write(&pad_ok, r#"{"medicineName":"Artemether-Lumefantrine","statedDoseMg":120,"calibrationIntercept":8.0,"calibrationSlopePerMg":1.5,"fiducialBlackRef":20,"fiducialWhiteRef":260,"replicateIntensities":[208,209,207,208],"barcodeLaneCosine":0.985}"#).unwrap();
+    let pad_ok_cmd = Command::new(tev)
+        .args(["pad", pad_ok.to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev pad ok");
+    let pad_ok_out = String::from_utf8_lossy(&pad_ok_cmd.stdout);
+    assert!(pad_ok_cmd.status.success(), "authentic fiducial PAD failed: {}", pad_ok_out);
+    assert!(pad_ok_out.contains("\"classification\":\"AUTHENTIC_USP_90_110_PASS\""), "got: {}", pad_ok_out);
+
+    let pad_fake = dir.join("pad_fake_chalk.json");
+    fs::write(&pad_fake, r#"{"medicineName":"Counterfeit Chalk","statedDoseMg":120,"replicateIntensities":[14,15,13],"barcodeLaneCosine":0.34}"#).unwrap();
+    let pad_bad_cmd = Command::new(tev)
+        .args(["pad", pad_fake.to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev pad fake");
+    assert_eq!(pad_bad_cmd.status.code(), Some(2), "falsified PAD medicine card must exit 2");
+    assert!(String::from_utf8_lossy(&pad_bad_cmd.stdout).contains("FALSIFIED_WRONG_OR_ZERO_API"));
 
     let _ = fs::remove_dir_all(&dir);
 }

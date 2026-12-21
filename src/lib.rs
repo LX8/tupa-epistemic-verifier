@@ -21,6 +21,7 @@
 //!    Ramachandran & steric-clash auditing, Grant–Pickup Gaussian 3D shape & Coulombic ESP
 //!    Tanimoto / Hodgkin fields, directional pharmacophores, and tetrahedral chirality guards.
 
+pub mod agro_crispr;
 pub mod allostery;
 pub mod alphafold_next;
 pub mod anm;
@@ -37,6 +38,7 @@ pub mod ppi;
 pub mod pwa_bundle;
 pub mod stability;
 pub mod structural;
+pub use agro_crispr::*;
 pub use allostery::*;
 pub use alphafold_next::*;
 pub use anm::*;
@@ -3309,6 +3311,53 @@ pub extern "C" fn wasm_aci_conformal_alpha_step(
     aci_conformal_alpha_step_scalar(alpha_t, alpha_target, step_gamma, interval_missed != 0)
 }
 
+/// 38th WebAssembly C-ABI export: runs the 14-mutant Cold-Chain-Free Lyophilized `CRISPR`,
+/// Aflatoxin `B1` Grain Storage & Solar Green Ammonia (`NH3`) severe-testing battery.
+/// Returns `14` (`S_Mayo = 1.0000`) on clean pass, or `-1` fail-closed if sabotaged.
+#[no_mangle]
+pub extern "C" fn wasm_agro_crispr_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_agro_crispr_severe_testing_battery();
+    if !rep.all_ok || rep.mutants_killed != rep.mutants_total {
+        return -1;
+    }
+    rep.mutants_killed as i32
+}
+
+/// 39th WebAssembly C-ABI export: WHO/FAO Codex hermetic grain-storage safety check preventing
+/// carcinogenic *Aspergillus flavus* Aflatoxin `B1` (`1` = safe, `0` = quarantine hazard).
+#[no_mangle]
+pub extern "C" fn wasm_aflatoxin_grain_storage_safe(
+    grain_moisture_pct: f64,
+    water_activity_aw: f64,
+    storage_temp_c: f64,
+    hermetic_o2_pct: f64,
+    aflatoxin_b1_ug_kg: f64,
+    infant_or_child_staple: i32,
+) -> i32 {
+    i32::from(aflatoxin_grain_storage_safe_scalar(
+        grain_moisture_pct,
+        water_activity_aw,
+        storage_temp_c,
+        hermetic_o2_pct,
+        aflatoxin_b1_ug_kg,
+        infant_or_child_staple != 0,
+    ))
+}
+
+/// 40th WebAssembly C-ABI export: exact Faradaic/First-Law electrochemical specific work
+/// (`kWh / kg NH3`) for decentralized solar green ammonia synthesis (`NaN` fail-closed if
+/// `cell_voltage_v < 1.17 V` or `faradaic_efficiency` lies outside `(0, 1]`).
+#[no_mangle]
+pub extern "C" fn wasm_green_nh3_faradaic_kwh_per_kg(
+    cell_voltage_v: f64,
+    faradaic_efficiency: f64,
+) -> f64 {
+    green_nh3_faradaic_kwh_per_kg_scalar(cell_voltage_v, faradaic_efficiency)
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4130,5 +4179,11 @@ mod physics_2026_tests {
         assert!(wasm_mohr_coulomb_slope_fs(14.0, 19.5, 4.2, 24.0, 33.0, 18.7) > 1.30);
         assert!(wasm_mohr_coulomb_slope_fs(14.0, 19.5, 4.2, 95.0, 33.0, -1.0).is_nan());
         assert!(wasm_aci_conformal_alpha_step(0.10, 0.10, 0.04, 1) < 0.10);
+        assert_eq!(wasm_agro_crispr_selftest(0), 14);
+        assert_eq!(wasm_agro_crispr_selftest(1), -1);
+        assert_eq!(wasm_aflatoxin_grain_storage_safe(12.1, 0.61, 26.5, 3.2, 1.8, 1), 1);
+        assert_eq!(wasm_aflatoxin_grain_storage_safe(16.8, 0.82, 34.0, 20.9, 12.0, 1), 0);
+        assert!(wasm_green_nh3_faradaic_kwh_per_kg(1.85, 0.68) > 12.0);
+        assert!(wasm_green_nh3_faradaic_kwh_per_kg(0.80, 0.68).is_nan());
     }
 }

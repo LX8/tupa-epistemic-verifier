@@ -8,7 +8,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 A frequent question from formal-verification researchers and engineers is: **"Lean 4 is already a deterministic proof checker — how is `tupa-epistemic-verifier` different, and why do we need it?"**
 
 The short answer: **they are not competitors, and BOTH are 100% deterministic.**
-What is *probabilistic* is the **upstream AI / LLM** (or noisy empirical data). Lean 4 proves deductive math theorems inside a formal kernel; `tupa-epistemic-verifier` (`tev`) **includes** a `225/225` zero-Mathlib Lean `4.34.1` package (`lean/`, `9` modules) and **wraps the trust boundary around Lean 4** to cover five real-world failure modes that a theorem prover alone does not handle.
+What is *probabilistic* is the **upstream AI / LLM** (or noisy empirical data). Lean 4 proves deductive math theorems inside a formal kernel; `tupa-epistemic-verifier` (`tev`) **includes** a `230/230` zero-Mathlib Lean `4.34.1` package (`lean/`, `9` modules) and **wraps the trust boundary around Lean 4** to cover five real-world failure modes that a theorem prover alone does not handle.
 
 ---
 
@@ -18,7 +18,7 @@ What is *probabilistic* is the **upstream AI / LLM** (or noisy empirical data). 
 | :--- | :--- | :--- |
 | **1. Upstream AI / LLM / Predictors** *(LLMs, AlphaFold, Boltz-2)* | **Probabilistic / stochastic** | Generates fast candidate proofs, code, claims, or 3D structures — can hallucinate or cheat. |
 | **2. Lean 4 (`4.34.1`) Kernel** | **100% Deterministic** | Deductively verifies that a formal proof term follows from its definitions and axioms (`∀ x, P(x)`). |
-| **3. `tupa-epistemic-verifier` (`tev`, Rust / WebAssembly)** | **100% Deterministic** (`0` LLM tokens) | Audits Lean's surrounding trust boundary, locks `Challenge.lean` theorem signatures across whole repos (`audit-lean-project`), audits AlphaFold 3/AFDB v6/AF-Kinome/ipSAE2 & `.cif`/`.pdb` structures (`tev explain`), ecoacoustics (`tev forest`), WMO `EW4All` dam/flood/water safety (`tev dam`), 6-pillar scientific de-biasing (`tev bias`) & all 27 knowledge disciplines (`tev knowledge`), meta-verifies itself via `287/287` adversarial mutants across `15/15` engines, and emits tamper-evident **W3C RO-Crate 1.1 `SHA-256`** (+ `CARE`/Nagoya) receipts. |
+| **3. `tupa-epistemic-verifier` (`tev`, Rust / WebAssembly)** | **100% Deterministic** (`0` LLM tokens) | Audits Lean's surrounding trust boundary, locks `Challenge.lean` theorem signatures across whole repos (`audit-lean-project`), audits AlphaFold 3/AFDB v6/AF-Kinome/ipSAE2 & `.cif`/`.pdb` structures (`tev explain`), ecoacoustics (`tev forest`), WMO `EW4All` dam/flood/water safety (`tev dam`), cold-chain-free CRISPR/Aflatoxin/solar `NH3` (`tev agro`), 6-pillar scientific de-biasing (`tev bias`) & all 27 knowledge disciplines (`tev knowledge`/`tev pad`), meta-verifies itself via `301/301` adversarial mutants across `16/16` engines, and emits tamper-evident **W3C RO-Crate 1.1 `SHA-256`** (+ `CARE`/Nagoya) receipts. |
 
 ---
 
@@ -29,9 +29,9 @@ What is *probabilistic* is the **upstream AI / LLM** (or noisy empirical data). 
 2. **Checks Statement Fidelity & Challenge Locking (`audit-lean-statement`, `audit-lean-project --challenge`, `audit-cmi-statement`):**
    Lean proves that a proof matches its *written type signature*, not that the type signature matches the intended problem. `tupa-epistemic-verifier` locks solution theorem signatures against an immutable `Challenge.lean` and extracts custom definitions, imports, and `SHA-256` fingerprints of `Statement.lean` for mathematical alignment audits (`12/12` Lean + `12/12` Clay Millennium statement-rewriting mutants killed).
 3. **Verifies Empirical, AlphaFold Next & Physical Artifacts (`tev explain`, `tev af3`, `audit-protein`, `audit-chemistry`, `audit-pocket`, `audit-anm`, …):**
-   A deductive theorem prover cannot directly parse experimental or predicted `.cif`/`.pdb`/PAE, `.wav`, or `EW4All` sensor files to verify steric clashes, `ipSAE2` interfaces, rainforest chainsaw harmonics, or tailings-dam `FS` in milliseconds. `tupa-epistemic-verifier` runs deterministic physical checks offline on CPU or in-browser via WebAssembly (`37/37` WASM exports, `115` structural + `16` AlphaFold-Next + `18` De-Biasing + `14` `EW4All` mutants killed).
+   A deductive theorem prover cannot directly parse experimental or predicted `.cif`/`.pdb`/PAE, `.wav`, or `EW4All`/`CRISPR` sensor files to verify steric clashes, `ipSAE2` interfaces, rainforest chainsaw harmonics, Aflatoxin `B1` grain moisture, or tailings-dam `FS` in milliseconds. `tupa-epistemic-verifier` runs deterministic physical checks offline on CPU or in-browser via WebAssembly (`40/40` WASM exports, `115` structural + `16` AlphaFold-Next + `18` De-Biasing + `14` `EW4All` + `14` Agro-CRISPR mutants killed).
 4. **Meta-Verifies the Verifier Itself (`tev check` / `verify-verifiers`):**
-   A silent bug inside a checker can return green `PASS` results forever. `verify-verifiers` runs **`287/287` adversarial mutation tests** across all `15/15` engines ($S_{\mathrm{Mayo}} = 1.0000$) to prove every detector actually catches subtle fakes.
+   A silent bug inside a checker can return green `PASS` results forever. `verify-verifiers` runs **`301/301` adversarial mutation tests** across all `16/16` engines ($S_{\mathrm{Mayo}} = 1.0000$) to prove every detector actually catches subtle fakes.
 5. **Zero-Dependency Portability & Cryptographic Provenance (`ro-crate`):**
    Compiled from pure Rust `std` (`[dependencies]` is empty) to native CLI and `wasm32`, emitting **W3C RO-Crate 1.1 `SHA-256`** manifests with zero cloud upload and zero GPU requirement.
 
@@ -42,10 +42,10 @@ What is *probabilistic* is the **upstream AI / LLM** (or noisy empirical data). 
 | Question | Lean 4 (`4.34.1`) | `tupa-epistemic-verifier` (`tev v0.20.0`) |
 | :--- | :--- | :--- |
 | Deterministic? | **Yes (100%)** | **Yes (100%)** |
-| Proves universal math theorems (`∀ x`)? | **Yes (primary job)** | **Uses Lean 4** (ships `225/225` zero-Mathlib theorems across `9` modules in `lean/`, builds in `< 15 s`) |
+| Proves universal math theorems (`∀ x`)? | **Yes (primary job)** | **Uses Lean 4** (ships `230/230` zero-Mathlib theorems across `9` modules in `lean/`, builds in `< 15 s`) |
 | Catches `sorry` / `axiom` / `native_decide` / `Statement.lean` tampering automatically? | Manual `#print axioms` + human review | **Yes (automated CLI, GitHub Action & JSON receipts)** |
-| Audits AlphaFold 3/v6/Kinome/`ipSAE2`, `.cif`/`.pdb`, `.wav` & `EW4All` telemetry? | No | **Yes (`tev explain`, `tev af3`, `tev forest`, `tev dam`, `tev bias` offline, CLI + WASM)** |
-| Built-in adversarial mutation testing of the checker? | No | **Yes (`287/287` mutants killed across `15/15` engines, $S_{\mathrm{Mayo}} = 1.0000$)** |
+| Audits AlphaFold 3/v6/Kinome/`ipSAE2`, `.cif`/`.pdb`, `.wav`, `EW4All` & `CRISPR`/`NH3`? | No | **Yes (`tev explain`, `tev af3`, `tev forest`, `tev dam`, `tev agro`, `tev bias` offline, CLI + WASM)** |
+| Built-in adversarial mutation testing of the checker? | No | **Yes (`301/301` mutants killed across `16/16` engines, $S_{\mathrm{Mayo}} = 1.0000$)** |
 | Tamper-evident W3C RO-Crate `SHA-256` audit receipts? | No | **Yes** |
 | Replaces Lean 4's kernel? | — | **No — complements and audits Lean 4** |
 

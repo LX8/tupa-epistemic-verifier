@@ -37,7 +37,7 @@
 //!   (`audit_social_prereg_and_civic_fairness`; Ville 1939, Henrich et al. 2010, Foley–Varian,
 //!   ISO `7243` `WBGT`)
 
-use crate::{detect_synthetic_citation_hallucination, sha256_hex};
+use crate::{detect_synthetic_citation_hallucination, sha256_hex, AfJsonValue};
 
 /// One canonical branch in the 27-Sub-Discipline All-Human-Knowledge Atlas, bridging both the
 /// 5 Classical TOK Areas and the 5 Modern Academic Divisions (`0` disciplines out-of-scope).
@@ -72,7 +72,7 @@ pub fn canonical_27_knowledge_disciplines() -> Vec<KnowledgeDisciplineEntry> {
             academic_division: "Formal Sciences",
             discipline: "Pure & Applied Mathematics",
             flagship_open_frontier: "6 open Clay Millennium Problems (0/6 solved), 5D kissing (40..44), Hadamard >=2000",
-            tupa_verifier_anchor: "225 zero-Mathlib Lean 4.34.1 theorems + 12/12 CMI semantic-drift traps",
+            tupa_verifier_anchor: "230 zero-Mathlib Lean 4.34.1 theorems + 12/12 CMI semantic-drift traps",
             research_scope_status: "IN_SCOPE_PEACEFUL_RESEARCH",
         },
         KnowledgeDisciplineEntry {
@@ -499,6 +499,64 @@ pub struct PadMedicineSample {
     pub barcode_lane_cosine: f64,
 }
 
+impl PadMedicineSample {
+    /// Parses a local offline Paper Analytical Device (`PAD`) medicine card JSON (`tev pad <card.json>`).
+    /// When both `fiducialBlackRef` and `fiducialWhiteRef` are provided, applies affine illuminant
+    /// normalization (`normalize_pad_fiducial_intensity(..., 240.0)`) to remove camera exposure bias.
+    pub fn from_json_str(src: &str) -> Result<Self, String> {
+        let v = AfJsonValue::parse(src)?;
+        let medicine_name = v
+            .get("medicineName")
+            .and_then(AfJsonValue::as_str)
+            .unwrap_or("Essential Medicine Sample")
+            .to_string();
+        let stated_dose_mg = v
+            .get("statedDoseMg")
+            .and_then(AfJsonValue::as_f64)
+            .ok_or_else(|| "missing numeric 'statedDoseMg'".to_string())?;
+        let calibration_intercept = v
+            .get("calibrationIntercept")
+            .and_then(AfJsonValue::as_f64)
+            .unwrap_or(8.0);
+        let calibration_slope_per_mg = v
+            .get("calibrationSlopePerMg")
+            .and_then(AfJsonValue::as_f64)
+            .unwrap_or(1.50);
+        let barcode_lane_cosine = v
+            .get("barcodeLaneCosine")
+            .and_then(AfJsonValue::as_f64)
+            .ok_or_else(|| "missing numeric 'barcodeLaneCosine'".to_string())?;
+        let raw_arr = v
+            .get("replicateIntensities")
+            .and_then(AfJsonValue::as_arr)
+            .ok_or_else(|| "missing array 'replicateIntensities'".to_string())?;
+        let mut replicate_intensities: Vec<f64> = raw_arr
+            .iter()
+            .map(|x| x.as_f64().ok_or_else(|| "non-numeric replicateIntensities entry".to_string()))
+            .collect::<Result<Vec<f64>, String>>()?;
+
+        let fid_black = v.get("fiducialBlackRef").and_then(AfJsonValue::as_f64);
+        let fid_white = v.get("fiducialWhiteRef").and_then(AfJsonValue::as_f64);
+        if let (Some(b), Some(w)) = (fid_black, fid_white) {
+            let span = v
+                .get("fiducialCanonicalSpan")
+                .and_then(AfJsonValue::as_f64)
+                .unwrap_or(240.0);
+            for x in &mut replicate_intensities {
+                *x = normalize_pad_fiducial_intensity(*x, b, w, span);
+            }
+        }
+        Ok(Self {
+            medicine_name,
+            stated_dose_mg,
+            calibration_intercept,
+            calibration_slope_per_mg,
+            replicate_intensities,
+            barcode_lane_cosine,
+        })
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct PadMedicineVerdict {
     pub estimated_api_pct_of_label: f64,
@@ -541,9 +599,14 @@ pub fn normalize_pad_fiducial_intensity(
 /// `E_n = 0.5 * \prod e_i^-(X_i) + 0.5 * \prod e_i^+(X_i)`, satisfying `\sup_{\theta \in [90,110]} E_\theta[E_n] <= 1`
 /// identically (eliminating optional-stopping / ad-hoc step-heuristic bias).
 pub fn audit_pad_medicine_screening(sample: &PadMedicineSample) -> PadMedicineVerdict {
-    if sample.stated_dose_mg <= 0.0
+    if !sample.stated_dose_mg.is_finite()
+        || !sample.calibration_intercept.is_finite()
+        || !sample.calibration_slope_per_mg.is_finite()
+        || !sample.barcode_lane_cosine.is_finite()
+        || sample.stated_dose_mg <= 0.0
         || sample.calibration_slope_per_mg <= 1.0e-9
         || sample.replicate_intensities.len() < 3
+        || sample.replicate_intensities.iter().any(|x| !x.is_finite())
     {
         return PadMedicineVerdict {
             estimated_api_pct_of_label: 0.0,

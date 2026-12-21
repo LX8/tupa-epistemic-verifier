@@ -86,6 +86,11 @@ pub fn audit_offline_pwa_bundle(
 
     let tools_ok = index_html.contains("wasm_all_knowledge_covenant_selftest")
         && index_html.contains("wasm_scientific_debiasing_selftest")
+        && index_html.contains("wasm_ew4all_dam_flood_selftest")
+        && index_html.contains("wasm_agro_crispr_selftest")
+        && index_html.contains("wasm_mohr_coulomb_slope_fs")
+        && index_html.contains("wasm_aflatoxin_grain_storage_safe")
+        && index_html.contains("wasm_green_nh3_faradaic_kwh_per_kg")
         && index_html.contains("wasm_pad_medicine_api_pct")
         && index_html.contains("wasm_ndsi_bioacoustic_index")
         && index_html.contains("wasm_euclidean_rhythm_even_ok")
