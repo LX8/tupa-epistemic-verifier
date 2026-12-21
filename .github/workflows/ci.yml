@@ -45,17 +45,17 @@ jobs:
         env:
           RUSTFLAGS: "-D warnings"
         run: cargo test --release
-      - name: Run offline CLI self-checks (default, meta-verifier 419/419, Disaster-Resilience 16/16, Maternal/Pediatric 16/16, Climate-Health 16/16, Clean-Grid 16/16, PQC/Shamir 16/16, NTD ddG/CRISPR 15/15, Civic/Tutor 16/16, Agro-CRISPR 14/14, de-biasing 18/18, EW4All 14/14, AF3/v6/Kinome, lean project audit, humanity 18/18, findings 17/17, Lean 4 / Riemann, CMI fidelity, biomolecular & HPC benchmarks)
+      - name: Run offline CLI self-checks (default, meta-verifier 436/436, Frontier-Math 16/16, Disaster-Resilience 16/16, Maternal/Pediatric 16/16, Climate-Health 16/16, Clean-Grid 16/16, PQC/Shamir 16/16, NTD ddG/CRISPR 15/15, Civic/Tutor 16/16, Agro-CRISPR 14/14, de-biasing 18/18, EW4All 14/14, AF3/v6/Kinome, lean project audit, humanity 18/18, findings 17/17, Lean 4 / Riemann, CMI fidelity, biomolecular & HPC benchmarks)
         run: |
           cargo run --release
-          cargo run --release --bin tev -- why --json | jq -e '.ok == true and .enginesPassed == 23 and .mutantsKilled >= 419 and .wasmExports == 61 and .lean4ZeroMathlibTheorems == 265'
-          cargo run --release -- verify-verifiers --json | jq -e '.allVerifiersOk == true and .verifiersPassed == 23 and .mutantsKilled == .mutantsTotal and .mutantsTotal >= 419'
-          cargo run --release -- status --json | jq -e '.ok == true and .enginesPassed == 23 and .mutantsTotal >= 419 and .leanProjectOk == true'
+          cargo run --release --bin tev -- why --json | jq -e '.ok == true and .enginesPassed == 24 and .mutantsKilled >= 436 and .wasmExports == 64 and .lean4ZeroMathlibTheorems == 270'
+          cargo run --release -- verify-verifiers --json | jq -e '.allVerifiersOk == true and .verifiersPassed == 24 and .mutantsKilled == .mutantsTotal and .mutantsTotal >= 436'
+          cargo run --release -- status --json | jq -e '.ok == true and .enginesPassed == 24 and .mutantsTotal >= 436 and .leanProjectOk == true'
           cargo run --release -- audit-alphafold --json | jq -e '.ok == true and .positiveControlsPassed == 6 and .mutantsKilled == 16 and .disorderedTailIpsaeRescued == true'
           cargo run --release -- audit-physics-2026 --json | jq -e '.allOk == true and .pillarsPassed == 6 and .mutantsKilled == 18'
           cargo run --release -- audit-knowledge --json | jq -e '.ok == true and .zeroDisciplinesOutOfScope == true and .disciplinesInScope == 27 and .mutantsKilled == 20'
           cargo run --release -- audit-bioacoustics --json | jq -e '.ok == true and .rainstormFalseAlarmFree == true and .mutantsKilled == 12'
-          cargo run --release -- audit-pwa --json | jq -e '.ok == true and .sixMotherTongueLocalesOk == true and .mutantsKilled == 16'
+          cargo run --release -- audit-pwa --json | jq -e '.ok == true and .sixMotherTongueLocalesOk == true and .mutantsKilled == 17'
           cargo run --release -- audit-bias --json | jq -e '.ok == true and .pillarsPassed == 6 and .mutantsKilled == 18 and .tropicalFrogRawTemperateNdsi < 0 and .tropicalFrogDebiasedNdsi > 0'
           cargo run --release -- audit-ew4all --json | jq -e '.ok == true and .bftSpoofIsolated == true and .aciShockWidenedOk == true and .mutantsKilled == 14'
           cargo run --release -- audit-agro --json | jq -e '.ok == true and .positiveEpidemicDetected == true and .mutantsKilled == 14'
@@ -66,6 +66,7 @@ jobs:
           cargo run --release -- audit-climate --json | jq -e '.ok == true and .positiveControl.passed == true and .mutantsKilled == 16 and .mutantsTotal == 16'
           cargo run --release -- audit-maternal --json | jq -e '.ok == true and .positiveControl.passed == true and .mutantsKilled == 16 and .mutantsTotal == 16'
           cargo run --release -- audit-disaster --json | jq -e '.ok == true and .positiveControl.passed == true and .mutantsKilled == 16 and .mutantsTotal == 16'
+          cargo run --release -- audit-math --json | jq -e '.ok == true and .positiveControl.passed == true and .mutantsKilled == 16 and .mutantsTotal == 16'
           cargo run --release -- audit-lean-project ./lean --json | jq -e '.ok == true and .filesScanned == 9 and .acceptedAsMachineVerified == true'
           cargo run --release -- prove-humanity --json | jq -e '.ok == true and .invariantsPassed == 18 and .invariantsTotal == 18 and .allNegativeControlsRejected == true'
           cargo run --release -- prove-findings --json | jq -e '.allProofsHold == true and .allNegativeControlsRejected == true'
@@ -156,13 +157,16 @@ jobs:
               if (e.wasm_disaster_resilience_selftest(0) !== 16 || !(e.wasm_disaster_resilience_selftest(1) < 0)) throw new Error("Disaster-Resilience selftest mismatch");
               if (Math.abs(e.wasm_seismic_base_shear_sf(2600.0, 0.30, 10000.0, 1.5, 3.0) - (2600.0 / 1500.0)) > 1e-12 || !Number.isNaN(e.wasm_seismic_base_shear_sf(2600.0, 0.0, 10000.0, 1.5, 3.0))) throw new Error("Seismic base-shear SF mismatch");
               if (Math.abs(e.wasm_byram_fireline_kw_per_m(18000.0, 0.80, 0.02) - 288.0) > 1e-12 || !Number.isNaN(e.wasm_byram_fireline_kw_per_m(500.0, 0.80, 0.02))) throw new Error("Byram wildfire intensity mismatch");
-              console.log("WASM C-ABI 61/61 exports verified live (" + (bytes.length / 1024).toFixed(1) + " KiB raw / " + (gzBytes / 1024).toFixed(1) + " KiB gzip WASM; 115 structural + 12 CMI + 12 Lean 4 + 18 Frontier + 16 AlphaFold-Next + 20 All-Knowledge + 12 Bioacoustics + 18 De-Biasing + 14 EW4All + 14 Agro-CRISPR + 16 Civic/Tutor + 15 NTD-Resist + 16 PQC/Shamir + 16 Clean-Grid + 16 Climate-Health + 16 Maternal/Pediatric + 16 Disaster-Resilience mutants)");
+              if (e.wasm_frontier_math_certifier_selftest(0) !== 16 || !(e.wasm_frontier_math_certifier_selftest(1) < 0)) throw new Error("Frontier-Math certifier selftest mismatch");
+              if (e.wasm_kissing_pair_i128_ok(500000n, 1000000n, 1000000n) !== 1 || e.wasm_kissing_pair_i128_ok(500001n, 1000000n, 1000000n) !== 0 || e.wasm_kissing_pair_i128_ok(0n, 0n, 1000000n) !== 0) throw new Error("Exact i128 kissing pair mismatch");
+              if (e.wasm_golomb_ruler_5_ok(0n, 1n, 4n, 9n, 11n) !== 11n || e.wasm_golomb_ruler_5_ok(0n, 1n, 3n, 5n, 8n) !== -1n) throw new Error("Exact Golomb ruler mismatch");
+              console.log("WASM C-ABI 64/64 exports verified live (" + (bytes.length / 1024).toFixed(1) + " KiB raw / " + (gzBytes / 1024).toFixed(1) + " KiB gzip WASM; 115 structural + 12 CMI + 12 Lean 4 + 18 Frontier + 16 AlphaFold-Next + 20 All-Knowledge + 12 Bioacoustics + 18 De-Biasing + 14 EW4All + 14 Agro-CRISPR + 16 Civic/Tutor + 15 NTD-Resist + 16 PQC/Shamir + 16 Clean-Grid + 16 Climate-Health + 16 Maternal/Pediatric + 16 Disaster-Resilience + 16 Frontier-Math mutants)");
             });
           '
 
   lean4-kernel:
     runs-on: ubuntu-latest
-    name: Zero-Mathlib Lean 4.34.1 Lake Kernel (265/265 Theorems)
+    name: Zero-Mathlib Lean 4.34.1 Lake Kernel (270/270 Theorems)
     permissions:
       contents: read
     steps:
@@ -173,7 +177,7 @@ jobs:
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: Build zero-Mathlib Lean 4.34.1 Lake package (265/265 theorems, 0 sorry, 0 custom axioms)
+      - name: Build zero-Mathlib Lean 4.34.1 Lake package (270/270 theorems, 0 sorry, 0 custom axioms)
         run: |
           cd lean
           lean --version
@@ -203,7 +207,7 @@ jobs:
               assert not hits, f"Unsound token in {p}: {hits}"
           print(f"Comment-stripped zero-sorry/zero-axiom check PASS across {len(files)} Lean 4.34.1 modules.")
           '
-          echo "Lean 4.34.1 zero-Mathlib Lake package (265/265 declarations across 9 modules) kernel-verified."
+          echo "Lean 4.34.1 zero-Mathlib Lake package (270/270 declarations across 9 modules) kernel-verified."
       - name: Compile IP-safe upstream contribution Lean 4.34.1 modules (CleanControl, Physlib, Mathlib4)
         run: |
           (cd upstream-contributions/leanprover-lean4 && lean CleanControl.lean)

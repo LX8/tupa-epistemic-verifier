@@ -729,6 +729,25 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         ),
     };
 
+    // 24. Exact-i128 Frontier Math & Solution Certifier (Kissing D4/D5/E8, Paley Hadamard, BB(6) Antihydra, Golomb G8, Ramsey R(3,3)/R(3,4))
+    let fm_rep = crate::run_frontier_math_certifier_battery();
+    let e_fm = VerifierMetaAuditEntry {
+        verifier_id: "frontier_math_exact_i128_certifier",
+        title: "Exact-i128 Frontier Math & Solution Certifier (Kissing, Hadamard, BB6, Ramsey)",
+        positive_control_ok: fm_rep.all_ok && fm_rep.positive_control.passed,
+        mutants_killed: fm_rep.mutants_killed,
+        mutants_total: fm_rep.mutants_total,
+        passed: fm_rep.all_ok && fm_rep.mutants_killed == fm_rep.mutants_total,
+        summary: format!(
+            "Exact i128 D4/D5/E8 ({} pairs, {} contacts), Paley 12/20, BB(6) 40-step macro, Golomb G8 (L={}), Ramsey R(3,3)>5 & R(3,4)>8; {}/{} traps killed.",
+            fm_rep.positive_control.e8_pairs_exact,
+            fm_rep.positive_control.e8_contacts_exact,
+            fm_rep.positive_control.golomb_g8_length,
+            fm_rep.mutants_killed,
+            fm_rep.mutants_total
+        ),
+    };
+
     let verifiers = vec![
         e_cmi,
         e_struct,
@@ -753,6 +772,7 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         e_clim,
         e_mp,
         e_dr,
+        e_fm,
     ];
     let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
     let verifiers_total = verifiers.len();
@@ -855,11 +875,11 @@ mod tests {
     #[test]
     fn test_meta_verifier_kills_all_adversarial_mutants() {
         let rep = run_verify_verifiers_meta_audit();
-        assert!(rep.all_verifiers_ok, "all 23 verifiers must pass meta-audit: {:?}", rep.verifiers);
-        assert_eq!(rep.verifiers_passed, 23);
-        assert_eq!(rep.verifiers_total, 23);
+        assert!(rep.all_verifiers_ok, "all 24 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 24);
+        assert_eq!(rep.verifiers_total, 24);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert_eq!(rep.mutants_total, 419, "expected 419 mutants, got {}", rep.mutants_total);
+        assert_eq!(rep.mutants_total, 436, "expected 436 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);

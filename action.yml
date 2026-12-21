@@ -3,7 +3,7 @@
 
 name: 'Tupã Epistemic Verifier'
 author: 'Lx8 Labs'
-description: 'Zero-dependency Rust verifier: Lean 4 locks, AF3/v6, Disaster, Maternal, Climate & 419/419 checks.'
+description: 'Zero-dependency Rust verifier: Lean 4 locks, Exact Math, Disaster, Maternal & 436/436 checks.'
 branding:
   icon: 'shield'
   color: 'blue'

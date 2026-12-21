@@ -46,13 +46,15 @@ use tupa_epistemic_verifier::{
     run_bioacoustics_severe_testing_battery, run_casp16_posebusters_severe_testing_battery,
     clean_grid_audit_to_json, clean_grid_battery_to_json, climate_health_audit_to_json,
     climate_health_battery_to_json, disaster_resilience_audit_to_json,
-    disaster_resilience_battery_to_json, maternal_pediatric_audit_to_json,
+    disaster_resilience_battery_to_json, frontier_math_certifier_report_to_json,
+    maternal_pediatric_audit_to_json,
     maternal_pediatric_battery_to_json, parse_clean_grid_json, parse_climate_health_json,
     parse_disaster_resilience_json, parse_maternal_pediatric_json,
     run_civic_tutor_severe_testing_battery, run_clean_grid_severe_testing_battery,
     run_climate_health_severe_testing_battery, run_cmi_fidelity_severe_testing_battery,
     run_disaster_resilience_severe_testing_battery, run_electrostatics_severe_testing_battery,
-    run_ew4all_severe_testing_battery, run_gnm_dynamics_severe_testing_battery, run_hbond_and_sasa_severe_testing_battery,
+    run_ew4all_severe_testing_battery, run_frontier_math_certifier_battery,
+    run_gnm_dynamics_severe_testing_battery, run_hbond_and_sasa_severe_testing_battery,
     run_ligand_severe_testing_battery, run_maternal_pediatric_severe_testing_battery,
     run_membrane_severe_testing_battery,
     run_multimer_interface_severe_testing_battery, run_ntd_resistance_severe_testing_battery,
@@ -131,8 +133,8 @@ fn print_contraponto_banner(tagline: &str) {
         tagline.to_string(),
         "───────────────────────────────────────────────────────".to_string(),
         "[PASS] 100% Offline · 0 External Crates · Pure std Rust".to_string(),
-        "23/23 Self-Tested Engines · 419/419 Fake Cheats Caught".to_string(),
-        "265 Lean 4.34.1 Proofs · De-Biased & Peaceful Science".to_string(),
+        "24/24 Self-Tested Engines · 436/436 Fake Cheats Caught".to_string(),
+        "270 Lean 4.34.1 Proofs · De-Biased & Peaceful Science".to_string(),
     ];
     let bar = "═".repeat(REPORT_INNER_W + 2);
     print_box_frame_line(&format!("╔{}╗", bar));
@@ -460,6 +462,7 @@ fn is_known_canonical_command(cmd: &str) -> bool {
             | "audit-climate"
             | "audit-maternal"
             | "audit-disaster"
+            | "audit-math"
             | "audit-publicity-brief"
             | "audit-pwa"
             | "compress"
@@ -576,6 +579,9 @@ fn normalize_cli_args(raw: Vec<String>) -> Vec<String> {
         "disaster" | "quake" | "seismic" | "tsunami" | "wildfire" | "fire" | "levee" => {
             Some("audit-disaster")
         }
+        "certify-math" | "kissing" | "hadamard" | "golomb" | "ramsey" | "math-cert" => {
+            Some("audit-math")
+        }
         "af3" | "alphafold" | "af" | "kinome" | "ipsae" | "cofold" | "explain" | "dossier" => {
             Some("audit-alphafold")
         }
@@ -613,8 +619,9 @@ fn print_help() {
     );
     print_report_section("1. EVERYDAY SHORT COMMANDS (`tev` — AUTO-DETECTS FILES & FOLDERS)");
     print_report_row("tev why [-j]                           Why this software is good + Tupã × Uirapuru");
-    print_report_row("tev status [-j]                        Unified 23-engine, Lean & brief dashboard");
-    print_report_row("tev check [-j]                         Full 23-engine, 419/419 self-test scorecard");
+    print_report_row("tev status [-j]                        Unified 24-engine, Lean & brief dashboard");
+    print_report_row("tev check [-j]                         Full 24-engine, 436/436 self-test scorecard");
+    print_report_row("tev kissing|hadamard|golomb|ramsey     Exact i128 math & solution certifier (16/16)");
     print_report_row("tev quake|tsunami|wildfire [case.json] Seismic SF, Byram fire, tsunami & levee");
     print_report_row("tev maternal [case.json] [-j]          PPH Shock Index, NICU, 4-2-1 IV & ABO/Rh");
     print_report_row("tev climate [env.json] [-j]            WHO Air/Water, ISO 7243 WBGT & Ocean pH");
@@ -645,7 +652,7 @@ fn print_help() {
     println!("Full Canonical Commands (both `tev` and `tupa-epistemic-verifier` work identically):");
     println!("  tupa-epistemic-verifier                              Run quick core epistemic health check");
     println!("  tupa-epistemic-verifier why [--json]                 Plain-English guide: why `tev` is good & how Tupã Science + Uirapuru work");
-    println!("  tupa-epistemic-verifier status [--json]              Unified 23-engine, Lean & Uirapuru status dashboard");
+    println!("  tupa-epistemic-verifier status [--json]              Unified 24-engine, Lean & Uirapuru status dashboard");
     println!("  tupa-epistemic-verifier audit-alphafold [model.cif|file.json] [--crop <D1|A:123-336>] [--write-cropped <out.cif>] [--input <fold_input.json>] [--summary <summary.json>] [--pae <pae.json>] [--kinome <kinome.json>] [--afdb <meta.json>] [--commercial] [--json]");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified] [--json]");
@@ -657,11 +664,11 @@ fn print_help() {
     println!("  tupa-epistemic-verifier prove-findings [--json]      Exact-i128 6-category Tupã Family proof suite with fail-closed negative controls");
     println!("  tupa-epistemic-verifier prove-humanity [--json]      Exact-i128 18-invariant Humanity & Environment proof suite + Lean 4.34.1 static audit");
     println!("  tupa-epistemic-verifier export-lean-humanity <file>  Export pure Lean 4.34.1 HumanityEnvironmentInvariants.lean (0 sorry, 0 axiom, zero Mathlib)");
-    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 23 verifier engines (419/419 mutants, S_Mayo=1.0000)");
+    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 24 verifier engines (436/436 mutants, S_Mayo=1.0000)");
     println!("  tupa-epistemic-verifier audit-physics-2026 [--json]  Exact-i128 2026 Universe, Biosphere, Health & Reasoning audit (6 pillars, 18/18 mutants)");
     println!("  tupa-epistemic-verifier audit-knowledge [pad.json] [--json]  27-discipline Zero-Out-Of-Scope atlas or local PAD medicine card verifier (20/20 traps)");
     println!("  tupa-epistemic-verifier audit-bioacoustics [file.wav] [--zone <id>] [--json]  Offline Uirapuru rainforest NDSI/H/ACI, 2-stroke chainsaw comb, wildfire 3f+1 BFT & zero-GPS-leak verifier (12/12 traps)");
-    println!("  tupa-epistemic-verifier audit-pwa [--export <dir>] [--json]  Audit or export self-contained 6-language Offline Science & Mother-Tongue Verifier PWA (16/16 traps)");
+    println!("  tupa-epistemic-verifier audit-pwa [--export <dir>] [--json]  Audit or export self-contained 6-language Offline Science & Mother-Tongue Verifier PWA (17/17 traps)");
     println!("  tupa-epistemic-verifier audit-bias [study.json] [--json]     6-pillar scientific/clinical de-biasing battery or local study JSON equity audit (18/18 traps)");
     println!("  tupa-epistemic-verifier audit-ew4all [telemetry.json] [--json]  WMO EW4All 3f+1 tailings-dam, ACI flash-flood & NRW water-grid verifier (14/14 traps)");
     println!("  tupa-epistemic-verifier audit-agro [field.json] [--json]     Cold-chain-free CRISPR, Aflatoxin B1 grain storage & solar green NH3 verifier (14/14 traps)");
@@ -672,6 +679,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier audit-climate [env.json] [--json]    Climate-Health: WHO 2021 Air, Wells-Riley ventilation, ISO 7243 WBGT, WHO Water & Ocean pH verifier (16/16 traps)");
     println!("  tupa-epistemic-verifier audit-maternal [case.json] [--json]  Maternal/Neonatal Emergency, Obstetric PPH Shock Index, NICU ROP/Apgar, Pediatric Dual-Cap & ABO/Rh guard (16/16 traps)");
     println!("  tupa-epistemic-verifier audit-disaster [case.json] [--json]  Seismic Base-Shear SF, Wildfire Byram Intensity & 2.5x Firebreak, Tsunami Inclusive Evac & Levee Freeboard (16/16 traps)");
+    println!("  tupa-epistemic-verifier audit-math [--json]                  Exact-i128 Frontier Math & Solution Certifier: D4/D5/E8 kissing, Paley Hadamard, BB(6) Antihydra macro, Golomb G8 & Ramsey (16/16 traps)");
     println!("  tupa-epistemic-verifier audit-family-mesh [path] [--json]      Audit K12 Tupã Family mesh invariants, Vovk weights & zero-PII locks");
     println!("  tupa-epistemic-verifier audit-publicity-brief [path] [--json]  Audit Uirapuru publicity brief & campaigns for Lx8 Labs brand & epistemic locks");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
@@ -4865,7 +4873,7 @@ fn main() {
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
         if json_out {
             println!(
-                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":61,\"lean4ZeroMathlibTheorems\":265,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Tupa Science discovers & routes via Pearl Causal-DAG + Josang (b,d,u,a) + Bayes-UCB\",\"2. tev attacks proofs, 3D molecules & all 27 disciplines offline with 419 planted cheats, Disaster-Resilience, Maternal/Pediatric, Climate-Health, Clean-Grid, PQC/Shamir, NTD ddG/CRISPR, de-biasing, EW4All, Agro & Civic/Tutor guards\",\"3. Uirapuru enforces Biosphere Cert #144 & Wave DN claim-quality before human storytelling\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":64,\"lean4ZeroMathlibTheorems\":270,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Tupa Science discovers & routes via Pearl Causal-DAG + Josang (b,d,u,a) + Bayes-UCB\",\"2. tev attacks proofs, 3D molecules & all 27 disciplines offline with 436 planted cheats, Exact-i128 Frontier Math Certifier, Disaster-Resilience, Maternal/Pediatric, Climate-Health, Clean-Grid, PQC/Shamir, NTD ddG/CRISPR, de-biasing, EW4All, Agro & Civic/Tutor guards\",\"3. Uirapuru enforces Biosphere Cert #144 & Wave DN claim-quality before human storytelling\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
                 meta.all_verifiers_ok,
                 VERSION,
                 meta.verifiers_passed,
@@ -4902,28 +4910,29 @@ fn main() {
                 &meta.meta_receipt_sha256[..12]
             ));
             print_report_wrapped(
-                "4. Zero Dependency Bloat — Built to Last Decades: `[dependencies]` is completely empty (100% pure Rust stdlib, 0 `unsafe`, 61 browser WebAssembly exports, <420 KiB gzip WASM) — immune to crate/npm supply-chain attacks.",
+                "4. Zero Dependency Bloat — Built to Last Decades: `[dependencies]` is completely empty (100% pure Rust stdlib, 0 `unsafe`, 64 browser WebAssembly exports, <420 KiB gzip WASM) — immune to crate/npm supply-chain attacks.",
             );
             print_report_wrapped(
-                "5. De-Biased, Life-Saving & Strictly Peaceful: Seismic/Wildfire/Tsunami/Levee guards, Maternal/Neonatal PPH/NICU/Pediatric dosing guards, WHO air/water & ISO 7243 WBGT heat-stress guards, clean-energy 48V LiFePO4/Carnot microgrids, FIPS 203 ML-KEM + Shamir zero-escrow vaults, NTD resistance ddG & CRISPR guides, 6-pillar de-biasing, WMO EW4All, Agro-CRISPR/NH3, Civic MES + SLM-tutor, 8-tab 6-language offline PWA, CARE/Nagoya RO-Crate seals, and 265 Lean 4.34.1 theorems.",
+                "5. De-Biased, Life-Saving & Strictly Peaceful: Exact-i128 Frontier Math Certifier (kissing/Hadamard/BB6/Ramsey), Seismic/Wildfire/Tsunami/Levee guards, Maternal/Neonatal PPH/NICU/Pediatric dosing guards, WHO air/water & ISO 7243 WBGT heat-stress guards, clean-energy 48V LiFePO4/Carnot microgrids, FIPS 203 ML-KEM + Shamir zero-escrow vaults, NTD resistance ddG & CRISPR guides, 6-pillar de-biasing, WMO EW4All, Agro-CRISPR/NH3, Civic MES + SLM-tutor, 8-tab 6-language offline PWA, CARE/Nagoya RO-Crate seals, and 270 Lean 4.34.1 theorems.",
             );
             print_report_section("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER");
             print_report_wrapped(
                 "* Stage 1 — Tupã Science (Discovery + Causal GPS): Models real human & planetary problems (76-card open-cures corpus, 141+ exact-i128 certs) guided by Uirapuru's Pearl Causal-DAG, Josang (b,d,u,a) uncertainty & Bayes-UCB.",
             );
             print_report_wrapped(
-                "* Stage 2 — `tev` (The Honest Referee): Tries to break every theorem, 3D/AlphaFold molecule, seismic/wildfire/tsunami plan, maternal/pediatric triage case, climate-health record, 48V microgrid, PQC/Shamir vault, NTD resistance assay, rainforest audio, dam/flood telemetry, CRISPR/grain record, civic budget/tutor lesson & 27-discipline claim with 419 cheats while locking humility (0/6 CMI, 0/155 open-Q, 0.5/11 freeze).",
+                "* Stage 2 — `tev` (The Honest Referee): Tries to break every theorem, exact-i128 kissing/Hadamard/BB(6)/Ramsey certificate, 3D/AlphaFold molecule, seismic/wildfire/tsunami plan, maternal/pediatric triage case, climate-health record, 48V microgrid, PQC/Shamir vault, NTD resistance assay, rainforest audio, dam/flood telemetry, CRISPR/grain record, civic budget/tutor lesson & 27-discipline claim with 436 cheats while locking humility (0/6 CMI, 0/155 open-Q, 0.5/11 freeze).",
             );
             print_report_wrapped(
                 "* Stage 3 — Uirapuru (Clear Storyteller & Claim Guard): Translates raw SHA-256 receipts into accessible Contraponto stories while enforcing Biosphere Cert #144, Wave DN claim-quality & `outbound=false` human sign-off.",
             );
             print_report_section("TRY 4 FUN 30-SECOND EXPERIMENTS RIGHT NOW");
-            print_report_row("tev check      Watch `tev` catch 419/419 planted cheats across 23 engines");
+            print_report_row("tev check      Watch `tev` catch 436/436 planted cheats across 24 engines");
+            print_report_row("tev kissing    Verify exact i128 D4/D5/E8, Paley, BB(6), Golomb & Ramsey");
             print_report_row("tev quake      Verify Seismic SF, Byram wildfire, tsunami & levee guard");
             print_report_row("tev maternal   Verify PPH Shock Index, NICU ROP, pediatric cap & ABO/Rh");
             print_report_row("tev climate    Verify WHO air/water, ISO 7243 WBGT heat & ocean pH");
             print_report_row("tev grid       Verify 48V LiFePO4, Shockley-Queisser PV, Carnot & N-1 grid");
-            print_report_row("tev ./lean     Scan 265 Lean 4.34.1 theorems for hidden AI shortcuts");
+            print_report_row("tev ./lean     Scan 270 Lean 4.34.1 theorems for hidden AI shortcuts");
             print_report_bottom();
         }
         if !meta.all_verifiers_ok {
@@ -7747,6 +7756,67 @@ fn main() {
         return;
     }
 
+    if args.len() >= 2 && args[1] == "audit-math" {
+        let json_out = has_flag(&args, "--json");
+        let rep = run_frontier_math_certifier_battery();
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+        if json_out {
+            println!("{}", frontier_math_certifier_report_to_json(&rep));
+        } else {
+            let badge = if rep.all_ok { "PASS" } else { "FAIL" };
+            let bar = report_progress_bar(rep.mutants_killed, rep.mutants_total, 12);
+            let mayo = rep.mutants_killed as f64 / rep.mutants_total.max(1) as f64;
+            print_contraponto_banner("Exact i128 Kissing, Hadamard, BB(6) & Ramsey Certifier");
+            print_report_top(
+                &format!("TUPÃ EPISTEMIC VERIFIER v{} · FRONTIER MATH CERTIFIER", VERSION),
+                "Exact i128 D4/D5/E8 · Paley Hadamard · BB(6) 40-Step · Golomb · Ramsey",
+            );
+            print_report_kv(
+                "Certifier Battery",
+                &format!("[{}] {} {}/{} traps (S={:.4})", badge, bar, rep.mutants_killed, rep.mutants_total, mayo),
+            );
+            print_report_kv(
+                "Exact Lattices",
+                &format!(
+                    "D4={} · D5={} · E8={} pairs ({} contacts)",
+                    rep.positive_control.d4_pairs_exact,
+                    rep.positive_control.d5_pairs_exact,
+                    rep.positive_control.e8_pairs_exact,
+                    rep.positive_control.e8_contacts_exact
+                ),
+            );
+            print_report_kv(
+                "Combinatorics",
+                &format!(
+                    "Paley12/20={} · BB6Macro40={} · G8(L={}, {} diffs) · R(3,4)>8={}",
+                    rep.positive_control.paley12_and_20_ok,
+                    rep.positive_control.antihydra_macro40_exact_match,
+                    rep.positive_control.golomb_g8_length,
+                    rep.positive_control.golomb_g8_diffs,
+                    rep.positive_control.ramsey_r33_gt5_and_r34_gt8_ok
+                ),
+            );
+            print_report_kv(
+                "Epistemic Lock",
+                "0/6 Clay Millennium solved · 0/155 open-Q closed · peaceful",
+            );
+            print_report_kv(
+                "Digital Seal & Speed",
+                &format!("sha256:{} · {:.2} ms (100% offline)", &rep.receipt_sha256[..16], elapsed_ms),
+            );
+            print_report_section("16 EXACT-I128 FRONTIER MATH & SOLUTION CERTIFIER TRAPS");
+            for t in &rep.traps {
+                let st = if t.caught { "[OK]" } else { "[!!]" };
+                print_report_row(&format!("{:<4} {:<72} {}", t.id, t.description, st));
+            }
+            print_report_bottom();
+        }
+        if !rep.all_ok {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "compress" {
         let path = &args[2];
         let bytes = match fs::read(path) {
@@ -7826,6 +7896,6 @@ fn main() {
     print_report_kv("Probability Scoring", &format!("CE {:.4} vs {:.4} bits · Tsallis {:.4} · JSD {:.4} · FR {:.4}", ce_cal, ce_raw, tsallis_out, jsd, fr));
     print_report_kv("Self-Check Latency", &format!("{:.2} µs (100% offline)", t0.elapsed().as_secs_f64() * 1e6));
     print_report_section("TIP FOR FULL REPORT");
-    print_report_wrapped("Run `tev check` for the full 23-engine, 419-cheat plain-English scorecard, `tev quake` for Seismic/Wildfire/Tsunami, `tev maternal` for PPH/NICU/Pediatric triage, `tev climate` for WHO Air/Water & WBGT, `tev grid` for 48V LiFePO4/Carnot, or `tev why` for the tour.");
+    print_report_wrapped("Run `tev check` for the full 24-engine, 436-cheat plain-English scorecard, `tev kissing` for Exact-i128 Math Certifier, `tev quake` for Seismic/Wildfire/Tsunami, `tev maternal` for PPH/NICU/Pediatric triage, `tev climate` for WHO Air/Water & WBGT, or `tev why` for the tour.");
     print_report_bottom();
 }

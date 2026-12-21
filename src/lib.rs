@@ -35,6 +35,7 @@ pub mod humanity_lean4;
 pub mod clean_grid;
 pub mod climate_health;
 pub mod disaster_resilience;
+pub mod frontier_math_certifier;
 pub mod knowledge_domains;
 pub mod maternal_pediatric;
 pub mod membrane;
@@ -58,6 +59,7 @@ pub use disaster_resilience::*;
 pub use electrostatics::*;
 pub use ew4all_safety::*;
 pub use family_proofs::*;
+pub use frontier_math_certifier::*;
 pub use humanity_lean4::*;
 pub use knowledge_domains::*;
 pub use maternal_pediatric::*;
@@ -3653,6 +3655,42 @@ pub extern "C" fn wasm_byram_fireline_kw_per_m(
     byram_fireline_kw_per_m_scalar(heat_kj_per_kg, fuel_kg_per_m2, spread_m_per_s)
 }
 
+/// 62nd WebAssembly C-ABI export: runs the 16-mutant Exact-`i128` Frontier Math & Solution
+/// Certifier battery (`D_4/D_5/E_8` kissing, Paley Hadamard, `BB(6)` Antihydra 40-step macro,
+/// Golomb `G_8`, Ramsey `R(3,3)>5` & `R(3,4)>8`). Returns `16` on clean pass, or `-1` fail-closed.
+#[no_mangle]
+pub extern "C" fn wasm_frontier_math_certifier_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_frontier_math_certifier_battery();
+    if !rep.all_ok || rep.mutants_killed != rep.mutants_total {
+        return -1;
+    }
+    rep.mutants_killed as i32
+}
+
+/// 63rd WebAssembly C-ABI export: exact integer Cauchy-Schwarz kissing pair check
+/// `4 * dot^2 <= norm2_a * norm2_b` (`cos(theta) <= 1/2`, zero floating-point rounding).
+/// Returns `1` if valid kissing pair, `0` if invalid or collision.
+#[no_mangle]
+pub extern "C" fn wasm_kissing_pair_i128_ok(dot: i64, norm2_a: i64, norm2_b: i64) -> i32 {
+    if kissing_pair_i128_ok(dot as i128, norm2_a as i128, norm2_b as i128) {
+        1
+    } else {
+        0
+    }
+}
+
+/// 64th WebAssembly C-ABI export: exact 5-mark Golomb ruler distinct-difference certifier.
+/// Returns ruler length `m4 - m0` if strictly increasing (`>= 0`) with all 10 pairwise diffs distinct,
+/// or `-1` fail-closed on any collision or ordering violation.
+#[no_mangle]
+pub extern "C" fn wasm_golomb_ruler_5_ok(m0: i64, m1: i64, m2: i64, m3: i64, m4: i64) -> i64 {
+    let (ok, _, len) = certify_golomb_ruler(&[m0, m1, m2, m3, m4]);
+    if ok { len } else { -1 }
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4528,5 +4566,12 @@ mod physics_2026_tests {
         assert!(wasm_seismic_base_shear_sf(2600.0, 0.0, 10_000.0, 1.5, 3.0).is_nan());
         assert!((wasm_byram_fireline_kw_per_m(18_000.0, 0.80, 0.02) - 288.0).abs() < 1.0e-12);
         assert!(wasm_byram_fireline_kw_per_m(500.0, 0.80, 0.02).is_nan());
+        assert_eq!(wasm_frontier_math_certifier_selftest(0), 16);
+        assert_eq!(wasm_frontier_math_certifier_selftest(1), -1);
+        assert_eq!(wasm_kissing_pair_i128_ok(500_000, 1_000_000, 1_000_000), 1);
+        assert_eq!(wasm_kissing_pair_i128_ok(500_001, 1_000_000, 1_000_000), 0);
+        assert_eq!(wasm_kissing_pair_i128_ok(0, 0, 1_000_000), 0);
+        assert_eq!(wasm_golomb_ruler_5_ok(0, 1, 4, 9, 11), 11);
+        assert_eq!(wasm_golomb_ruler_5_ok(0, 1, 3, 5, 8), -1);
     }
 }
