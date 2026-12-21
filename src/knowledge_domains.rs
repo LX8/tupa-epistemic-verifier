@@ -72,7 +72,7 @@ pub fn canonical_27_knowledge_disciplines() -> Vec<KnowledgeDisciplineEntry> {
             academic_division: "Formal Sciences",
             discipline: "Pure & Applied Mathematics",
             flagship_open_frontier: "6 open Clay Millennium Problems (0/6 solved), 5D kissing (40..44), Hadamard >=2000",
-            tupa_verifier_anchor: "200 zero-Mathlib Lean 4.34.1 theorems + 12/12 CMI semantic-drift traps",
+            tupa_verifier_anchor: "220 zero-Mathlib Lean 4.34.1 theorems + 12/12 CMI semantic-drift traps",
             research_scope_status: "IN_SCOPE_PEACEFUL_RESEARCH",
         },
         KnowledgeDisciplineEntry {
@@ -511,9 +511,35 @@ pub struct PadMedicineVerdict {
     pub passed_authentic: bool,
 }
 
+/// Normalizes raw smartphone camera pixel intensity `raw_i` against the printed on-card black and
+/// white fiducial patches `(black_ref, white_ref)` onto `[0, canonical_span]` (eliminating ambient
+/// lighting & cheap-camera white-balance bias: scaling both raw & reference pixels by any positive
+/// illuminant gain `alpha > 0` and dark offset `beta` cancels identically!).
+pub fn normalize_pad_fiducial_intensity(
+    raw_i: f64,
+    black_ref: f64,
+    white_ref: f64,
+    canonical_span: f64,
+) -> f64 {
+    if !raw_i.is_finite()
+        || !black_ref.is_finite()
+        || !white_ref.is_finite()
+        || !canonical_span.is_finite()
+        || white_ref <= black_ref + 1.0e-6
+        || canonical_span <= 0.0
+    {
+        return f64::NAN;
+    }
+    ((raw_i - black_ref) / (white_ref - black_ref)).clamp(0.0, 1.5) * canonical_span
+}
+
 /// Audits a low-cost Paper Analytical Device (`PAD`) medicine card against WHO/USP `90.0%-110.0%`
 /// active pharmaceutical ingredient (`API`) bounds and 12-lane chemical-barcode specificity
 /// (Weaver et al. 2013 *Anal. Chem.* `85(13):6453-6460`, `10.1021/ac4007542`).
+///
+/// Uses an **exact composite-null Ville supermartingale mixture** over USP boundaries `[90%, 110%]`:
+/// `E_n = 0.5 * \prod e_i^-(X_i) + 0.5 * \prod e_i^+(X_i)`, satisfying `\sup_{\theta \in [90,110]} E_\theta[E_n] <= 1`
+/// identically (eliminating optional-stopping / ad-hoc step-heuristic bias).
 pub fn audit_pad_medicine_screening(sample: &PadMedicineSample) -> PadMedicineVerdict {
     if sample.stated_dose_mg <= 0.0
         || sample.calibration_slope_per_mg <= 1.0e-9
@@ -550,23 +576,24 @@ pub fn audit_pad_medicine_screening(sample: &PadMedicineSample) -> PadMedicineVe
     let barcode_specificity_ok = sample.barcode_lane_cosine >= 0.92;
     let usp_90_110_window_ok = (90.0..=110.0).contains(&api_pct) && rsd_pct <= 8.0;
 
-    // Sequential Gaussian likelihood-ratio e-value for out-of-spec drift (>10% from 100% nominal, sigma=5%):
+    // Exact two-sided composite-null Gaussian Ville e-process against H_0: theta in [90.0, 110.0] (sigma = 5.0%):
+    // For any theta >= 90, E_theta[exp(mu*(90 - X)/sigma - mu^2/2)] = exp(-mu*(theta-90)/sigma) <= 1.
+    // For any theta <= 110, E_theta[exp(mu*(X - 110)/sigma - mu^2/2)] = exp(-mu*(110-theta)/sigma) <= 1.
+    // Mixture E_n = 0.5 * exp(log_e_low) + 0.5 * exp(log_e_high) satisfies sup_{theta in [90,110]} E_theta[E_n] <= 1!
     let sigma_pct = 5.0f64;
-    let mut log_e = 0.0f64;
+    let mu = 1.6f64;
+    let mut log_e_low = 0.0f64;
+    let mut log_e_high = 0.0f64;
     for &intensity in &sample.replicate_intensities {
         let rep_mg = ((intensity - sample.calibration_intercept) / sample.calibration_slope_per_mg).max(0.0);
         let rep_pct = (rep_mg / sample.stated_dose_mg) * 100.0;
-        let z_dev = (rep_pct - 100.0).abs() / sigma_pct;
-        let z_null = (z_dev - 2.0).max(0.0); // excess beyond 10% (2-sigma) USP tolerance band
-        // One-sided unit-variance Gaussian betting e-factor exp(mu * z - mu^2 / 2) with mu = 1.5:
-        let mu = 1.5;
-        if z_dev > 2.0 {
-            log_e += mu * z_null - 0.5 * mu * mu;
-        } else {
-            log_e -= 0.35;
-        }
+        let z_low = (90.0 - rep_pct) / sigma_pct;
+        let z_high = (rep_pct - 110.0) / sigma_pct;
+        log_e_low += mu * z_low - 0.5 * mu * mu;
+        log_e_high += mu * z_high - 0.5 * mu * mu;
     }
-    let defect_ville_e_value = log_e.clamp(-10.0, 12.0).exp();
+    let defect_ville_e_value =
+        0.5 * log_e_low.clamp(-14.0, 12.0).exp() + 0.5 * log_e_high.clamp(-14.0, 12.0).exp();
 
     let classification = if !barcode_specificity_ok || api_pct < 25.0 {
         "FALSIFIED_WRONG_OR_ZERO_API"
@@ -592,6 +619,18 @@ pub fn audit_pad_medicine_screening(sample: &PadMedicineSample) -> PadMedicineVe
 // KERNEL B: The Arts & Musicology — Tymoczko Contraponto Voice-Leading Orbifold
 // & Toussaint Euclidean World Polyrhythms + Creator Authorship Consent
 // ============================================================================
+
+/// Cultural & stylistic context for musicological verification — explicitly preventing Eurocentric
+/// aesthetic bias (never imposing Western Renaissance parallel-fifth prohibitions onto Afro-diasporic,
+/// Indigenous Amazonian, Arabic *Maqam*, Indian *Raga*, or Indonesian *Gamelan* traditions!).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MusicalTradition {
+    /// Western Renaissance / Common-Practice counterpoint (`Contraponto` contrary/oblique motion required).
+    WesternContrapuntal,
+    /// Non-Western / Global traditions (e.g. `24`-quarter-tone *Maqam*, `22`-Śruti *Raga*, *Slendro/Pelog*,
+    /// or traditional parallel choral/organum harmony) where parallel motion is culturally intentional.
+    GlobalParallelOrMicrotonal,
+}
 
 #[derive(Debug, Clone)]
 pub struct MusicAndArtsAudit {
@@ -690,14 +729,11 @@ fn is_necklace_rotation(a: &[u8], b: &[u8]) -> bool {
     (0..n).any(|shift| (0..n).all(|i| a[(i + shift) % n] == b[i]))
 }
 
-/// Verifies:
-/// 1. Tymoczko (2006) minimal pitch-class voice-leading distance on $\mathbb{T}^n / S_n$ (`n <= 6`)
-///    and *Contraponto* contrary/oblique voice independence (rejecting parallel perfect 5ths/8ves),
-/// 2. Toussaint (2005) Euclidean polyrhythm maximal evenness (`max_IOI - min_IOI <= 1` and cyclic
-///    necklace equivalence to `E(k, n)`), and
-/// 3. Human Creator Authorship & Consent provenance.
+/// Tradition-debiased musicology & rhythm verifier supporting both `WesternContrapuntal` and
+/// `GlobalParallelOrMicrotonal` traditions (preventing Eurocentric contrapuntal bias).
 #[allow(clippy::too_many_arguments)]
-pub fn audit_contraponto_and_euclidean_music(
+pub fn audit_music_with_tradition(
+    tradition: MusicalTradition,
     chord_a: &[f64],
     chord_b: &[f64],
     edo_divisions: u32,
@@ -779,7 +815,12 @@ pub fn audit_contraponto_and_euclidean_music(
     };
 
     let creator_ok = human_creator_credited && !uses_living_artist_style_without_consent;
-    let parsimonious_ok = best_l1 <= (n as f64) * (modulus * 0.25) && contraponto_score >= 0.30;
+    let parsimonious_ok = match tradition {
+        MusicalTradition::WesternContrapuntal => {
+            best_l1 <= (n as f64) * (modulus * 0.25) && contraponto_score >= 0.30
+        }
+        MusicalTradition::GlobalParallelOrMicrotonal => best_l1 <= (n as f64) * (modulus * 0.35),
+    };
     let passed = parsimonious_ok && necklace_match && maximally_even_ok && creator_ok;
 
     MusicAndArtsAudit {
@@ -794,6 +835,36 @@ pub fn audit_contraponto_and_euclidean_music(
         creator_authorship_and_consent_ok: creator_ok,
         passed,
     }
+}
+
+/// Verifies:
+/// 1. Tymoczko (2006) minimal pitch-class voice-leading distance on $\mathbb{T}^n / S_n$ (`n <= 6`)
+///    and *Contraponto* contrary/oblique voice independence (for Western contrapuntal claims),
+/// 2. Toussaint (2005) Euclidean polyrhythm maximal evenness (`max_IOI - min_IOI <= 1` and cyclic
+///    necklace equivalence to `E(k, n)`), and
+/// 3. Human Creator Authorship & Consent provenance.
+#[allow(clippy::too_many_arguments)]
+pub fn audit_contraponto_and_euclidean_music(
+    chord_a: &[f64],
+    chord_b: &[f64],
+    edo_divisions: u32,
+    pulses_k: usize,
+    steps_n: usize,
+    candidate_rhythm: &[u8],
+    human_creator_credited: bool,
+    uses_living_artist_style_without_consent: bool,
+) -> MusicAndArtsAudit {
+    audit_music_with_tradition(
+        MusicalTradition::WesternContrapuntal,
+        chord_a,
+        chord_b,
+        edo_divisions,
+        pulses_k,
+        steps_n,
+        candidate_rhythm,
+        human_creator_credited,
+        uses_living_artist_style_without_consent,
+    )
 }
 
 // ============================================================================

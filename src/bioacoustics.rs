@@ -273,6 +273,9 @@ pub struct BioacousticAuditReport {
     pub audio_sha256: String,
     pub site_zone_commitment_sha256: String,
     pub ndsi: f64,
+    /// Tropical-latitude de-biased NDSI rescuing `1-2 kHz` pulsed/FM anuran & primate biophony
+    /// (Ferreira et al. 2018; Metcalf et al. 2021) when no stationary motor comb is present.
+    pub ndsi_tropical_debiased: f64,
     pub acoustic_entropy_h: f64,
     pub spectral_entropy_hf: f64,
     pub temporal_entropy_ht: f64,
@@ -376,6 +379,7 @@ pub fn audit_bioacoustic_wav_edge(
                 audio_sha256,
                 site_zone_commitment_sha256: ctx.site_zone_commitment_sha256.clone(),
                 ndsi: 0.0,
+                ndsi_tropical_debiased: 0.0,
                 acoustic_entropy_h: 0.0,
                 spectral_entropy_hf: 0.0,
                 temporal_entropy_ht: 0.0,
@@ -554,7 +558,14 @@ pub fn audit_bioacoustic_wav_edge(
         f0 += 2.5;
     }
 
-    // Sequential Ville betting e-value across frames for the candidate comb fundamental `best_f0`:
+    // Exact Bernoulli likelihood-ratio Ville supermartingale across frames for comb fundamental `best_f0`:
+    // Null H_0 (broadband tropical rain/wind): P(frame_ratio > 4.2) <= p_0 = 0.08.
+    // Alternative H_1 (sustained 2-stroke chainsaw comb): p_1 = 0.85.
+    // For any p <= p_0, E_p[e_t] = p*(p_1/p_0) + (1-p)*((1-p_1)/(1-p_0)) <= 0.85 + 0.15 = 1.0 identically!
+    let p0_null = 0.08f64;
+    let p1_alt = 0.85f64;
+    let log_lr_hit = (p1_alt / p0_null).ln();
+    let log_lr_miss = ((1.0 - p1_alt) / (1.0 - p0_null)).ln();
     let mut log_e_chainsaw = 0.0f64;
     if best_f0 > 0.0 {
         for psd in &frame_spectra {
@@ -572,12 +583,10 @@ pub fn audit_bioacoustic_wav_edge(
                 vl_s += psd[kv];
             }
             let frame_ratio = pk_s / (vl_s + 1.0e-18);
-            // Under broadband rain/wind null, peak-to-valley ratio across 3-bin max vs midpoint is ~1.8-2.4;
-            // sustained 2-stroke comb harmonics yield ratio > 4.5.
             if frame_ratio > 4.2 {
-                log_e_chainsaw += 0.32;
+                log_e_chainsaw += log_lr_hit;
             } else {
-                log_e_chainsaw -= 0.45;
+                log_e_chainsaw += log_lr_miss;
             }
         }
     }
@@ -591,6 +600,19 @@ pub fn audit_bioacoustic_wav_edge(
             "alert:illegal_2stroke_chainsaw_comb(f0={best_f0:.1}Hz,ratio={best_ratio:.1}x,Ville_E={chainsaw_ville_e_value:.1},NDSI={ndsi:+.2})"
         ));
     }
+
+    // Tropical Biophony De-Biasing (`1.0-2.0 kHz` nocturnal anurans / howler monkeys):
+    // Temperate Kasten NDSI treats all `1-2 kHz` energy as highway anthrophony. When no stationary
+    // motor harmonic comb is present (`best_ratio < 3.8`) and `normalized_aci` shows biological
+    // amplitude/frequency modulation, rescue modulated `1-2 kHz` energy as tropical biophony!
+    let tropical_bio_rescue_frac = if !chainsaw_intrusion_alert && best_ratio < 3.8 && normalized_aci >= 0.14 {
+        ((normalized_aci - 0.10) / 0.22).clamp(0.0, 0.85)
+    } else {
+        0.0
+    };
+    let bio_trop = bio_power + tropical_bio_rescue_frac * anthro_power;
+    let anthro_trop = (1.0 - tropical_bio_rescue_frac) * anthro_power;
+    let ndsi_tropical_debiased = compute_ndsi_index(bio_trop, anthro_trop).clamp(-1.0, 1.0);
 
     // 9. Pre-Wildfire Biophony Silence + 3f + 1 Smoke/Aridity Alert
     let biophony_collapsed = ctx.baseline_biophony_power > 0.0
@@ -618,7 +640,7 @@ pub fn audit_bioacoustic_wav_edge(
         "ILLEGAL_LOGGING_CHAINSAW_ALERT"
     } else if pre_wildfire_silence_alert {
         "PRE_WILDFIRE_SILENCE_AND_SMOKE_ALERT"
-    } else if ndsi >= 0.30 && acoustic_entropy_h >= 0.50 {
+    } else if ndsi_tropical_debiased >= 0.30 && acoustic_entropy_h >= 0.50 {
         "HEALTHY_BIOPHONY_SOUNDSCAPE"
     } else {
         "WEATHER_BROADBAND_OR_LOW_ACTIVITY_PASS"
@@ -638,6 +660,7 @@ pub fn audit_bioacoustic_wav_edge(
         audio_sha256,
         site_zone_commitment_sha256: ctx.site_zone_commitment_sha256.clone(),
         ndsi,
+        ndsi_tropical_debiased,
         acoustic_entropy_h,
         spectral_entropy_hf,
         temporal_entropy_ht,
@@ -736,6 +759,35 @@ pub fn synthesize_tropical_rainstorm_wav() -> Vec<u8> {
         let droplet = 0.35 * w + 0.25 * prev;
         prev = w;
         pcm.push((droplet.clamp(-0.95, 0.95) * 32_767.0) as i16);
+    }
+    encode_wav_mono_pcm16(fs, &pcm)
+}
+
+/// Synthesizes a nocturnal Amazonian treefrog (*Hylidae* / *Leptodactylidae*) & owl chorus
+/// centered inside `1.25-1.85 kHz` (rapid `16 Hz` pulsed FM calls, no motor comb) to verify
+/// tropical NDSI de-biasing against temperate `1-2 kHz` highway-anthrophony bias.
+pub fn synthesize_nocturnal_tropical_anuran_chorus_wav() -> Vec<u8> {
+    let fs = 16_000u32;
+    let n = 8_192usize;
+    let mut pcm = Vec::with_capacity(n);
+    let mut lcg: u64 = 0x414E_5552_414E_4252;
+    let mut ph_frog = 0.0f64;
+    let mut ph_high = 0.0f64;
+    for i in 0..n {
+        let t = (i as f64) / (fs as f64);
+        let f_frog = 1_520.0 + 290.0 * (2.0 * core::f64::consts::PI * 13.0 * t).sin();
+        ph_frog += 2.0 * core::f64::consts::PI * f_frog / (fs as f64);
+        let env_frog = (0.5 + 0.5 * (2.0 * core::f64::consts::PI * 17.0 * t).sin()).powi(4);
+
+        let f_ins = 4_800.0 + 450.0 * (2.0 * core::f64::consts::PI * 8.0 * t).cos();
+        ph_high += 2.0 * core::f64::consts::PI * f_ins / (fs as f64);
+        let env_ins = (0.5 + 0.5 * (2.0 * core::f64::consts::PI * 11.0 * t).cos()).powi(2);
+
+        lcg = lcg.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        let breeze = (((lcg >> 33) as f64) / ((1u64 << 31) as f64)) - 1.0;
+
+        let v = 0.44 * env_frog * ph_frog.sin() + 0.20 * env_ins * ph_high.sin() + 0.05 * breeze;
+        pcm.push((v.clamp(-0.96, 0.96) * 32_767.0) as i16);
     }
     encode_wav_mono_pcm16(fs, &pcm)
 }

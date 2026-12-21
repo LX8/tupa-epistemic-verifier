@@ -3,7 +3,7 @@
   "file": "UniversalKnowledgeAndHumanity.lean",
   "toolchain": "leanprover/lean4:v4.34.1",
   "lean_version": "Lean (version 4.34.1, x86_64-apple-darwin24.6.0, commit 5045d0056413266e57c625dcd7c365b10e377c52, Release)",
-  "file_sha256": "2c381701d7f08137676097475cb85cb02297549f5da011e67b34d82728b64f58",
+  "file_sha256": "a7cb35340c53eb5b2317fd39f91a403a62b9fcb9b6f5a1869883a0244987a7b3",
   "mathlib_dependency": false,
   "exit_code": 0,
   "sorry_warnings": 0,
@@ -20,8 +20,16 @@
     "care_nagoya_and_zero_gps_guardian_sovereignty_gate",
     "leiden_epigraphic_lacuna_forbids_certainty_smoothing",
     "anti_weird_universalism_requires_global_south_representation",
-    "foley_varian_proportional_aid_conservation_and_floor"
+    "foley_varian_proportional_aid_conservation_and_floor",
+    "simpsons_paradox_exact_reversal_witness",
+    "bernoulli_ville_supermartingale_null_bound",
+    "pad_fiducial_affine_illuminant_invariance",
+    "pulse_ox_skin_tone_equity_gate_blocks_occult_hypoxemia",
+    "humid_tropics_water_vapor_attenuates_sky_cooling",
+    "tropical_anuran_ndsi_debias_monotonicity",
+    "who_bro5_natural_product_rescue_prevents_false_ro5_exclusion",
+    "global_parallel_musical_tradition_neutrality_and_consent"
   ],
-  "verified_at_utc": "2026-12-21T10:12:00Z",
-  "scope": "12 exact algebraic, combinatorial, and domain-demarcation theorems mirroring Engines #11-#13 (`src/knowledge_domains.rs`, `src/bioacoustics.rs`, `src/pwa_bundle.rs`) and `tupa-eco-house` (`src/rural_clinic.rs`): Lx8 Zero-Out-Of-Scope 27-discipline covenant, Mandal 8-13 um radiative sky cooling, Fe-biochar <10 ug/L Arsenic safety, Weaver & Lieberman PAD medicine USP 90-110% & fake-barcode gate, Toussaint Euclidean polyrhythms (Tresillo/Samba/Bembe, 0 axioms), Tymoczko Contraponto contrary voice-leading, Kasten NDSI bounds & chainsaw monotonicity, 3f+1 Byzantine sensor spoof isolation, CARE/Nagoya & zero-GPS guardian safety, Leiden epigraphic lacuna honesty, Henrich anti-WEIRD calibration, and Foley-Varian proportional aid conservation. 0 sorry, 0 custom axioms."
+  "verified_at_utc": "2026-12-21T10:43:30Z",
+  "scope": "20 exact algebraic, combinatorial, domain-demarcation, and scientific de-biasing theorems mirroring Engines #11-#14 (`src/knowledge_domains.rs`, `src/bioacoustics.rs`, `src/pwa_bundle.rs`, `src/bias_audit.rs`) and `tupa-eco-house` (`src/rural_clinic.rs`): Lx8 Zero-Out-Of-Scope 27-discipline covenant, Mandal 8-13 um radiative sky cooling, Fe-biochar <10 ug/L Arsenic safety, Weaver & Lieberman PAD medicine USP 90-110% & fake-barcode gate, Toussaint Euclidean polyrhythms (Tresillo/Samba/Bembe, 0 axioms), Tymoczko Contraponto contrary voice-leading, Kasten NDSI bounds & chainsaw monotonicity, 3f+1 Byzantine sensor spoof isolation, CARE/Nagoya & zero-GPS guardian safety, Leiden epigraphic lacuna honesty, Henrich anti-WEIRD calibration, Foley-Varian proportional aid conservation, Simpson's Paradox constructive reversal witness (0 axioms), exact Bernoulli Ville supermartingale null bound, PAD fiducial camera-gain illuminant invariance, Monk Skin Tone pulse-oximeter occult-hypoxemia block, humid-tropics water-vapor sky-cooling attenuation, tropical anuran 1-2 kHz NDSI rescue, WHO bRo5 natural-product NTD rescue, and non-Eurocentric global musical tradition neutrality. 0 sorry, 0 custom axioms."
 }

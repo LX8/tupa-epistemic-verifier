@@ -85,14 +85,17 @@ pub fn audit_offline_pwa_bundle(
     }
 
     let tools_ok = index_html.contains("wasm_all_knowledge_covenant_selftest")
+        && index_html.contains("wasm_scientific_debiasing_selftest")
         && index_html.contains("wasm_pad_medicine_api_pct")
         && index_html.contains("wasm_ndsi_bioacoustic_index")
         && index_html.contains("wasm_euclidean_rhythm_even_ok")
         && index_html.contains("wasm_pocket_druggability_score")
         && index_html.contains("mol3d-canvas")
+        && index_html.contains("role=\"img\"")
+        && index_html.contains("ArrowLeft")
         && index_html.contains("tupa_epistemic_verifier.wasm");
     if !tools_ok {
-        findings.push("pwa:missing_wasm_c_abi_or_3d_dndi_canvas_bindings".to_string());
+        findings.push("pwa:missing_wasm_c_abi_debias_or_accessible_3d_dndi_canvas_bindings".to_string());
     }
 
     let covenant_ok = index_html.contains("0/6")
@@ -146,7 +149,7 @@ pub fn run_offline_pwa_severe_testing_battery() -> PwaBatteryReport {
     );
 
     let mut killed = 0usize;
-    let total = 8usize;
+    let total = 9usize;
 
     // M1: External CDN script injection
     let m1 = audit_offline_pwa_bundle(
@@ -225,6 +228,16 @@ pub fn run_offline_pwa_severe_testing_battery() -> PwaBatteryReport {
         killed += 1;
     }
 
+    // M9: Stripping keyboard / screen-reader ARIA accessibility (`role="img"` + `ArrowLeft`) from 3D canvas
+    let m9 = audit_offline_pwa_bundle(
+        &EMBEDDED_PWA_INDEX_HTML.replace("role=\"img\"", "data-inaccessible=\"1\""),
+        EMBEDDED_PWA_SW_JS,
+        EMBEDDED_PWA_MANIFEST_JSON,
+    );
+    if !m9.passed && !m9.all_five_humanitarian_tools_wired_ok {
+        killed += 1;
+    }
+
     let mayo_severity = (killed as f64) / (total as f64);
     PwaBatteryReport {
         all_ok: clean.passed && killed == total,
@@ -240,15 +253,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn embedded_offline_6_language_pwa_passes_and_kills_all_8_mutants() {
+    fn embedded_offline_6_language_pwa_passes_and_kills_all_9_mutants() {
         let rep = run_offline_pwa_severe_testing_battery();
         assert!(
             rep.audit.passed,
             "PWA audit findings: {:?}",
             rep.audit.findings
         );
-        assert_eq!(rep.mutants_killed, 8);
-        assert_eq!(rep.mutants_total, 8);
+        assert_eq!(rep.mutants_killed, 9);
+        assert_eq!(rep.mutants_total, 9);
         assert!((rep.mayo_severity - 1.0).abs() < 1.0e-12);
         assert!(rep.all_ok);
     }

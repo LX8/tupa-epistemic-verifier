@@ -1266,13 +1266,13 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let help_out = String::from_utf8_lossy(&help.stdout);
     assert!(help_out.contains("tev check"), "got: {}", help_out);
 
-    // 2. `tev check -j` == `verify-verifiers --json` (13/13 engines, 254/254 mutants)
+    // 2. `tev check -j` == `verify-verifiers --json` (14/14 engines, 273/273 mutants)
     let chk = Command::new(tev).args(["check", "-j"]).output().expect("tev check -j");
     assert!(chk.status.success(), "tev check -j failed: {}", String::from_utf8_lossy(&chk.stderr));
     let chk_out = String::from_utf8_lossy(&chk.stdout);
     assert!(chk_out.contains("\"allVerifiersOk\":true"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"verifiersPassed\":13"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"mutantsKilled\":254"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"verifiersPassed\":14"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"mutantsKilled\":273"), "got: {}", chk_out);
 
     // 3. `tev earth -j` == `prove-humanity --json`
     let earth = Command::new(tev).args(["earth", "-j"]).output().expect("tev earth -j");
@@ -1341,7 +1341,7 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let st = Command::new(tev).args(["status", "-j"]).output().expect("tev status -j");
     assert!(st.status.success(), "tev status -j failed: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("\"enginesPassed\":13") && st_out.contains("\"mutantsKilled\":254"), "got: {}", st_out);
+    assert!(st_out.contains("\"enginesPassed\":14") && st_out.contains("\"mutantsKilled\":273"), "got: {}", st_out);
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -1359,7 +1359,7 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(why_out.contains("▀█▄▄  ▄██▀▀"), "missing Contraponto central waist: {}", why_out);
     assert!(why_out.contains("5 REASONS PEOPLE TRUST & ENJOY USING `tev`"), "got: {}", why_out);
     assert!(why_out.contains("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER"), "got: {}", why_out);
-    assert!(why_out.contains("254/254 Fake Cheats Caught"), "got: {}", why_out);
+    assert!(why_out.contains("273/273 Fake Cheats Caught"), "got: {}", why_out);
     assert!(!why_out.contains('…'), "unexpected truncation in tev why:\n{}", why_out);
 
     // 2. `--no-banner` suppresses the Contraponto ASCII emblem cleanly while keeping the report card
@@ -1379,10 +1379,10 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(wj_out.trim_start().starts_with('{'), "JSON polluted by banner: {}", wj_out);
     assert!(wj_out.contains("\"schema\":\"TupaWhyGoodAndSynergyV1\""), "got: {}", wj_out);
     assert!(wj_out.contains("\"brandEmblem\":\"Contraponto-180deg-Mobius\""), "got: {}", wj_out);
-    assert!(wj_out.contains("\"enginesPassed\":13"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"mutantsKilled\":254"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"wasmExports\":31"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"lean4ZeroMathlibTheorems\":212"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"enginesPassed\":14"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"mutantsKilled\":273"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"wasmExports\":34"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"lean4ZeroMathlibTheorems\":220"), "got: {}", wj_out);
     assert!(wj_out.contains("\"externalCrates\":0"), "got: {}", wj_out);
     assert!(wj_out.contains("\"peacefulOnly\":true"), "got: {}", wj_out);
 }
@@ -1833,7 +1833,7 @@ fn test_cli_bioacoustics_wav_autodetect_and_offline_6lang_pwa_export() {
     let pwa_txt = String::from_utf8_lossy(&pwa_cmd.stdout);
     assert!(pwa_cmd.status.success(), "tev pwa failed:\n{}", pwa_txt);
     assert!(
-        pwa_txt.contains("8/8 traps (S_Mayo=1.0000)")
+        pwa_txt.contains("9/9 traps (S_Mayo=1.0000)")
             && pwa_txt.contains("Nheengatu/Tupi-Guarani")
             && !pwa_txt.contains('…'),
         "unexpected tev pwa output:\n{}",
@@ -1842,6 +1842,20 @@ fn test_cli_bioacoustics_wav_autodetect_and_offline_6lang_pwa_export() {
     assert!(pwa_out_dir.join("index.html").exists());
     assert!(pwa_out_dir.join("sw.js").exists());
     assert!(pwa_out_dir.join("manifest.webmanifest").exists());
+
+    // 4. Cross-Science & Algorithmic De-Biasing CLI (`tev bias` & `tev bias -j`)
+    let bias_cmd = Command::new(tev)
+        .args(["bias", "--no-color"])
+        .output()
+        .expect("tev bias");
+    let bias_txt = String::from_utf8_lossy(&bias_cmd.stdout);
+    assert!(bias_cmd.status.success(), "tev bias failed:\n{}", bias_txt);
+    assert!(
+        bias_txt.contains("6/6 pillars · 18/18 traps")
+            && !bias_txt.contains('…'),
+        "unexpected tev bias output:\n{}",
+        bias_txt
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }

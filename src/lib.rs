@@ -24,6 +24,7 @@
 pub mod allostery;
 pub mod alphafold_next;
 pub mod anm;
+pub mod bias_audit;
 pub mod bioacoustics;
 pub mod electrostatics;
 pub mod family_proofs;
@@ -38,6 +39,7 @@ pub mod structural;
 pub use allostery::*;
 pub use alphafold_next::*;
 pub use anm::*;
+pub use bias_audit::*;
 pub use bioacoustics::*;
 pub use electrostatics::*;
 pub use family_proofs::*;
@@ -3071,6 +3073,71 @@ pub extern "C" fn wasm_ndsi_bioacoustic_index(
     compute_ndsi_index(biophony_power, anthrophony_power)
 }
 
+/// 32nd WebAssembly C-ABI export: runs the 6-pillar, 18-mutant Cross-Science & Algorithmic
+/// De-Biasing battery (`Clinical MST 1-10 + SABV`, `Simpson's Paradox`, `File-Drawer`,
+/// `bRo5 NTD Rescue`, `Tropical NDSI`, `Ville Martingale & Non-Eurocentric Music`).
+/// Returns `18` (`S_Mayo = 1.0000`) on clean pass, or `-1` fail-closed if sabotaged.
+#[no_mangle]
+pub extern "C" fn wasm_scientific_debiasing_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_scientific_debiasing_battery();
+    if !rep.all_ok || rep.mutants_killed != rep.mutants_total {
+        return -1;
+    }
+    rep.mutants_killed as i32
+}
+
+/// 33rd WebAssembly C-ABI export: exact integer 2-strata Simpson's Paradox reversal detector.
+/// Returns `1` if pooled aggregate reverses the direction of BOTH individual strata, `0` if clean,
+/// or `-1` on non-positive stratum denominators.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn wasm_simpsons_paradox_reversal_detected(
+    a_t_succ: i32,
+    a_t_tot: i32,
+    a_c_succ: i32,
+    a_c_tot: i32,
+    b_t_succ: i32,
+    b_t_tot: i32,
+    b_c_succ: i32,
+    b_c_tot: i32,
+) -> i32 {
+    if a_t_tot <= 0 || a_c_tot <= 0 || b_t_tot <= 0 || b_c_tot <= 0 {
+        return -1;
+    }
+    i32::from(detect_two_strata_simpsons_paradox_exact(
+        i128::from(a_t_succ),
+        i128::from(a_t_tot),
+        i128::from(a_c_succ),
+        i128::from(a_c_tot),
+        i128::from(b_t_succ),
+        i128::from(b_t_tot),
+        i128::from(b_c_succ),
+        i128::from(b_c_tot),
+    ))
+}
+
+/// 34th WebAssembly C-ABI export: optical pulse-oximeter / diagnostic skin-tone equity check
+/// across Monk Skin Tone `MST 1-3` vs `MST 8-10` (`1` = equitable, `0` = occult-hypoxemia bias).
+#[no_mangle]
+pub extern "C" fn wasm_pulse_ox_skin_tone_equity_ok(
+    bias_mst1_3_pct: f64,
+    bias_mst8_10_pct: f64,
+    arms_mst1_3_pct: f64,
+    arms_mst8_10_pct: f64,
+    mst8_10_share: f64,
+) -> i32 {
+    i32::from(pulse_ox_skin_tone_equity_ok_scalar(
+        bias_mst1_3_pct,
+        bias_mst8_10_pct,
+        arms_mst1_3_pct,
+        arms_mst8_10_pct,
+        mst8_10_share,
+    ))
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -3875,5 +3942,17 @@ mod physics_2026_tests {
         assert_eq!(wasm_bioacoustics_edge_selftest(1), -1);
         assert!((wasm_ndsi_bioacoustic_index(0.80, 0.20) - 0.60).abs() < 1e-12);
         assert!(wasm_ndsi_bioacoustic_index(-0.1, 0.2).is_nan());
+        assert_eq!(wasm_scientific_debiasing_selftest(0), 18);
+        assert_eq!(wasm_scientific_debiasing_selftest(1), -1);
+        assert_eq!(
+            wasm_simpsons_paradox_reversal_detected(261, 290, 95, 100, 51, 110, 185, 300),
+            1
+        );
+        assert_eq!(
+            wasm_simpsons_paradox_reversal_detected(270, 300, 240, 300, 86, 100, 72, 100),
+            0
+        );
+        assert_eq!(wasm_pulse_ox_skin_tone_equity_ok(0.25, 0.55, 1.8, 2.1, 0.34), 1);
+        assert_eq!(wasm_pulse_ox_skin_tone_equity_ok(0.25, 3.40, 1.8, 4.6, 0.34), 0);
     }
 }

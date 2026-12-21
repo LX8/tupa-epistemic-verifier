@@ -308,19 +308,24 @@ fn meta_audit_crypto_jtms_citation_verifier() -> VerifierMetaAuditEntry {
     let cs5_ok = nu5 * nv5 - dot5 * dot5 == lag5 && lag5 >= 0;
     let cs5_mut_killed = (dot5 + 100) * (dot5 + 100) > nu5 * nv5;
 
-    // (c) Tsallis q=2 Strict Properness (2pq - q^2 < p^2 for p != q)
+    // (c) Tsallis q=2 Strict Properness (2pq - q^2 < p^2 for p != q; honest q=70 beats dishonest q=40,
+    //     and planted overconfident sycophantic 100% gamble mutant q_mut=100 is strictly penalized!)
     let (p_ts, q_ts): (i128, i128) = (70, 40);
     let tsallis_lhs = 2 * p_ts * q_ts - q_ts * q_ts;
     let tsallis_rhs = p_ts * p_ts;
-    let tsallis_ok = tsallis_lhs < tsallis_rhs;
-    let tsallis_mut_killed = tsallis_lhs < tsallis_rhs;
+    let tsallis_ok = tsallis_lhs < tsallis_rhs && (tsallis_rhs - tsallis_lhs) == (p_ts - q_ts) * (p_ts - q_ts);
+    let q_sycophant_mut: i128 = 100; // planted overconfident 100% forecast when true p = 70%
+    let tsallis_mut_score = 2 * p_ts * q_sycophant_mut - q_sycophant_mut * q_sycophant_mut;
+    let tsallis_mut_killed = tsallis_mut_score < tsallis_rhs;
 
-    // (d) Brier / Murphy Pooled-Bin Jensen Refinement Convexity
+    // (d) Brier / Murphy Pooled-Bin Jensen Refinement Convexity (planted pooling-bias mutant claiming
+    //     zero resolution loss across heterogeneous strata o1=25 != o2=75 is strictly refuted!)
     let (n1, n2, o1, o2): (i128, i128, i128, i128) = (12, 8, 25, 75);
     let jen_lhs = (n1 * o1 + n2 * o2) * (n1 * o1 + n2 * o2);
     let jen_rhs = (n1 + n2) * (n1 * o1 * o1 + n2 * o2 * o2);
     let jensen_ok = jen_lhs <= jen_rhs && (jen_rhs - jen_lhs) == n1 * n2 * (o1 - o2) * (o1 - o2);
-    let jensen_mut_killed = jen_lhs <= jen_rhs;
+    let planted_zero_pooling_loss_claim = (jen_rhs - jen_lhs) == 0;
+    let jensen_mut_killed = !planted_zero_pooling_loss_claim;
 
     let pos_ok = sha_ok && active_ok && cite_clean_ok && orcid_clean_ok && quat_ok && cs5_ok && tsallis_ok && jensen_ok;
     let killed = usize::from(sha_flip_killed)
@@ -536,6 +541,25 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         ),
     };
 
+    // 14. Cross-Science & Algorithmic De-Biasing Verifier (6 Pillars × 18 Bias Traps)
+    let bias_rep = crate::run_scientific_debiasing_battery();
+    let e_bias = VerifierMetaAuditEntry {
+        verifier_id: "scientific_debiasing_audit",
+        title: "Cross-Science, Clinical, Ecological & Cultural De-Biasing Verifier",
+        positive_control_ok: bias_rep.all_ok && bias_rep.pillars_passed == bias_rep.pillars_total,
+        mutants_killed: bias_rep.mutants_killed,
+        mutants_total: bias_rep.mutants_total,
+        passed: bias_rep.all_ok && bias_rep.mutants_killed == bias_rep.mutants_total,
+        summary: format!(
+            "6/6 de-biasing pillars (Monk MST 1-10 SpO2 + SABV, Simpson's Paradox, File-Drawer, WHO bRo5 rescue, Tropical NDSI {:+.3}->{:+.3}, exact Ville E_0[e]={:.2}); {}/{} traps killed.",
+            bias_rep.tropical_frog_raw_temperate_ndsi,
+            bias_rep.tropical_frog_debiased_ndsi,
+            bias_rep.bernoulli_ville_null_expectation,
+            bias_rep.mutants_killed,
+            bias_rep.mutants_total
+        ),
+    };
+
     let verifiers = vec![
         e_cmi,
         e_struct,
@@ -550,6 +574,7 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         e_knowledge,
         e_bioacoustics,
         e_pwa,
+        e_bias,
     ];
     let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
     let verifiers_total = verifiers.len();
@@ -652,11 +677,11 @@ mod tests {
     #[test]
     fn test_meta_verifier_kills_all_adversarial_mutants() {
         let rep = run_verify_verifiers_meta_audit();
-        assert!(rep.all_verifiers_ok, "all 13 verifiers must pass meta-audit: {:?}", rep.verifiers);
-        assert_eq!(rep.verifiers_passed, 13);
-        assert_eq!(rep.verifiers_total, 13);
+        assert!(rep.all_verifiers_ok, "all 14 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 14);
+        assert_eq!(rep.verifiers_total, 14);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert_eq!(rep.mutants_total, 254, "expected 254 mutants, got {}", rep.mutants_total);
+        assert_eq!(rep.mutants_total, 273, "expected 273 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);

@@ -44,7 +44,7 @@ use tupa_epistemic_verifier::{
     run_offline_pwa_severe_testing_battery, run_parallel_stream_severe_testing_battery,
     run_pdb_and_ensemble_severe_testing_battery, run_peptide_omega_and_assembly_shard_battery,
     run_plif_and_covalent_severe_testing_battery, run_ppi_biophysics_severe_testing_battery, run_protein_severe_testing_battery,
-    run_spatial_hpc_severe_testing_battery, run_stability_severe_testing_battery,
+    run_scientific_debiasing_battery, run_spatial_hpc_severe_testing_battery, run_stability_severe_testing_battery,
     run_structure_quality_severe_testing_battery,
     run_symmetry_topology_severe_testing_battery, scan_lean4_solution_source, sha256_hex,
     sqrt_jensen_shannon_metric, statement_surface_passes_static_gate, tsallis_proper_score_bits,
@@ -112,8 +112,8 @@ fn print_contraponto_banner(tagline: &str) {
         tagline.to_string(),
         "───────────────────────────────────────────────────────".to_string(),
         "[PASS] 100% Offline · 0 External Crates · Pure std Rust".to_string(),
-        "13/13 Self-Tested Engines · 254/254 Fake Cheats Caught".to_string(),
-        "212 Lean 4.34.1 Proofs · Peaceful & Life-First Science".to_string(),
+        "14/14 Self-Tested Engines · 273/273 Fake Cheats Caught".to_string(),
+        "220 Lean 4.34.1 Proofs · De-Biased & Peaceful Science".to_string(),
     ];
     let bar = "═".repeat(REPORT_INNER_W + 2);
     print_box_frame_line(&format!("╔{}╗", bar));
@@ -356,6 +356,8 @@ fn plain_english_verifier_name(title: &str) -> (&'static str, &'static str) {
         ("Uirapuru Bioacoustics", "Chainsaw, wildfire & 0-GPS leak")
     } else if title.contains("Mother-Tongue PWA") {
         ("6-Language School PWA", "Offline EN/PT/ES/YRL/FR/SW lab")
+    } else if title.contains("De-Biasing") {
+        ("Scientific De-Biasing", "Skin-tone, Simpson & bRo5 equity")
     } else {
         ("Verification Engine", "Deterministic self-check module")
     }
@@ -408,6 +410,7 @@ fn is_known_canonical_command(cmd: &str) -> bool {
             | "status"
             | "why"
             | "audit-alphafold"
+            | "audit-bias"
             | "audit-bioacoustics"
             | "audit-knowledge"
             | "audit-physics-2026"
@@ -508,6 +511,7 @@ fn normalize_cli_args(raw: Vec<String>) -> Vec<String> {
             Some("audit-bioacoustics")
         }
         "pwa" | "offline-pwa" | "school-pwa" => Some("audit-pwa"),
+        "bias" | "debias" | "de-bias" | "equity" | "fairness" => Some("audit-bias"),
         "af3" | "alphafold" | "af" | "kinome" | "ipsae" | "cofold" | "explain" | "dossier" => {
             Some("audit-alphafold")
         }
@@ -545,8 +549,9 @@ fn print_help() {
     );
     print_report_section("1. EVERYDAY SHORT COMMANDS (`tev` — AUTO-DETECTS FILES & FOLDERS)");
     print_report_row("tev why [-j]                           Why this software is good + Tupã × Uirapuru");
-    print_report_row("tev status [-j]                        Unified 13-engine, Lean & brief dashboard");
-    print_report_row("tev check [-j]                         Full 13-engine, 254/254 self-test scorecard");
+    print_report_row("tev status [-j]                        Unified 14-engine, Lean & brief dashboard");
+    print_report_row("tev check [-j]                         Full 14-engine, 273/273 self-test scorecard");
+    print_report_row("tev bias [-j]                          6-pillar scientific & clinical bias audit");
     print_report_row("tev af3 [file.cif|json] [-p pae.json]  AF3 v3.0.5, AFDB v6, AF-Kinome & ipSAE2");
     print_report_row("tev explain <model.cif> [--crop D1]    Full biology, PAE domains & 3D drug dossier");
     print_report_row("tev knowledge [-j]                     All 27 disciplines (0 out-of-scope) + rules");
@@ -566,7 +571,7 @@ fn print_help() {
     println!("Full Canonical Commands (both `tev` and `tupa-epistemic-verifier` work identically):");
     println!("  tupa-epistemic-verifier                              Run quick core epistemic health check");
     println!("  tupa-epistemic-verifier why [--json]                 Plain-English guide: why `tev` is good & how Tupã Science + Uirapuru work");
-    println!("  tupa-epistemic-verifier status [--json]              Unified 13-engine, Lean & Uirapuru status dashboard");
+    println!("  tupa-epistemic-verifier status [--json]              Unified 14-engine, Lean & Uirapuru status dashboard");
     println!("  tupa-epistemic-verifier audit-alphafold [model.cif|file.json] [--crop <D1|A:123-336>] [--write-cropped <out.cif>] [--input <fold_input.json>] [--summary <summary.json>] [--pae <pae.json>] [--kinome <kinome.json>] [--afdb <meta.json>] [--commercial] [--json]");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified] [--json]");
@@ -578,7 +583,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier prove-findings [--json]      Exact-i128 6-category Tupã Family proof suite with fail-closed negative controls");
     println!("  tupa-epistemic-verifier prove-humanity [--json]      Exact-i128 18-invariant Humanity & Environment proof suite + Lean 4.34.1 static audit");
     println!("  tupa-epistemic-verifier export-lean-humanity <file>  Export pure Lean 4.34.1 HumanityEnvironmentInvariants.lean (0 sorry, 0 axiom, zero Mathlib)");
-    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 13 verifier engines (254/254 mutants, S_Mayo=1.0000)");
+    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 14 verifier engines (273/273 mutants, S_Mayo=1.0000)");
     println!("  tupa-epistemic-verifier audit-physics-2026 [--json]  Exact-i128 2026 Universe, Biosphere, Health & Reasoning audit (6 pillars, 18/18 mutants)");
     println!("  tupa-epistemic-verifier audit-knowledge [--json]     27-discipline Zero-Out-Of-Scope atlas (PAD fake-drug, Contraponto/Euclidean music, CARE/Nagoya, History, Prereg; 20/20 traps)");
     println!("  tupa-epistemic-verifier audit-bioacoustics [file.wav] [--zone <id>] [--json]  Offline Uirapuru rainforest NDSI/H/ACI, 2-stroke chainsaw comb, wildfire 3f+1 BFT & zero-GPS-leak verifier (12/12 traps)");
@@ -4698,7 +4703,7 @@ fn main() {
             let bar = report_progress_bar(meta.mutants_killed, meta.mutants_total, 18);
             print_report_top(
                 &format!("TUPÃ EPISTEMIC VERIFIER v{} · UNIFIED SYSTEM & SCIENCE STATUS", VERSION),
-                "Lx8 Labs (`tev status`) · 13 Engines · All Knowledge, Health & Biosphere",
+                "Lx8 Labs (`tev status`) · 14 Engines · All Knowledge, Equity & Biosphere",
             );
             print_report_kv(
                 "System Health",
@@ -4729,8 +4734,8 @@ fn main() {
                 &format!("sha256:{} · {:.0} ms (100% offline)", &meta.meta_receipt_sha256[..16], elapsed_ms),
             );
             print_report_section("NEXT QUICK COMMANDS");
-            print_report_row("tev af3      AF3 v3.0.5 / Kinome / ipSAE2 | tev check    Full 13-engine scorecard");
-            print_report_row("tev forest   Uirapuru rainforest & saw    | tev pwa      6-language offline school");
+            print_report_row("tev af3      AF3 v3.0.5 / Kinome / ipSAE2 | tev check    Full 14-engine scorecard");
+            print_report_row("tev forest   Uirapuru rainforest & saw    | tev bias     6-pillar scientific bias");
             print_report_bottom();
         }
         if !all_ok {
@@ -4745,7 +4750,7 @@ fn main() {
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
         if json_out {
             println!(
-                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":31,\"lean4ZeroMathlibTheorems\":212,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Tupa Science discovers & routes via Pearl Causal-DAG + Josang (b,d,u,a) + Bayes-UCB\",\"2. tev attacks proofs, 3D molecules & all 27 disciplines offline with 254 planted cheats & Challenge.lean lock\",\"3. Uirapuru enforces Biosphere Cert #144 & Wave DN claim-quality before human storytelling\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":34,\"lean4ZeroMathlibTheorems\":220,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Tupa Science discovers & routes via Pearl Causal-DAG + Josang (b,d,u,a) + Bayes-UCB\",\"2. tev attacks proofs, 3D molecules & all 27 disciplines offline with 273 planted cheats & 18 de-biasing traps\",\"3. Uirapuru enforces Biosphere Cert #144 & Wave DN claim-quality before human storytelling\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
                 meta.all_verifiers_ok,
                 VERSION,
                 meta.verifiers_passed,
@@ -4782,26 +4787,26 @@ fn main() {
                 &meta.meta_receipt_sha256[..12]
             ));
             print_report_wrapped(
-                "4. Zero Dependency Bloat — Built to Last Decades: `[dependencies]` is completely empty (100% pure Rust stdlib, 0 `unsafe`, 31 browser WebAssembly exports) — immune to npm/crate supply-chain attacks and bit-rot.",
+                "4. Zero Dependency Bloat — Built to Last Decades: `[dependencies]` is completely empty (100% pure Rust stdlib, 0 `unsafe`, 34 browser WebAssembly exports) — immune to npm/crate supply-chain attacks and bit-rot.",
             );
             print_report_wrapped(
-                "5. Beginner-Friendly & Strictly Peaceful: 3-letter `tev` commands, 6-language offline PWA, 212 zero-Mathlib Lean 4.34.1 theorems compiling in <15 s, 0 disciplines out-of-scope, and an unbreakable life-protecting covenant.",
+                "5. De-Biased, Beginner-Friendly & Strictly Peaceful: 6-pillar bias guard (skin-tone SpO2, Simpson's Paradox, file-drawer, WHO bRo5, tropical NDSI & non-Eurocentric music), 6-language offline PWA, and 220 Lean 4.34.1 theorems.",
             );
             print_report_section("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER");
             print_report_wrapped(
                 "* Stage 1 — Tupã Science (Discovery + Causal GPS): Models real human & planetary problems (76-card open-cures corpus, 141+ exact-i128 certs) guided by Uirapuru's Pearl Causal-DAG, Josang (b,d,u,a) uncertainty & Bayes-UCB.",
             );
             print_report_wrapped(
-                "* Stage 2 — `tev` (The Honest Referee): Tries to break every theorem, 3D/AlphaFold molecule, rainforest audio & 27-discipline claim with 254 cheats while locking humility (0/6 Millennium solved, 0/155 open-Q closed, 0.5/11 freeze).",
+                "* Stage 2 — `tev` (The Honest Referee): Tries to break every theorem, 3D/AlphaFold molecule, rainforest audio & 27-discipline claim with 273 cheats while locking humility (0/6 Millennium solved, 0/155 open-Q closed, 0.5/11 freeze).",
             );
             print_report_wrapped(
                 "* Stage 3 — Uirapuru (Clear Storyteller & Claim Guard): Translates raw SHA-256 receipts into accessible Contraponto stories while enforcing Biosphere Cert #144, Wave DN claim-quality & `outbound=false` human sign-off.",
             );
             print_report_section("TRY 4 FUN 30-SECOND EXPERIMENTS RIGHT NOW");
-            print_report_row("tev check      Watch `tev` catch 254/254 planted cheats across 13 engines");
+            print_report_row("tev check      Watch `tev` catch 273/273 planted cheats across 14 engines");
             print_report_row("tev knowledge  Explore all 27 branches of knowledge (0 out-of-scope)");
             print_report_row("tev forest     Test Uirapuru rainforest chainsaw, rain & wildfire FFT");
-            print_report_row("tev ./lean     Scan 212 Lean 4.34.1 theorems for hidden AI shortcuts");
+            print_report_row("tev ./lean     Scan 220 Lean 4.34.1 theorems for hidden AI shortcuts");
             print_report_bottom();
         }
         if !meta.all_verifiers_ok {
@@ -5981,7 +5986,7 @@ fn main() {
                 );
                 print_report_kv("Field Recording", &format!("{} ({} Hz · {} frames · {:.2} s)", bname, rep.sample_rate_hz, rep.frames_analyzed, rep.duration_seconds));
                 print_report_kv("Soundscape Verdict", &format!("[{}] {}", badge, rep.classification));
-                print_report_kv("Ecoacoustic Indices", &format!("NDSI={:+.3} · H={:.3} (Hf={:.3}, Ht={:.3}) · ACI={:.3}", rep.ndsi, rep.acoustic_entropy_h, rep.spectral_entropy_hf, rep.temporal_entropy_ht, rep.normalized_aci));
+                print_report_kv("Ecoacoustic Indices", &format!("NDSI={:+.3} (tropical={:+.3}) · H={:.3} · ACI={:.3}", rep.ndsi, rep.ndsi_tropical_debiased, rep.acoustic_entropy_h, rep.normalized_aci));
                 print_report_kv("Chainsaw Comb Scan", &format!("f0={:.1} Hz · ratio={:.2}x · Ville_E={:.2} · alert={}", rep.best_chainsaw_fundamental_hz, rep.chainsaw_comb_peak_valley_ratio, rep.chainsaw_ville_e_value, rep.chainsaw_intrusion_alert));
                 print_report_kv("3f+1 Microclimate", &format!("PM2.5={:.1} ug/m3 · RH={:.1}% · fire_alert={}", rep.bft_median_pm25_ug_m3, rep.bft_median_rh_pct, rep.pre_wildfire_silence_alert));
                 print_report_kv("Guardian CARE Seal", &format!("zero_gps_leak={} · sha256:{} ({:.2} ms)", rep.sovereignty_and_life_covenant_ok, &rep.audio_sha256[..16], elapsed_ms));
@@ -6184,6 +6189,99 @@ fn main() {
         return;
     }
 
+    if args.len() >= 2 && args[1] == "audit-bias" {
+        let json_out = has_flag(&args, "--json");
+        let rep = run_scientific_debiasing_battery();
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+        if json_out {
+            let trap_js: Vec<String> = rep
+                .traps
+                .iter()
+                .map(|t| {
+                    format!(
+                        "{{\"id\":\"{}\",\"biasFamily\":\"{}\",\"description\":\"{}\",\"killed\":{}}}",
+                        json_escape(t.id),
+                        json_escape(t.bias_family),
+                        json_escape(t.description),
+                        t.killed
+                    )
+                })
+                .collect();
+            println!(
+                "{{\"ok\":{},\"schema\":\"TupaScientificDebiasingReceiptV1\",\"allOk\":{},\"pillarsPassed\":{},\"pillarsTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"tropicalFrogRawTemperateNdsi\":{:.4},\"tropicalFrogDebiasedNdsi\":{:.4},\"humidTropicsSkyTransmittance\":{:.4},\"fiducialCameraGainDriftAbs\":{:.12},\"bernoulliVilleNullExpectation\":{:.12},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.3},\"traps\":[{}]}}",
+                rep.all_ok,
+                rep.all_ok,
+                rep.pillars_passed,
+                rep.pillars_total,
+                rep.mutants_killed,
+                rep.mutants_total,
+                rep.mayo_severity,
+                rep.tropical_frog_raw_temperate_ndsi,
+                rep.tropical_frog_debiased_ndsi,
+                rep.humid_tropics_sky_transmittance,
+                rep.fiducial_camera_gain_drift_abs,
+                rep.bernoulli_ville_null_expectation,
+                rep.receipt_sha256,
+                elapsed_ms,
+                trap_js.join(",")
+            );
+        } else {
+            let badge = if rep.all_ok { "PASS" } else { "FAIL" };
+            let bar = report_progress_bar(rep.mutants_killed, rep.mutants_total, 12);
+            print_contraponto_banner("Scientific, Clinical, Ecological & Cultural De-Biasing");
+            print_report_top(
+                &format!("TUPÃ EPISTEMIC VERIFIER v{} · SCIENTIFIC DE-BIASING AUDIT", VERSION),
+                "6 Bias Families × 18 Traps · Monk MST 1-10 · Simpson · File-Drawer · bRo5",
+            );
+            print_report_kv(
+                "De-Biasing Result",
+                &format!(
+                    "[{}] {} {}/{} pillars · {}/{} traps (S={:.4})",
+                    badge, bar, rep.pillars_passed, rep.pillars_total, rep.mutants_killed, rep.mutants_total, rep.mayo_severity
+                ),
+            );
+            print_report_kv(
+                "Clinical & Subgroup",
+                "Monk MST 1-10 SpO2 + SABV sex/pediatric + Simpson guard",
+            );
+            print_report_kv(
+                "Tropical Eco & Sky",
+                &format!(
+                    "1.5kHz frog NDSI {:+.3}->{:+.3} · humid sky tau={:.3}",
+                    rep.tropical_frog_raw_temperate_ndsi,
+                    rep.tropical_frog_debiased_ndsi,
+                    rep.humid_tropics_sky_transmittance
+                ),
+            );
+            print_report_kv(
+                "Martingale & Camera",
+                &format!(
+                    "Ville E_0[e]={:.6} (<=1) · 2.5x fiducial drift={:.1e}",
+                    rep.bernoulli_ville_null_expectation,
+                    rep.fiducial_camera_gain_drift_abs
+                ),
+            );
+            print_report_kv(
+                "Digital Seal & Speed",
+                &format!(
+                    "sha256:{} · {:.2} ms (100% offline)",
+                    &rep.receipt_sha256[..16],
+                    elapsed_ms
+                ),
+            );
+            print_report_section("18 POPPERIAN SCIENTIFIC & ALGORITHMIC BIAS TRAPS");
+            for t in &rep.traps {
+                let st = if t.killed { "[OK]" } else { "[!!]" };
+                print_report_row(&format!("{:<3} {:<73} {}", t.id, t.description, st));
+            }
+            print_report_bottom();
+        }
+        if !rep.all_ok {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "compress" {
         let path = &args[2];
         let bytes = match fs::read(path) {
@@ -6263,6 +6361,6 @@ fn main() {
     print_report_kv("Probability Scoring", &format!("CE {:.4} vs {:.4} bits · Tsallis {:.4} · JSD {:.4} · FR {:.4}", ce_cal, ce_raw, tsallis_out, jsd, fr));
     print_report_kv("Self-Check Latency", &format!("{:.2} µs (100% offline)", t0.elapsed().as_secs_f64() * 1e6));
     print_report_section("TIP FOR FULL REPORT");
-    print_report_wrapped("Run `tev check` for the full 13-engine, 254-cheat plain-English scorecard, `tev knowledge` for all 27 disciplines (0 out-of-scope), `tev forest` for ecoacoustics, or `tev why` for the tour.");
+    print_report_wrapped("Run `tev check` for the full 14-engine, 273-cheat plain-English scorecard, `tev bias` for the 6-pillar de-biasing audit, `tev knowledge` for all 27 disciplines, or `tev why` for the tour.");
     print_report_bottom();
 }
