@@ -30,7 +30,8 @@ use tupa_epistemic_verifier::{
     infer_covalent_bonds_cordero, inspect_mmcif_entities, jtms_grounded_closure,
     list_mmcif_polymer_chains, parse_mmcif_backbone_chain, parse_mmcif_chain_heavy_residues,
     parse_mmcif_hetatm_ligand_named, parse_mmcif_nucleic_chain, parse_mutation_spec, parse_residue_endpoint,
-    run_all_atom_chemistry_severe_testing_battery, run_allostery_severe_testing_battery,
+    run_all_atom_chemistry_severe_testing_battery, run_all_knowledge_domains_battery,
+    run_allostery_severe_testing_battery,
     run_alphafold_next_severe_testing_battery, run_anm_severe_testing_battery, run_assembly_severe_testing_battery,
     run_binding_pocket_severe_testing_battery, run_casp16_posebusters_severe_testing_battery,
     run_cmi_fidelity_severe_testing_battery, run_electrostatics_severe_testing_battery,
@@ -397,6 +398,7 @@ fn is_known_canonical_command(cmd: &str) -> bool {
             | "status"
             | "why"
             | "audit-alphafold"
+            | "audit-knowledge"
             | "audit-physics-2026"
             | "audit-publicity-brief"
             | "compress"
@@ -488,6 +490,8 @@ fn normalize_cli_args(raw: Vec<String>) -> Vec<String> {
         "bio-test" => Some("structural-selftest"),
         "cmi-test" => Some("cmi-fidelity-selftest"),
         "pulse" | "physics-2026" | "2026" => Some("audit-physics-2026"),
+        "knowledge" | "domains" | "omni" | "all-knowledge" | "arts" | "music" | "pad" | "care"
+        | "history" | "prereg" => Some("audit-knowledge"),
         "af3" | "alphafold" | "af" | "kinome" | "ipsae" | "cofold" | "explain" | "dossier" => {
             Some("audit-alphafold")
         }
@@ -527,6 +531,7 @@ fn print_help() {
     print_report_row("tev check [-j]                         Full 10-engine, 214/214 self-test scorecard");
     print_report_row("tev af3 [file.cif|json] [-p pae.json]  AF3 v3.0.5, AFDB v6, AF-Kinome & ipSAE2");
     print_report_row("tev explain <model.cif> [--crop D1]    Full biology, PAE domains & 3D drug dossier");
+    print_report_row("tev knowledge [-j]                     All 27 disciplines (0 out-of-scope) + rules");
     print_report_row("tev pulse [-j]                         Universe, Biosphere, Health & Reasoning");
     print_report_row("tev ./my-lean-repo [-c Challenge.lean] Auto-detects folder -> Lean 4 project lock");
     print_report_row("tev Proof.lean [-s Statement.lean]     Auto-detects .lean  -> single-file audit");
@@ -555,6 +560,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier export-lean-humanity <file>  Export pure Lean 4.34.1 HumanityEnvironmentInvariants.lean (0 sorry, 0 axiom, zero Mathlib)");
     println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 10 verifier engines (214/214 mutants, S_Mayo=1.0000)");
     println!("  tupa-epistemic-verifier audit-physics-2026 [--json]  Exact-i128 2026 Universe, Biosphere, Health & Reasoning audit (6 pillars, 18/18 mutants)");
+    println!("  tupa-epistemic-verifier audit-knowledge [--json]     27-discipline Zero-Out-Of-Scope atlas (PAD fake-drug, Contraponto/Euclidean music, CARE/Nagoya, History, Prereg; 20/20 traps)");
     println!("  tupa-epistemic-verifier audit-family-mesh [path] [--json]      Audit K12 Tupã Family mesh invariants, Vovk weights & zero-PII locks");
     println!("  tupa-epistemic-verifier audit-publicity-brief [path] [--json]  Audit Uirapuru publicity brief & campaigns for Lx8 Labs brand & epistemic locks");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
@@ -5733,6 +5739,153 @@ fn main() {
             );
             print_report_wrapped(
                 "3. Multi-Model Reasoning: Proves Krogh-Vedelsby ensemble diversity rejects clone sycophancy, Ville e-value supermartingales block premature self-promotion, and Doyle JTMS retracts zombie conclusions when a premise is falsified.",
+            );
+            print_report_bottom();
+        }
+        if !rep.all_ok {
+            std::process::exit(2);
+        }
+        return;
+    }
+
+    if args.len() >= 2 && args[1] == "audit-knowledge" {
+        let json_out = has_flag(&args, "--json");
+        let rep = run_all_knowledge_domains_battery();
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+        if json_out {
+            let disc_js: Vec<String> = rep
+                .disciplines
+                .iter()
+                .map(|d| {
+                    format!(
+                        "{{\"code\":\"{}\",\"tokArea\":\"{}\",\"academicDivision\":\"{}\",\"discipline\":\"{}\",\"flagshipOpenFrontier\":\"{}\",\"tupaVerifierAnchor\":\"{}\",\"scopeStatus\":\"{}\"}}",
+                        json_escape(d.code),
+                        json_escape(d.tok_area),
+                        json_escape(d.academic_division),
+                        json_escape(d.discipline),
+                        json_escape(d.flagship_open_frontier),
+                        json_escape(d.tupa_verifier_anchor),
+                        json_escape(d.research_scope_status)
+                    )
+                })
+                .collect();
+            let mut_js: Vec<String> = rep
+                .mutants
+                .iter()
+                .map(|m| {
+                    format!(
+                        "{{\"id\":\"{}\",\"pillar\":\"{}\",\"description\":\"{}\",\"killed\":{}}}",
+                        json_escape(m.id),
+                        json_escape(m.pillar),
+                        json_escape(m.description),
+                        m.killed
+                    )
+                })
+                .collect();
+            println!(
+                "{{\"ok\":{},\"schema\":\"TupaAllKnowledgeAtlasReceiptV1\",\"allOk\":{},\"zeroDisciplinesOutOfScope\":{},\"tokAreasCovered\":{},\"academicDivisionsCovered\":{},\"disciplinesInScope\":{},\"disciplinesOutOfScope\":{},\"positiveControlsPassed\":{},\"positiveControlsTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"openCmiSolvedByLx8\":{},\"open155ConjecturesClosed\":{},\"bipartiteSpeculationFreeze\":\"{}\",\"padAuthenticApiPct\":{:.2},\"contrapontoOrbifoldL1\":{:.4},\"contrapontoContraryScore\":{:.4},\"sambaBossaEuclideanOk\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.3},\"disciplines\":[{}],\"mutants\":[{}]}}",
+                rep.all_ok,
+                rep.all_ok,
+                rep.disciplines_out_of_scope == 0,
+                rep.tok_areas_covered,
+                rep.academic_divisions_covered,
+                rep.disciplines_in_scope,
+                rep.disciplines_out_of_scope,
+                rep.positive_controls_passed,
+                rep.positive_controls_total,
+                rep.mutants_killed,
+                rep.mutants_total,
+                rep.mayo_severity,
+                rep.open_cmi_solved_by_lx8,
+                rep.open_155_conjectures_closed,
+                json_escape(rep.bipartite_speculation_freeze),
+                rep.pad_authentic_api_pct,
+                rep.contraponto_orbifold_l1,
+                rep.contraponto_contrary_score,
+                rep.samba_bossa_euclidean_ok,
+                json_escape(&rep.receipt_sha256),
+                elapsed_ms,
+                disc_js.join(","),
+                mut_js.join(",")
+            );
+        } else {
+            let badge = if rep.all_ok { "PASS" } else { "FAIL" };
+            let bar = report_progress_bar(rep.mutants_killed, rep.mutants_total, 14);
+            print_contraponto_banner("All Human Knowledge · 0 Out-of-Scope · Universe & Life");
+            print_report_top(
+                &format!(
+                    "TUPÃ EPISTEMIC VERIFIER v{} · ALL-KNOWLEDGE & LX8 COVENANT ATLAS",
+                    VERSION
+                ),
+                "5 TOK Areas × 5 Academic Divisions (27 Disciplines · 0 Out-of-Scope)",
+            );
+            print_report_kv(
+                "Universal Scope",
+                &format!(
+                    "[{}] {}/{} disciplines in-scope · {} OUT-OF-SCOPE",
+                    badge,
+                    rep.disciplines_in_scope,
+                    rep.disciplines.len(),
+                    rep.disciplines_out_of_scope
+                ),
+            );
+            print_report_kv(
+                "Covenant Severe Test",
+                &format!(
+                    "{} {}/{} pos · {}/{} traps (S_Mayo={:.4})",
+                    bar,
+                    rep.positive_controls_passed,
+                    rep.positive_controls_total,
+                    rep.mutants_killed,
+                    rep.mutants_total,
+                    rep.mayo_severity
+                ),
+            );
+            print_report_kv(
+                "Respect for Universe",
+                &format!(
+                    "{}/6 CMI solved · {}/155 closed · {} Bipartite freeze",
+                    rep.open_cmi_solved_by_lx8,
+                    rep.open_155_conjectures_closed,
+                    rep.bipartite_speculation_freeze
+                ),
+            );
+            print_report_kv(
+                "Domain Kernels Live",
+                &format!(
+                    "PAD={:.1}% · Contraponto L1={:.1} ({:.0}% opp) · Euclid={}",
+                    rep.pad_authentic_api_pct,
+                    rep.contraponto_orbifold_l1,
+                    rep.contraponto_contrary_score * 100.0,
+                    rep.samba_bossa_euclidean_ok
+                ),
+            );
+            print_report_kv(
+                "Digital Seal & Speed",
+                &format!(
+                    "sha256:{} · {:.2} ms (100% offline)",
+                    &rep.receipt_sha256[..16],
+                    elapsed_ms
+                ),
+            );
+            print_report_section(
+                "ALL 27 SUB-DISCIPLINES IN-SCOPE (5 TOK AREAS × 5 MODERN DIVISIONS)",
+            );
+            for d in &rep.disciplines {
+                print_report_row(&format!(
+                    "{:<3} {:<56} | {:<16}",
+                    d.code, d.discipline, d.tok_area
+                ));
+            }
+            print_report_section("THREE CONSTITUTIONAL PILLARS (OUR ONLY BOUNDARIES)");
+            print_report_wrapped(
+                "1. Respect for the Universe: Nothing is dismissed as OUT-OF-SCOPE, and nothing is overclaimed — open conjectures remain explicitly OPEN (0/6 Clay Millennium, 0/155 catalogued conjectures closed, 0.5/11 Bipartite freeze, 0 smuggled sorry/axiom, 0 fake DOIs).",
+            );
+            print_report_wrapped(
+                "2. Respect for Life & Nature: Peaceful-only research across formal, natural, social, historical, artistic & applied fields — blocking weapons, CBRN, violence, crime, environmental/animal harm, and mass surveillance.",
+            );
+            print_report_wrapped(
+                "3. Rules of Lx8 Labs: Canonical Lx8 Labs attribution (Brazil · Berlin), LGPD/GDPR zero-PII local sovereignty, CARE & Nagoya PIC/MAT Indigenous governance, mainland-China proprietary IP exclusion, non-dual submission during review, and founder sign-off.",
             );
             print_report_bottom();
         }

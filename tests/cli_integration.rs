@@ -1710,3 +1710,47 @@ fn test_tev_af3_kinome_afdb_v6_and_ipsae2_bundle_cli() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn test_cli_knowledge_zero_out_of_scope_and_20_covenant_mutants() {
+    let tev = bin_path();
+    let human = Command::new(tev)
+        .args(["knowledge", "--no-color"])
+        .output()
+        .expect("tev knowledge");
+    let h_out = String::from_utf8_lossy(&human.stdout);
+    assert!(human.status.success(), "tev knowledge failed: {}", h_out);
+    assert!(
+        h_out.contains("27/27 disciplines in-scope · 0 OUT-OF-SCOPE"),
+        "got:\n{}",
+        h_out
+    );
+    assert!(
+        h_out.contains("20/20 traps (S_Mayo=1.0000)"),
+        "got:\n{}",
+        h_out
+    );
+    assert!(
+        !h_out.contains('…'),
+        "unexpected ellipsis truncation in tev knowledge:\n{}",
+        h_out
+    );
+
+    let js = Command::new(tev)
+        .args(["omni", "-j"])
+        .output()
+        .expect("tev omni -j");
+    let j_out = String::from_utf8_lossy(&js.stdout);
+    assert!(js.status.success(), "tev omni -j failed: {}", j_out);
+    assert!(
+        j_out.contains("\"schema\":\"TupaAllKnowledgeAtlasReceiptV1\"")
+            && j_out.contains("\"zeroDisciplinesOutOfScope\":true")
+            && j_out.contains("\"disciplinesInScope\":27")
+            && j_out.contains("\"disciplinesOutOfScope\":0")
+            && j_out.contains("\"mutantsKilled\":20")
+            && j_out.contains("\"openCmiSolvedByLx8\":0")
+            && j_out.contains("\"open155ConjecturesClosed\":0"),
+        "unexpected JSON receipt: {}",
+        j_out
+    );
+}

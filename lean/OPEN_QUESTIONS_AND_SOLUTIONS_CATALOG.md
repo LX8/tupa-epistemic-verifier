@@ -23,7 +23,7 @@ Lx8 Labs publishes **only what is actually proved, explicitly refuted, or comput
 | **Companion Mathlib `v4.34.1` Declarations** (`BipartiteTheorems.lean` + `Lx8Equilibrium.lean`) | **34 / 34** | **MACHINE-CHECKED** (external companion physics algebra; mathematical consequences of stated hypotheses, not empirical confirmation) |
 | **Combined Lean `4.34.1` Kernel Declarations** | **234 / 234** | **MACHINE-CHECKED** (`200` zero-Mathlib Lake + `34` Mathlib) |
 | **Open Clay Millennium Prize Problems Solved by Lx8 Labs** | **0 / 6** | **OPEN** (Poincaré solved by Perelman 2003; RH, Yang–Mills, Navier–Stokes, P vs NP, BSD, Hodge remain `OPEN`; Lx8 Labs publishes exact finite sub-lemmas, barrier verifications, and bounded witnesses only) |
-| **Catalogued All-Sciences Open Questions Closed** | **0 / 155** | **OPEN** (`6` MEDIUM structural/experimental engagements, `8` LOW bounds, `8` SPECULATION, `133` OUT-OF-SCOPE across `15` disciplines) |
+| **Catalogued All-Sciences Open Questions Closed** | **0 / 155** | **OPEN — ZERO DISCIPLINES OUT-OF-SCOPE** (`6` MEDIUM structural/experimental engagements, `8` LOW bounds, `8` SPECULATION, `133` OPEN — DOMAIN-ENGAGED / RESEARCHABLE under Lx8 Labs Universe & Life Covenant; `27/27` sub-disciplines in scope via `tev knowledge`) |
 | **Explicitly Proved No-Go Theorems & Empirical Refutations** | **7 documented** | **REFUTED / NO-GO** (both external claims and Lx8 Labs's own falsified sub-claims are reported transparently below) |
 | **Meta-Verifier Adversarial Mutation Gauntlet (`verify-verifiers`)** | **214 / 214** | **KILLED** ($S_{\mathrm{Mayo}} = 1.0000$ across `10/10` verification engines) |
 
@@ -110,21 +110,25 @@ In the companion Tupã Science open-questions catalog (`155` canonical open prob
   6. **Hubble Tension ($H_0$)** — Planck vs. SH0ES quantitative tension audit noting $\sigma_8$ tradeoff (Planck 2018; Riess et al. 2022; TDCOSMO 2025).
 - **`8` LOW (bounded structural constraints without derivations):** Hierarchy Problem (`sm_veltman_ew_noncancellation_exact`, `susy_quadratic_cancellation_and_little_hierarchy`), Strong CP Problem (Peccei & Quinn 1977), Neutrino Mass Origin (Type-I seesaw), Matter–Antimatter Asymmetry (Sakharov 1967; Fukugita & Yanagida 1986), Majorana vs. Dirac Neutrinos (Majorana 1937), Axion Existence, Quantum Supremacy Boundary (Shor 1994; Tsirelson 1980), Time's Arrow (Boltzmann 1877; Penrose 1979).
 - **`8` SPECULATION (explicitly capped at conjecture):** Origin of Homochirality (Pasteur 1848), Fermi Paradox (Fermi 1950), Free Will (Neuroscience & Philosophy), AGI Possibility (Turing 1950), Consciousness in Computation (Turing 1950; Searle 1980), Mathematical Realism (Gödel; Shapiro), Necessity of Physical Laws (Hume; Bel 1962).
-- **`133` OUT-OF-SCOPE:** Explicitly deferred rather than overclaimed; bounded educational & engineering theorems in `lean/` (e.g., Hardy–Weinberg, Fisher, Michaelis–Menten, Kleiber, SIR, Betz, Carnot, Gibbs, Bragg, VCG, Folk Theorem, Shamir, ML-KEM/Kyber, Kraft–McMillan, WHO/ISO/AASHTO/ICAO/ETCS safety bounds) verify exact mathematical laws and engineering guards without claiming to close open empirical questions.
+- **`133` OPEN — DOMAIN-ENGAGED / RESEARCHABLE (Zero Disciplines Out-of-Scope under Lx8 Labs Constitution):** No peaceful branch of human curiosity is ever dismissed as `OUT-OF-SCOPE`. Under Lx8 Labs's Zero-Out-Of-Scope Research Constitution (`tev knowledge` / `src/knowledge_domains.rs`), all **5 Classical Areas of Knowledge** (*Mathematics, Natural Sciences, Human Sciences, History, The Arts*) and all **5 Modern Academic Divisions (`27/27` Sub-Disciplines, `0` out-of-scope)** are actively open to verification, bounded modeling, and scholarly research — bounded **only** by:
+  1. **Respect for the Universe (Epistemic Honesty):** Exact `PROVEN / CONJECTURE / OPEN_PROBLEM / FALSIFIABLE / SPECULATION` labeling; bounded theorems in `lean/` (Hardy–Weinberg, Fisher, Michaelis–Menten, Kleiber, SIR, Betz, Carnot, Gibbs, Bragg, VCG, Folk Theorem, Shamir, ML-KEM/Kyber, Kraft–McMillan, WHO/ISO/AASHTO/ICAO/ETCS safety envelopes) and domain verifiers in `src/` (`PAD` medicine authentication, Tymoczko *Contraponto* voice-leading & Toussaint Euclidean polyrhythms, `CARE`/Nagoya/Leiden archival diplomatics, SHA-256 pre-registration & envy-free aid) verify exact laws without claiming to close open empirical conjectures (`0/155` closed, `0/6` Clay Millennium solved, `0.5/11` Bipartite freeze).
+  2. **Respect for Life & Nature (Peaceful-Only Covenant):** Zero weapons, zero CBRN/dual-use pathogen enhancement, zero violence/crime/coercion, zero environmental or animal-cruelty harm, and zero mass surveillance.
+  3. **Rules of Lx8 Labs:** Canonical `Lx8 Labs` attribution (Brazil · Berlin), 100% IP sovereignty (`chinaMainlandProprietaryIpExcluded = true`), `LGPD`/`GDPR` local-first zero-PII privacy, zero dual journal submission during active peer review, and mandatory founder sign-off before external transmission.
 
 ---
 
 ## 7. Reproducing Every Verification Locally
 
 ```bash
-# 1. Machine-check all 192 zero-Mathlib Lean 4.34.1 theorems (< 15 s, no Mathlib download)
+# 1. Machine-check all 200 zero-Mathlib Lean 4.34.1 theorems (< 15 s, no Mathlib download)
 cd lean && lake build
 
-# 2. Verify zero sorry / admit / custom axioms across all 7 Lean modules
+# 2. Verify zero sorry / admit / custom axioms across all 8 Lean modules
 ! grep -rnE "\b(sorry|admit|axiom)\b" *.lean
 
-# 3. Run full Rust release suite, Lean receipt parity checks, and 172/172 meta-verifier mutants
+# 3. Run full Rust release suite, 214/214 meta-verifier mutants, and 27-discipline Zero-Out-Of-Scope audit
 cd ..
 cargo test --release
 cargo run --release -- verify-verifiers
+cargo run --release -- audit-knowledge
 ```
