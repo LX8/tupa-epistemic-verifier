@@ -17,7 +17,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 | Researchers / Authors | Year(s) | Contribution Used | Where Used in `LX8/tupa-epistemic-verifier` |
 | :--- | :--- | :--- | :--- |
-| **Leonardo de Moura** & **Sebastian Ullrich** (Lean FRO) | 2021–2026 | Lean 4 theorem prover, Lake build system, `omega`/`grind` core kernel | Entire `lean/` Lake package (`200` declarations across `8` modules, Lean `4.34.1`) |
+| **Leonardo de Moura** & **Sebastian Ullrich** (Lean FRO) | 2021–2026 | Lean 4 theorem prover, Lake build system, `omega`/`grind` core kernel | Entire `lean/` Lake package (`212` declarations across `9` modules, Lean `4.34.1`) |
 | **Mario Carneiro** & Lean FRO Contributors | 2024–2026 | `lean4lean`, `leanprover/comparator`, independent kernel checking | `src/lib.rs` multi-kernel demarcation (`comparator` + `nanoda`) |
 | **Jon Doyle** | 1979 | Justification-Based Truth Maintenance System (JTMS) | `TupaEpistemicCoreInvariants.lean` (`jtms_monotone_retraction_sound`), `src/lib.rs` |
 | **Deborah G. Mayo** | 2018 | *Statistical Inference as Severe Testing* ($S_{\mathrm{Mayo}}$ severity principle) | `TupaEpistemicCoreInvariants.lean` (`mayo_severity_strict_monotone`), `SovereignSystemsContainment.lean` (`anti_self_promotion_external_evidence_lock`), `src/meta_verifier.rs` |

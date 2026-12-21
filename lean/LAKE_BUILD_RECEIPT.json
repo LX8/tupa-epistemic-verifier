@@ -2,7 +2,7 @@
   "schema": "Lean4LakeBuildReceiptV1",
   "package": "tupa_humanity_family_lean",
   "publisher": "Lx8 Labs (https://lx8labs.com)",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "toolchain": "leanprover/lean4:v4.34.1",
   "lean_version": "Lean (version 4.34.1, x86_64-apple-darwin24.6.0, commit 5045d0056413266e57c625dcd7c365b10e377c52, Release)",
   "lake_version": "Lake version 5.0.0-src+5045d00 (Lean version 4.34.1)",
@@ -12,11 +12,11 @@
   "errors": [],
   "sorry_warnings": 0,
   "custom_axioms": [],
-  "total_modules": 8,
-  "total_declarations": 200,
-  "zero_axiom_declarations": 44,
+  "total_modules": 9,
+  "total_declarations": 212,
+  "zero_axiom_declarations": 45,
   "files": {
-    "lakefile.toml": "3c6b8ea04a314c544ba27728e90fe92ada8735cf9ffe18f3ca0f39f776365491",
+    "lakefile.toml": "e53ff3415d2eadc884e2290edf21e5b1a82c8c5bb1b9a8c82e626414f611bc05",
     "lean-toolchain": "d5edba4e4b8faad9c1baeadb265716d20d03be4d1a2647dc5e35b0c0325bea7b",
     "HumanityEnvironmentInvariants.lean": "00875c91d50952214d98c9e4167652bd37a8cd717ddd3ef16a66a85d0e4009bc",
     "TupaFamilyCoreInvariants.lean": "b176646cd0e79579de2436e5612d8f8010aaf74819cd92637adbead4b7d8b42d",
@@ -25,7 +25,8 @@
     "OpenQuestionsPhysicsAndNature.lean": "c8edfb79a56be7013adcb3398af7a0c5af6580678a732264fa56eafa5f742a25",
     "OnlineLearningStatisticalBounds.lean": "4f59dce7076c92e390669f7395a6b29efd0744f6d125e24f7b7db7428a6a1654",
     "SovereignSystemsContainment.lean": "4ffcb6a0e42fc113c4e2a57334797e3c46e270816e15b127ee17e6c57699a063",
-    "AlphaFoldCofoldingInvariants.lean": "ea86b83f3bad4789d8d55c838f5e135cdd0a7812bc8303583d7d2254b0da5bd2"
+    "AlphaFoldCofoldingInvariants.lean": "ea86b83f3bad4789d8d55c838f5e135cdd0a7812bc8303583d7d2254b0da5bd2",
+    "UniversalKnowledgeAndHumanity.lean": "2c381701d7f08137676097475cb85cb02297549f5da011e67b34d82728b64f58"
   },
   "declarations": {
     "HumanityEnvironmentInvariants.lean": [
@@ -243,9 +244,23 @@
       "af_kinome_ser_thr_exclusivity_abstain_tyr",
       "af_kinome_one_indexed_offset_bijection",
       "afdb_v6_idr_docking_guard_soundness"
+    ],
+    "UniversalKnowledgeAndHumanity.lean": [
+      "lx8_zero_disciplines_out_of_scope_covenant_iff",
+      "mandal_passive_sky_cooling_net_positive_subambient",
+      "fe_biochar_arsenic_prebreakthrough_who_10ppb_safe",
+      "pad_medicine_usp_90_110_and_fake_barcode_gate",
+      "toussaint_euclidean_tresillo_samba_bembe_exact_evenness",
+      "contraponto_contrary_motion_forbids_parallel_slide",
+      "kasten_ndsi_unit_interval_and_chainsaw_monotonicity",
+      "bft_4sensor_trimmed_median_isolates_arbitrary_spoof",
+      "care_nagoya_and_zero_gps_guardian_sovereignty_gate",
+      "leiden_epigraphic_lacuna_forbids_certainty_smoothing",
+      "anti_weird_universalism_requires_global_south_representation",
+      "foley_varian_proportional_aid_conservation_and_floor"
     ]
   },
-  "built_at": "2026-12-20T20:42:00Z",
-  "scope": "Real `lake build` (zero Mathlib, 0 errors, 0 warnings, 0 sorry, 0 custom axioms) over 200 declarations across 8 standalone modules published by Lx8 Labs (44 depend on zero axioms at all; all others use standard Lean 4.34.1 core axioms only). Open Clay Millennium Problems remain 0/6 solved; 0/155 catalogued All-Sciences Open Questions closed; 0.5/11 Bipartite SPECULATION freeze intact.",
-  "verified_at_utc": "2026-12-20T20:42:00Z"
+  "built_at": "2026-12-21T10:12:00Z",
+  "scope": "Real `lake build` (zero Mathlib, 0 errors, 0 warnings, 0 sorry, 0 custom axioms) over 212 declarations across 9 standalone modules published by Lx8 Labs (45 depend on zero axioms at all; all others use standard Lean 4.34.1 core axioms only). Open Clay Millennium Problems remain 0/6 solved; 0/155 catalogued All-Sciences Open Questions closed (0 disciplines OUT-OF-SCOPE across all 27 sub-disciplines); 0.5/11 Bipartite SPECULATION freeze intact.",
+  "verified_at_utc": "2026-12-21T10:12:00Z"
 }

@@ -1,0 +1,27 @@
+{
+  "schema": "Lean4KernelReceiptV1",
+  "file": "UniversalKnowledgeAndHumanity.lean",
+  "toolchain": "leanprover/lean4:v4.34.1",
+  "lean_version": "Lean (version 4.34.1, x86_64-apple-darwin24.6.0, commit 5045d0056413266e57c625dcd7c365b10e377c52, Release)",
+  "file_sha256": "2c381701d7f08137676097475cb85cb02297549f5da011e67b34d82728b64f58",
+  "mathlib_dependency": false,
+  "exit_code": 0,
+  "sorry_warnings": 0,
+  "custom_axioms": [],
+  "declarations": [
+    "lx8_zero_disciplines_out_of_scope_covenant_iff",
+    "mandal_passive_sky_cooling_net_positive_subambient",
+    "fe_biochar_arsenic_prebreakthrough_who_10ppb_safe",
+    "pad_medicine_usp_90_110_and_fake_barcode_gate",
+    "toussaint_euclidean_tresillo_samba_bembe_exact_evenness",
+    "contraponto_contrary_motion_forbids_parallel_slide",
+    "kasten_ndsi_unit_interval_and_chainsaw_monotonicity",
+    "bft_4sensor_trimmed_median_isolates_arbitrary_spoof",
+    "care_nagoya_and_zero_gps_guardian_sovereignty_gate",
+    "leiden_epigraphic_lacuna_forbids_certainty_smoothing",
+    "anti_weird_universalism_requires_global_south_representation",
+    "foley_varian_proportional_aid_conservation_and_floor"
+  ],
+  "verified_at_utc": "2026-12-21T10:12:00Z",
+  "scope": "12 exact algebraic, combinatorial, and domain-demarcation theorems mirroring Engines #11-#13 (`src/knowledge_domains.rs`, `src/bioacoustics.rs`, `src/pwa_bundle.rs`) and `tupa-eco-house` (`src/rural_clinic.rs`): Lx8 Zero-Out-Of-Scope 27-discipline covenant, Mandal 8-13 um radiative sky cooling, Fe-biochar <10 ug/L Arsenic safety, Weaver & Lieberman PAD medicine USP 90-110% & fake-barcode gate, Toussaint Euclidean polyrhythms (Tresillo/Samba/Bembe, 0 axioms), Tymoczko Contraponto contrary voice-leading, Kasten NDSI bounds & chainsaw monotonicity, 3f+1 Byzantine sensor spoof isolation, CARE/Nagoya & zero-GPS guardian safety, Leiden epigraphic lacuna honesty, Henrich anti-WEIRD calibration, and Foley-Varian proportional aid conservation. 0 sorry, 0 custom axioms."
+}

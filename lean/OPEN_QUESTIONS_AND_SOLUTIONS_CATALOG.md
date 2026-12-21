@@ -19,17 +19,17 @@ Lx8 Labs publishes **only what is actually proved, explicitly refuted, or comput
 
 | Category | Verified Count | Exact Epistemic Status |
 | :--- | ---: | :--- |
-| **Zero-Mathlib Lean `4.34.1` Theorems (`lake build` in `lean/`)** | **200 / 200** | **MACHINE-CHECKED** (`8` standalone Lake modules, `0` `sorry`, `0` custom axioms; `#print axioms` receipts committed) |
+| **Zero-Mathlib Lean `4.34.1` Theorems (`lake build` in `lean/`)** | **212 / 212** | **MACHINE-CHECKED** (`9` standalone Lake modules, `0` `sorry`, `0` custom axioms; `#print axioms` receipts committed) |
 | **Companion Mathlib `v4.34.1` Declarations** (`BipartiteTheorems.lean` + `Lx8Equilibrium.lean`) | **34 / 34** | **MACHINE-CHECKED** (external companion physics algebra; mathematical consequences of stated hypotheses, not empirical confirmation) |
-| **Combined Lean `4.34.1` Kernel Declarations** | **234 / 234** | **MACHINE-CHECKED** (`200` zero-Mathlib Lake + `34` Mathlib) |
+| **Combined Lean `4.34.1` Kernel Declarations** | **246 / 246** | **MACHINE-CHECKED** (`212` zero-Mathlib Lake + `34` Mathlib) |
 | **Open Clay Millennium Prize Problems Solved by Lx8 Labs** | **0 / 6** | **OPEN** (Poincaré solved by Perelman 2003; RH, Yang–Mills, Navier–Stokes, P vs NP, BSD, Hodge remain `OPEN`; Lx8 Labs publishes exact finite sub-lemmas, barrier verifications, and bounded witnesses only) |
 | **Catalogued All-Sciences Open Questions Closed** | **0 / 155** | **OPEN — ZERO DISCIPLINES OUT-OF-SCOPE** (`6` MEDIUM structural/experimental engagements, `8` LOW bounds, `8` SPECULATION, `133` OPEN — DOMAIN-ENGAGED / RESEARCHABLE under Lx8 Labs Universe & Life Covenant; `27/27` sub-disciplines in scope via `tev knowledge`) |
 | **Explicitly Proved No-Go Theorems & Empirical Refutations** | **7 documented** | **REFUTED / NO-GO** (both external claims and Lx8 Labs's own falsified sub-claims are reported transparently below) |
-| **Meta-Verifier Adversarial Mutation Gauntlet (`verify-verifiers`)** | **214 / 214** | **KILLED** ($S_{\mathrm{Mayo}} = 1.0000$ across `10/10` verification engines) |
+| **Meta-Verifier Adversarial Mutation Gauntlet (`verify-verifiers`)** | **254 / 254** | **KILLED** ($S_{\mathrm{Mayo}} = 1.0000$ across `13/13` verification engines) |
 
 ---
 
-## 2. Package Architecture — All 8 Zero-Mathlib Lean `4.34.1` Modules (`200` Declarations)
+## 2. Package Architecture — All 9 Zero-Mathlib Lean `4.34.1` Modules (`212` Declarations)
 
 Every module below compiles offline in seconds via `cd lean && lake build` using official Lean `4.34.1` alone (no Mathlib download, no network access, no external dependencies):
 
@@ -42,8 +42,9 @@ Every module below compiles offline in seconds via `cd lean && lake build` using
 | 5 | [`OpenQuestionsPhysicsAndNature.lean`](./OpenQuestionsPhysicsAndNature.lean) | `Lx8PhysicsNature` | **71** | [`OPENQ_PHYSICS_NATURE_KERNEL_RECEIPT.json`](./OPENQ_PHYSICS_NATURE_KERNEL_RECEIPT.json) | Quantum contextuality & QEC (Mermin–Peres, Steane `[[7,1,3]]`, Wootters–Zurek no-cloning, Knill–Laflamme Singleton), Kerr/Hawking/Schwarzschild/Friedmann/Lorentz/Kepler/Decca/Skrotskii, Pauli/Clifford/Veltman/EW metastability, Gibbs/Bragg/Betz 16/27/Carnot/Darcy/Kirchhoff, Hardy–Weinberg/Wahlund/Fisher/Kleiber/Michaelis–Menten/Simpson/Lindeman, WHO/civil/aerospace/maritime safety envelopes |
 | 6 | [`OnlineLearningStatisticalBounds.lean`](./OnlineLearningStatisticalBounds.lean) | `Lx8OnlineStatistics` | **28** | [`ONLINE_LEARNING_KERNEL_RECEIPT.json`](./ONLINE_LEARNING_KERNEL_RECEIPT.json) | Folk Theorem, zero-sum Nash equilibrium, VCG truthfulness, proportional envy-free disaster aid, Shamir 3-of-5 $\mathbb{F}_{17}$ secret sharing, Krogh–Vedelsby ambiguity, convex Brier shrinkage & non-stationary sign-flip impossibility, Herbster–Warmuth Fixed-Share simplex conservation, anytime-valid Ville e-value martingales, Coupled Ville-Adaptive Fixed-Share, Gibbs–Candès Adaptive Conformal Inference (ACI) telescoping |
 | 7 | [`SovereignSystemsContainment.lean`](./SovereignSystemsContainment.lean) | `Lx8SovereignSystems` | **18** | [`SOVEREIGN_SYSTEMS_KERNEL_RECEIPT.json`](./SOVEREIGN_SYSTEMS_KERNEL_RECEIPT.json) | General PBFT quorum safety, Lagrange Gram PSD, epistemic anti-self-promotion lock, SSRF/lockdown zero-egress bounds, KV-cache quantization, RadixAttention prefix caching, speculative decoding speedup, Reciprocal Rank Fusion, GGUF header invariants, bounded RSI anti-wireheading containment, Lyapunov contraction, HMAC replay-window equivalence |
-| 8 | [`AlphaFoldCofoldingInvariants.lean`](./AlphaFoldCofoldingInvariants.lean) | `Lx8AlphaFoldCofolding` | **8** | [`ALPHAFOLD_COFOLDING_KERNEL_RECEIPT.json`](./ALPHAFOLD_COFOLDING_KERNEL_RECEIPT.json) | AlphaFold 3 `v3.0.5` ranking monotonicity & clash-penalty dominance, Dunbrack `ipSAE2` positive-pair monotonicity, AlphaFold Kinome `pSer`/`pThr` domain exclusivity & 1-indexed bounds, AFDB `v6` IDR docking gate, 3D `Mg2+ + ADP` catalytic triad margins |
-| **Total** | **8 Lake modules** | — | **200** | [`LAKE_BUILD_RECEIPT.json`](./LAKE_BUILD_RECEIPT.json) | **Zero Mathlib · `0` errors · `0` warnings · `0` `sorry` · `0` custom axioms** |
+| 8 | [`AlphaFoldCofoldingInvariants.lean`](./AlphaFoldCofoldingInvariants.lean) | `AlphaFoldCofoldingInvariants` | **8** | [`ALPHAFOLD_COFOLDING_KERNEL_RECEIPT.json`](./ALPHAFOLD_COFOLDING_KERNEL_RECEIPT.json) | AlphaFold 3 `v3.0.5` ranking monotonicity & clash-penalty dominance, Dunbrack `ipSAE2` positive-pair monotonicity, AlphaFold Kinome `pSer`/`pThr` domain exclusivity & 1-indexed bounds, AFDB `v6` IDR docking gate |
+| 9 | [`UniversalKnowledgeAndHumanity.lean`](./UniversalKnowledgeAndHumanity.lean) | `UniversalKnowledgeAndHumanity` | **12** | [`UNIVERSAL_KNOWLEDGE_KERNEL_RECEIPT.json`](./UNIVERSAL_KNOWLEDGE_KERNEL_RECEIPT.json) | Lx8 Zero-Out-Of-Scope 27-discipline covenant, Mandal `8–13 μm` radiative sky cooling, Fe-biochar `<10 μg/L` Arsenic safety, Weaver & Lieberman `PAD` medicine USP `90–110%` gate, Toussaint Euclidean polyrhythms (*Tresillo*/*Samba*/*Bembé*), Tymoczko *Contraponto* contrary motion, Kasten `NDSI` & `3f+1` ecoacoustic spoof isolation, `CARE`/Nagoya/zero-GPS guardian safety, Leiden epigraphy, Henrich anti-WEIRD & Foley–Varian fair aid |
+| **Total** | **9 Lake modules** | — | **212** | [`LAKE_BUILD_RECEIPT.json`](./LAKE_BUILD_RECEIPT.json) | **Zero Mathlib · `0` errors · `0` warnings · `0` `sorry` · `0` custom axioms** |
 
 ---
 
@@ -120,15 +121,17 @@ In the companion Tupã Science open-questions catalog (`155` canonical open prob
 ## 7. Reproducing Every Verification Locally
 
 ```bash
-# 1. Machine-check all 200 zero-Mathlib Lean 4.34.1 theorems (< 15 s, no Mathlib download)
+# 1. Machine-check all 212 zero-Mathlib Lean 4.34.1 theorems (< 15 s, no Mathlib download)
 cd lean && lake build
 
-# 2. Verify zero sorry / admit / custom axioms across all 8 Lean modules
+# 2. Verify zero sorry / admit / custom axioms across all 9 Lean modules
 ! grep -rnE "\b(sorry|admit|axiom)\b" *.lean
 
-# 3. Run full Rust release suite, 214/214 meta-verifier mutants, and 27-discipline Zero-Out-Of-Scope audit
+# 3. Run full Rust release suite, 254/254 meta-verifier mutants (13 engines), 27-discipline audit, ecoacoustics & 6-lang PWA
 cd ..
 cargo test --release
 cargo run --release -- verify-verifiers
 cargo run --release -- audit-knowledge
+cargo run --release -- audit-bioacoustics
+cargo run --release -- audit-pwa
 ```

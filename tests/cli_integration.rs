@@ -1181,7 +1181,7 @@ fn test_cli_audit_lean_project_passes_clean_lake_pkg_and_kills_leanslop_and_drif
     let ok_out = String::from_utf8_lossy(&ok.stdout);
     assert!(ok.status.success(), "repo lean/ audit failed: out={} err={}", ok_out, String::from_utf8_lossy(&ok.stderr));
     assert!(ok_out.contains("\"schemaVersion\":\"TupaLeanProjectAuditV1\""), "got: {}", ok_out);
-    assert!(ok_out.contains("\"filesScanned\":8"), "got: {}", ok_out);
+    assert!(ok_out.contains("\"filesScanned\":9"), "got: {}", ok_out);
     assert!(ok_out.contains("\"acceptedAsMachineVerified\":true"), "got: {}", ok_out);
     assert!(!ok_out.contains("/Users/"), "PII path leaked in JSON: {}", ok_out);
 
@@ -1266,13 +1266,13 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let help_out = String::from_utf8_lossy(&help.stdout);
     assert!(help_out.contains("tev check"), "got: {}", help_out);
 
-    // 2. `tev check -j` == `verify-verifiers --json` (10/10 engines, 214/214 mutants)
+    // 2. `tev check -j` == `verify-verifiers --json` (13/13 engines, 254/254 mutants)
     let chk = Command::new(tev).args(["check", "-j"]).output().expect("tev check -j");
     assert!(chk.status.success(), "tev check -j failed: {}", String::from_utf8_lossy(&chk.stderr));
     let chk_out = String::from_utf8_lossy(&chk.stdout);
     assert!(chk_out.contains("\"allVerifiersOk\":true"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"verifiersPassed\":10"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"mutantsKilled\":214"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"verifiersPassed\":13"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"mutantsKilled\":254"), "got: {}", chk_out);
 
     // 3. `tev earth -j` == `prove-humanity --json`
     let earth = Command::new(tev).args(["earth", "-j"]).output().expect("tev earth -j");
@@ -1341,7 +1341,7 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let st = Command::new(tev).args(["status", "-j"]).output().expect("tev status -j");
     assert!(st.status.success(), "tev status -j failed: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("\"enginesPassed\":10") && st_out.contains("\"mutantsKilled\":214"), "got: {}", st_out);
+    assert!(st_out.contains("\"enginesPassed\":13") && st_out.contains("\"mutantsKilled\":254"), "got: {}", st_out);
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -1359,7 +1359,7 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(why_out.contains("▀█▄▄  ▄██▀▀"), "missing Contraponto central waist: {}", why_out);
     assert!(why_out.contains("5 REASONS PEOPLE TRUST & ENJOY USING `tev`"), "got: {}", why_out);
     assert!(why_out.contains("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER"), "got: {}", why_out);
-    assert!(why_out.contains("214/214 Fake Cheats Caught"), "got: {}", why_out);
+    assert!(why_out.contains("254/254 Fake Cheats Caught"), "got: {}", why_out);
     assert!(!why_out.contains('…'), "unexpected truncation in tev why:\n{}", why_out);
 
     // 2. `--no-banner` suppresses the Contraponto ASCII emblem cleanly while keeping the report card
@@ -1379,8 +1379,10 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(wj_out.trim_start().starts_with('{'), "JSON polluted by banner: {}", wj_out);
     assert!(wj_out.contains("\"schema\":\"TupaWhyGoodAndSynergyV1\""), "got: {}", wj_out);
     assert!(wj_out.contains("\"brandEmblem\":\"Contraponto-180deg-Mobius\""), "got: {}", wj_out);
-    assert!(wj_out.contains("\"enginesPassed\":10"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"mutantsKilled\":214"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"enginesPassed\":13"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"mutantsKilled\":254"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"wasmExports\":31"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"lean4ZeroMathlibTheorems\":212"), "got: {}", wj_out);
     assert!(wj_out.contains("\"externalCrates\":0"), "got: {}", wj_out);
     assert!(wj_out.contains("\"peacefulOnly\":true"), "got: {}", wj_out);
 }
@@ -1831,7 +1833,7 @@ fn test_cli_bioacoustics_wav_autodetect_and_offline_6lang_pwa_export() {
     let pwa_txt = String::from_utf8_lossy(&pwa_cmd.stdout);
     assert!(pwa_cmd.status.success(), "tev pwa failed:\n{}", pwa_txt);
     assert!(
-        pwa_txt.contains("7/7 traps (S_Mayo=1.0000)")
+        pwa_txt.contains("8/8 traps (S_Mayo=1.0000)")
             && pwa_txt.contains("Nheengatu/Tupi-Guarani")
             && !pwa_txt.contains('…'),
         "unexpected tev pwa output:\n{}",

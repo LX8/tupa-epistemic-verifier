@@ -112,8 +112,8 @@ fn print_contraponto_banner(tagline: &str) {
         tagline.to_string(),
         "───────────────────────────────────────────────────────".to_string(),
         "[PASS] 100% Offline · 0 External Crates · Pure std Rust".to_string(),
-        "10/10 Self-Tested Engines · 214/214 Fake Cheats Caught".to_string(),
-        "200 Lean 4.34.1 Proofs · Peaceful & Life-First Science".to_string(),
+        "13/13 Self-Tested Engines · 254/254 Fake Cheats Caught".to_string(),
+        "212 Lean 4.34.1 Proofs · Peaceful & Life-First Science".to_string(),
     ];
     let bar = "═".repeat(REPORT_INNER_W + 2);
     print_box_frame_line(&format!("╔{}╗", bar));
@@ -350,6 +350,12 @@ fn plain_english_verifier_name(title: &str) -> (&'static str, &'static str) {
         ("Universe, Life & Logic", "2026 physics, nature & AI logic")
     } else if title.contains("AlphaFold 3") {
         ("AlphaFold 3/v6/Kinome", "AF3, AFDB v6, AF-Kinome & ipSAE2")
+    } else if title.contains("Zero-Out-Of-Scope") {
+        ("All 27 Knowledge Areas", "0 out-of-scope; PAD, Arts & CARE")
+    } else if title.contains("Uirapuru-Bioacoustics") {
+        ("Uirapuru Bioacoustics", "Chainsaw, wildfire & 0-GPS leak")
+    } else if title.contains("Mother-Tongue PWA") {
+        ("6-Language School PWA", "Offline EN/PT/ES/YRL/FR/SW lab")
     } else {
         ("Verification Engine", "Deterministic self-check module")
     }
@@ -539,8 +545,8 @@ fn print_help() {
     );
     print_report_section("1. EVERYDAY SHORT COMMANDS (`tev` — AUTO-DETECTS FILES & FOLDERS)");
     print_report_row("tev why [-j]                           Why this software is good + Tupã × Uirapuru");
-    print_report_row("tev status [-j]                        Unified 10-engine, Lean & brief dashboard");
-    print_report_row("tev check [-j]                         Full 10-engine, 214/214 self-test scorecard");
+    print_report_row("tev status [-j]                        Unified 13-engine, Lean & brief dashboard");
+    print_report_row("tev check [-j]                         Full 13-engine, 254/254 self-test scorecard");
     print_report_row("tev af3 [file.cif|json] [-p pae.json]  AF3 v3.0.5, AFDB v6, AF-Kinome & ipSAE2");
     print_report_row("tev explain <model.cif> [--crop D1]    Full biology, PAE domains & 3D drug dossier");
     print_report_row("tev knowledge [-j]                     All 27 disciplines (0 out-of-scope) + rules");
@@ -560,7 +566,7 @@ fn print_help() {
     println!("Full Canonical Commands (both `tev` and `tupa-epistemic-verifier` work identically):");
     println!("  tupa-epistemic-verifier                              Run quick core epistemic health check");
     println!("  tupa-epistemic-verifier why [--json]                 Plain-English guide: why `tev` is good & how Tupã Science + Uirapuru work");
-    println!("  tupa-epistemic-verifier status [--json]              Unified 10-engine, Lean & Uirapuru status dashboard");
+    println!("  tupa-epistemic-verifier status [--json]              Unified 13-engine, Lean & Uirapuru status dashboard");
     println!("  tupa-epistemic-verifier audit-alphafold [model.cif|file.json] [--crop <D1|A:123-336>] [--write-cropped <out.cif>] [--input <fold_input.json>] [--summary <summary.json>] [--pae <pae.json>] [--kinome <kinome.json>] [--afdb <meta.json>] [--commercial] [--json]");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified] [--json]");
@@ -572,11 +578,11 @@ fn print_help() {
     println!("  tupa-epistemic-verifier prove-findings [--json]      Exact-i128 6-category Tupã Family proof suite with fail-closed negative controls");
     println!("  tupa-epistemic-verifier prove-humanity [--json]      Exact-i128 18-invariant Humanity & Environment proof suite + Lean 4.34.1 static audit");
     println!("  tupa-epistemic-verifier export-lean-humanity <file>  Export pure Lean 4.34.1 HumanityEnvironmentInvariants.lean (0 sorry, 0 axiom, zero Mathlib)");
-    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 10 verifier engines (214/214 mutants, S_Mayo=1.0000)");
+    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 13 verifier engines (254/254 mutants, S_Mayo=1.0000)");
     println!("  tupa-epistemic-verifier audit-physics-2026 [--json]  Exact-i128 2026 Universe, Biosphere, Health & Reasoning audit (6 pillars, 18/18 mutants)");
     println!("  tupa-epistemic-verifier audit-knowledge [--json]     27-discipline Zero-Out-Of-Scope atlas (PAD fake-drug, Contraponto/Euclidean music, CARE/Nagoya, History, Prereg; 20/20 traps)");
     println!("  tupa-epistemic-verifier audit-bioacoustics [file.wav] [--zone <id>] [--json]  Offline Uirapuru rainforest NDSI/H/ACI, 2-stroke chainsaw comb, wildfire 3f+1 BFT & zero-GPS-leak verifier (12/12 traps)");
-    println!("  tupa-epistemic-verifier audit-pwa [--export <dir>] [--json]  Audit or export self-contained 6-language Offline Science & Mother-Tongue Verifier PWA (7/7 traps)");
+    println!("  tupa-epistemic-verifier audit-pwa [--export <dir>] [--json]  Audit or export self-contained 6-language Offline Science & Mother-Tongue Verifier PWA (8/8 traps)");
     println!("  tupa-epistemic-verifier audit-family-mesh [path] [--json]      Audit K12 Tupã Family mesh invariants, Vovk weights & zero-PII locks");
     println!("  tupa-epistemic-verifier audit-publicity-brief [path] [--json]  Audit Uirapuru publicity brief & campaigns for Lx8 Labs brand & epistemic locks");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
@@ -4692,7 +4698,7 @@ fn main() {
             let bar = report_progress_bar(meta.mutants_killed, meta.mutants_total, 18);
             print_report_top(
                 &format!("TUPÃ EPISTEMIC VERIFIER v{} · UNIFIED SYSTEM & SCIENCE STATUS", VERSION),
-                "Lx8 Labs (`tev status`) · 10 Engines · AlphaFold, Nature, Health & Universe",
+                "Lx8 Labs (`tev status`) · 13 Engines · All Knowledge, Health & Biosphere",
             );
             print_report_kv(
                 "System Health",
@@ -4723,8 +4729,8 @@ fn main() {
                 &format!("sha256:{} · {:.0} ms (100% offline)", &meta.meta_receipt_sha256[..16], elapsed_ms),
             );
             print_report_section("NEXT QUICK COMMANDS");
-            print_report_row("tev af3      AF3 v3.0.5 / Kinome / ipSAE2 | tev check    Full 10-engine scorecard");
-            print_report_row("tev pulse    Universe, Life & Logic       | tev why      Why `tev` is good & fun");
+            print_report_row("tev af3      AF3 v3.0.5 / Kinome / ipSAE2 | tev check    Full 13-engine scorecard");
+            print_report_row("tev forest   Uirapuru rainforest & saw    | tev pwa      6-language offline school");
             print_report_bottom();
         }
         if !all_ok {
@@ -4739,7 +4745,7 @@ fn main() {
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
         if json_out {
             println!(
-                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":26,\"lean4ZeroMathlibTheorems\":200,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Tupa Science discovers & routes via Pearl Causal-DAG + Josang (b,d,u,a) + Bayes-UCB\",\"2. tev attacks proofs & 3D/AlphaFold molecules offline with 214 planted cheats & Challenge.lean lock\",\"3. Uirapuru enforces Biosphere Cert #144 & Wave DN claim-quality before human storytelling\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":31,\"lean4ZeroMathlibTheorems\":212,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Tupa Science discovers & routes via Pearl Causal-DAG + Josang (b,d,u,a) + Bayes-UCB\",\"2. tev attacks proofs, 3D molecules & all 27 disciplines offline with 254 planted cheats & Challenge.lean lock\",\"3. Uirapuru enforces Biosphere Cert #144 & Wave DN claim-quality before human storytelling\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
                 meta.all_verifiers_ok,
                 VERSION,
                 meta.verifiers_passed,
@@ -4776,26 +4782,26 @@ fn main() {
                 &meta.meta_receipt_sha256[..12]
             ));
             print_report_wrapped(
-                "4. Zero Dependency Bloat — Built to Last Decades: `[dependencies]` is completely empty (100% pure Rust stdlib, 0 `unsafe`, 26 browser WebAssembly exports) — immune to npm/crate supply-chain attacks and bit-rot.",
+                "4. Zero Dependency Bloat — Built to Last Decades: `[dependencies]` is completely empty (100% pure Rust stdlib, 0 `unsafe`, 31 browser WebAssembly exports) — immune to npm/crate supply-chain attacks and bit-rot.",
             );
             print_report_wrapped(
-                "5. Beginner-Friendly & Strictly Peaceful: 3-letter `tev` commands, plain-English scorecards, 200 zero-Mathlib Lean 4.34.1 theorems compiling in <15 s, and an unbreakable zero-weapons / life-protecting ethical covenant.",
+                "5. Beginner-Friendly & Strictly Peaceful: 3-letter `tev` commands, 6-language offline PWA, 212 zero-Mathlib Lean 4.34.1 theorems compiling in <15 s, 0 disciplines out-of-scope, and an unbreakable life-protecting covenant.",
             );
             print_report_section("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER");
             print_report_wrapped(
                 "* Stage 1 — Tupã Science (Discovery + Causal GPS): Models real human & planetary problems (76-card open-cures corpus, 141+ exact-i128 certs) guided by Uirapuru's Pearl Causal-DAG, Josang (b,d,u,a) uncertainty & Bayes-UCB.",
             );
             print_report_wrapped(
-                "* Stage 2 — `tev` (The Honest Referee): Tries to break every theorem, 3D/AlphaFold molecule & 2026 physics claim with 214 cheats while locking humility (0/6 Millennium solved, 0/155 open-Q closed, 0.5/11 Bipartite freeze).",
+                "* Stage 2 — `tev` (The Honest Referee): Tries to break every theorem, 3D/AlphaFold molecule, rainforest audio & 27-discipline claim with 254 cheats while locking humility (0/6 Millennium solved, 0/155 open-Q closed, 0.5/11 freeze).",
             );
             print_report_wrapped(
                 "* Stage 3 — Uirapuru (Clear Storyteller & Claim Guard): Translates raw SHA-256 receipts into accessible Contraponto stories while enforcing Biosphere Cert #144, Wave DN claim-quality & `outbound=false` human sign-off.",
             );
             print_report_section("TRY 4 FUN 30-SECOND EXPERIMENTS RIGHT NOW");
-            print_report_row("tev check    Watch `tev` catch 214/214 planted cheats across 10 engines");
-            print_report_row("tev af3      Verify AF3 v3.0.5, AFDB v6, AF-Kinome & Dunbrack ipSAE2");
-            print_report_row("tev pulse    Explore 2026 Universe physics, Biosphere & AI logic locks");
-            print_report_row("tev ./lean   Scan 200 Lean 4.34.1 theorems for hidden AI shortcuts");
+            print_report_row("tev check      Watch `tev` catch 254/254 planted cheats across 13 engines");
+            print_report_row("tev knowledge  Explore all 27 branches of knowledge (0 out-of-scope)");
+            print_report_row("tev forest     Test Uirapuru rainforest chainsaw, rain & wildfire FFT");
+            print_report_row("tev ./lean     Scan 212 Lean 4.34.1 theorems for hidden AI shortcuts");
             print_report_bottom();
         }
         if !meta.all_verifiers_ok {
@@ -6152,8 +6158,8 @@ fn main() {
                 "EN · PT-BR · ES · YRL (Nheengatu/Tupi-Guarani) · FR · SW",
             );
             print_report_kv(
-                "5 Offline Lab Tools",
-                "27-Disciplines · PAD · Bioacoustics · Euclid · 48V Clinic",
+                "6 Offline Lab Tools",
+                "27-Areas · PAD · Bioacoustics · Euclid · 48V · 3D DNDi",
             );
             if let Some(ref d) = exported_to {
                 let bname = std::path::Path::new(d)
@@ -6257,6 +6263,6 @@ fn main() {
     print_report_kv("Probability Scoring", &format!("CE {:.4} vs {:.4} bits · Tsallis {:.4} · JSD {:.4} · FR {:.4}", ce_cal, ce_raw, tsallis_out, jsd, fr));
     print_report_kv("Self-Check Latency", &format!("{:.2} µs (100% offline)", t0.elapsed().as_secs_f64() * 1e6));
     print_report_section("TIP FOR FULL REPORT");
-    print_report_wrapped("Run `tev check` for the full 10-engine, 214-cheat plain-English scorecard, `tev af3` for AlphaFold 3/v6/Kinome/ipSAE2, or `tev why` for the plain-English tour.");
+    print_report_wrapped("Run `tev check` for the full 13-engine, 254-cheat plain-English scorecard, `tev knowledge` for all 27 disciplines (0 out-of-scope), `tev forest` for ecoacoustics, or `tev why` for the tour.");
     print_report_bottom();
 }

@@ -481,6 +481,61 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         ),
     };
 
+    // 11. Universal 27-Discipline Zero-Out-Of-Scope & Lx8 Universe/Life Covenant Verifier
+    let know = crate::run_all_knowledge_domains_battery();
+    let e_knowledge = VerifierMetaAuditEntry {
+        verifier_id: "all_knowledge_zero_out_of_scope",
+        title: "27-Discipline Zero-Out-Of-Scope & Lx8 Universe/Life Covenant Verifier",
+        positive_control_ok: know.all_ok
+            && know.disciplines_in_scope == 27
+            && know.disciplines_out_of_scope == 0
+            && know.open_cmi_solved_by_lx8 == 0
+            && know.open_155_conjectures_closed == 0,
+        mutants_killed: know.mutants_killed,
+        mutants_total: know.mutants_total,
+        passed: know.all_ok && know.mutants_killed == know.mutants_total,
+        summary: format!(
+            "27/27 disciplines in-scope (0 OUT-OF-SCOPE; PAD fake-medicine, Contraponto/Euclidean music, CARE/Nagoya/Leiden history, SHA-256 prereg & fair aid); {}/{} mutants killed.",
+            know.mutants_killed, know.mutants_total
+        ),
+    };
+
+    // 12. Uirapuru-Bioacoustics Offline Rainforest, Chainsaw & Wildfire 3f+1 Edge Verifier
+    let bio_ac = crate::run_bioacoustics_severe_testing_battery();
+    let e_bioacoustics = VerifierMetaAuditEntry {
+        verifier_id: "uirapuru_bioacoustics_edge",
+        title: "Uirapuru-Bioacoustics Rainforest, Chainsaw & Wildfire 3f+1 Edge Verifier",
+        positive_control_ok: bio_ac.all_ok
+            && bio_ac.rainstorm_false_alarm_free
+            && bio_ac.bft_single_fault_isolated,
+        mutants_killed: bio_ac.mutants_killed,
+        mutants_total: bio_ac.mutants_total,
+        passed: bio_ac.all_ok && bio_ac.mutants_killed == bio_ac.mutants_total,
+        summary: format!(
+            "Parseval radix-2 FFT (NDSI={:+.3}, H={:.3}, ACI={:.3}), 2-stroke chainsaw comb vs. rainstorm specificity, 3f+1 BFT & zero-GPS-leak CARE seal; {}/{} mutants killed.",
+            bio_ac.healthy_chorus_ndsi,
+            bio_ac.healthy_chorus_entropy_h,
+            bio_ac.healthy_chorus_aci,
+            bio_ac.mutants_killed,
+            bio_ac.mutants_total
+        ),
+    };
+
+    // 13. Offline 6-Language Science & Mother-Tongue Verifier PWA Zero-CDN Security Verifier
+    let pwa_rep = crate::run_offline_pwa_severe_testing_battery();
+    let e_pwa = VerifierMetaAuditEntry {
+        verifier_id: "offline_6lang_mother_tongue_pwa",
+        title: "Offline 6-Language Science & Mother-Tongue PWA Zero-CDN Verifier",
+        positive_control_ok: pwa_rep.all_ok && pwa_rep.audit.passed,
+        mutants_killed: pwa_rep.mutants_killed,
+        mutants_total: pwa_rep.mutants_total,
+        passed: pwa_rep.all_ok && pwa_rep.mutants_killed == pwa_rep.mutants_total,
+        summary: format!(
+            "EN/PT-BR/ES/Nheengatu-Tupi-Guarani/FR/Kiswahili offline lab (<500 KB budget, strict connect-src 'self' CSP, 0 external URLs); {}/{} mutants killed.",
+            pwa_rep.mutants_killed, pwa_rep.mutants_total
+        ),
+    };
+
     let verifiers = vec![
         e_cmi,
         e_struct,
@@ -492,6 +547,9 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         e_humanity,
         e_frontier,
         e_alphafold,
+        e_knowledge,
+        e_bioacoustics,
+        e_pwa,
     ];
     let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
     let verifiers_total = verifiers.len();
@@ -594,11 +652,11 @@ mod tests {
     #[test]
     fn test_meta_verifier_kills_all_adversarial_mutants() {
         let rep = run_verify_verifiers_meta_audit();
-        assert!(rep.all_verifiers_ok, "all 10 verifiers must pass meta-audit: {:?}", rep.verifiers);
-        assert_eq!(rep.verifiers_passed, 10);
-        assert_eq!(rep.verifiers_total, 10);
+        assert!(rep.all_verifiers_ok, "all 13 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 13);
+        assert_eq!(rep.verifiers_total, 13);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert!(rep.mutants_total >= 214, "expected >=214 mutants, got {}", rep.mutants_total);
+        assert_eq!(rep.mutants_total, 254, "expected 254 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);
