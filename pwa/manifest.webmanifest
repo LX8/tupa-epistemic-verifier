@@ -1,0 +1,12 @@
+{
+  "name": "Tupã Offline Science & Mother-Tongue Verifier (Lx8 Labs)",
+  "short_name": "Tupã Lab",
+  "description": "100% offline, zero-cloud, 6-language scientific, pharmaceutical (PAD), ecoacoustic (Uirapuru), musical (Contraponto) & All-Knowledge verifier.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#060b14",
+  "theme_color": "#00f3ff",
+  "lang": "en",
+  "categories": ["education", "medical", "science", "utilities"]
+}

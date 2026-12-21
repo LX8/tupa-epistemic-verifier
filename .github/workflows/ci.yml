@@ -53,6 +53,9 @@ jobs:
           cargo run --release -- status --json | jq -e '.ok == true and .enginesPassed == 10 and .mutantsTotal >= 214 and .leanProjectOk == true'
           cargo run --release -- audit-alphafold --json | jq -e '.ok == true and .positiveControlsPassed == 6 and .mutantsKilled == 16 and .disorderedTailIpsaeRescued == true'
           cargo run --release -- audit-physics-2026 --json | jq -e '.allOk == true and .pillarsPassed == 6 and .mutantsKilled == 18'
+          cargo run --release -- audit-knowledge --json | jq -e '.ok == true and .zeroDisciplinesOutOfScope == true and .disciplinesInScope == 27 and .mutantsKilled == 20'
+          cargo run --release -- audit-bioacoustics --json | jq -e '.ok == true and .rainstormFalseAlarmFree == true and .mutantsKilled == 12'
+          cargo run --release -- audit-pwa --json | jq -e '.ok == true and .sixMotherTongueLocalesOk == true and .mutantsKilled == 7'
           cargo run --release -- audit-lean-project ./lean --json | jq -e '.ok == true and .filesScanned == 8 and .acceptedAsMachineVerified == true'
           cargo run --release -- prove-humanity --json | jq -e '.ok == true and .invariantsPassed == 18 and .invariantsTotal == 18 and .allNegativeControlsRejected == true'
           cargo run --release -- prove-findings --json | jq -e '.allProofsHold == true and .allNegativeControlsRejected == true'
@@ -105,7 +108,12 @@ jobs:
               if (!(e.wasm_anm_collectivity_overlap_score(214, 6, 0.55, 0.85) > 6.0 && e.wasm_anm_collectivity_overlap_score(214, 12, 0.55, 0.85) === 0.0 && e.wasm_anm_collectivity_overlap_score(214, 6, 0.04, 0.85) === 0.0 && e.wasm_anm_collectivity_overlap_score(5, 6, 0.55, 0.85) < 0)) throw new Error("anm collectivity/overlap mismatch");
               if (Math.abs(e.wasm_logsumexp_ce_two_class_bits(0.0, 0.0, 1.0) - 1.0) > 1e-12) throw new Error("ce mismatch");
               if (!(e.wasm_tsallis_two_class_bits(0.9, 2.0) < e.wasm_tsallis_two_class_bits(0.1, 2.0))) throw new Error("tsallis mismatch");
-              console.log("WASM C-ABI 26/26 exports verified live (115 structural + 12 CMI + 12 Lean 4 + 18 Frontier + 16 AlphaFold-Next mutants)");
+              if (e.wasm_all_knowledge_covenant_selftest(0) !== 20 || !(e.wasm_all_knowledge_covenant_selftest(1) < 0)) throw new Error("all-knowledge 27-discipline selftest mismatch");
+              if (Math.abs(e.wasm_pad_medicine_api_pct(188.0, 8.0, 1.50, 120.0, 0.985) - 100.0) > 1e-9 || e.wasm_pad_medicine_api_pct(188.0, 8.0, 1.50, 120.0, 0.35) >= 0) throw new Error("PAD medicine API% mismatch");
+              if (e.wasm_euclidean_rhythm_even_ok(5, 16) !== 1 || e.wasm_euclidean_rhythm_even_ok(0, 16) !== -1) throw new Error("Euclidean rhythm mismatch");
+              if (e.wasm_bioacoustics_edge_selftest(0) !== 12 || !(e.wasm_bioacoustics_edge_selftest(1) < 0)) throw new Error("Uirapuru-Bioacoustics selftest mismatch");
+              if (Math.abs(e.wasm_ndsi_bioacoustic_index(0.80, 0.20) - 0.60) > 1e-12 || !Number.isNaN(e.wasm_ndsi_bioacoustic_index(-1.0, 0.2))) throw new Error("NDSI mismatch");
+              console.log("WASM C-ABI 31/31 exports verified live (" + (bytes.length / 1024).toFixed(1) + " KiB WASM; 115 structural + 12 CMI + 12 Lean 4 + 18 Frontier + 16 AlphaFold-Next + 20 All-Knowledge + 12 Bioacoustics mutants)");
             });
           '
 

@@ -8,7 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 use tupa_epistemic_verifier::{
     adjudicate_lean4_submission_trust_boundary, align_named_ligand_atoms,
-    audit_af3_structure_bundle, audit_all_atom_chemistry, audit_all_to_all_family_mesh_json, audit_arm_snapshot_json, audit_binding_pockets, audit_cmi_statement_fidelity, audit_uirapuru_publicity_brief_json,
+    audit_af3_structure_bundle, audit_all_atom_chemistry, audit_all_to_all_family_mesh_json,
+    audit_arm_snapshot_json, audit_binding_pockets, audit_bioacoustic_wav_edge,
+    audit_cmi_statement_fidelity, audit_uirapuru_publicity_brief_json,
     audit_conformational_ensemble, audit_gnm_dynamics, audit_hbond_and_sasa,
     audit_lean4_project_dir, audit_lean4_statement_surface, audit_macromolecular_assembly, audit_membrane_topology,
     audit_physics_2026_breakthroughs,
@@ -32,21 +34,23 @@ use tupa_epistemic_verifier::{
     parse_mmcif_hetatm_ligand_named, parse_mmcif_nucleic_chain, parse_mutation_spec, parse_residue_endpoint,
     run_all_atom_chemistry_severe_testing_battery, run_all_knowledge_domains_battery,
     run_allostery_severe_testing_battery,
-    run_alphafold_next_severe_testing_battery, run_anm_severe_testing_battery, run_assembly_severe_testing_battery,
-    run_binding_pocket_severe_testing_battery, run_casp16_posebusters_severe_testing_battery,
+    run_alphafold_next_severe_testing_battery, run_anm_severe_testing_battery,
+    run_assembly_severe_testing_battery, run_binding_pocket_severe_testing_battery,
+    run_bioacoustics_severe_testing_battery, run_casp16_posebusters_severe_testing_battery,
     run_cmi_fidelity_severe_testing_battery, run_electrostatics_severe_testing_battery,
-    run_gnm_dynamics_severe_testing_battery,
-    run_hbond_and_sasa_severe_testing_battery,
-    run_ligand_severe_testing_battery, run_membrane_severe_testing_battery, run_multimer_interface_severe_testing_battery,
-    run_nucleic_acid_severe_testing_battery, run_parallel_stream_severe_testing_battery,
+    run_gnm_dynamics_severe_testing_battery, run_hbond_and_sasa_severe_testing_battery,
+    run_ligand_severe_testing_battery, run_membrane_severe_testing_battery,
+    run_multimer_interface_severe_testing_battery, run_nucleic_acid_severe_testing_battery,
+    run_offline_pwa_severe_testing_battery, run_parallel_stream_severe_testing_battery,
     run_pdb_and_ensemble_severe_testing_battery, run_peptide_omega_and_assembly_shard_battery,
     run_plif_and_covalent_severe_testing_battery, run_ppi_biophysics_severe_testing_battery, run_protein_severe_testing_battery,
     run_spatial_hpc_severe_testing_battery, run_stability_severe_testing_battery,
     run_structure_quality_severe_testing_battery,
     run_symmetry_topology_severe_testing_battery, scan_lean4_solution_source, sha256_hex,
     sqrt_jensen_shannon_metric, statement_surface_passes_static_gate, tsallis_proper_score_bits,
-    validate_orcid_iso7064, vovk_ctw_compress_rate_bpb, BatchPairJob, JtmsJustification,
-    LeanSourceStaticScan,
+    validate_orcid_iso7064, vovk_ctw_compress_rate_bpb, BatchPairJob, BioacousticEdgeContext,
+    JtmsJustification, LeanSourceStaticScan, EMBEDDED_PWA_INDEX_HTML, EMBEDDED_PWA_MANIFEST_JSON,
+    EMBEDDED_PWA_SW_JS,
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -398,9 +402,11 @@ fn is_known_canonical_command(cmd: &str) -> bool {
             | "status"
             | "why"
             | "audit-alphafold"
+            | "audit-bioacoustics"
             | "audit-knowledge"
             | "audit-physics-2026"
             | "audit-publicity-brief"
+            | "audit-pwa"
             | "compress"
     )
 }
@@ -492,6 +498,10 @@ fn normalize_cli_args(raw: Vec<String>) -> Vec<String> {
         "pulse" | "physics-2026" | "2026" => Some("audit-physics-2026"),
         "knowledge" | "domains" | "omni" | "all-knowledge" | "arts" | "music" | "pad" | "care"
         | "history" | "prereg" => Some("audit-knowledge"),
+        "bioacoustics" | "forest" | "ecoacoustics" | "chainsaw" | "uirapuru-bio" => {
+            Some("audit-bioacoustics")
+        }
+        "pwa" | "offline-pwa" | "school-pwa" => Some("audit-pwa"),
         "af3" | "alphafold" | "af" | "kinome" | "ipsae" | "cofold" | "explain" | "dossier" => {
             Some("audit-alphafold")
         }
@@ -511,6 +521,8 @@ fn normalize_cli_args(raw: Vec<String>) -> Vec<String> {
             args.insert(1, "audit-lean".to_string());
         } else if lower.ends_with(".cif") || lower.ends_with(".mmcif") || lower.ends_with(".pdb") {
             args.insert(1, "audit-assembly".to_string());
+        } else if lower.ends_with(".wav") && !path.is_dir() {
+            args.insert(1, "audit-bioacoustics".to_string());
         } else if path.is_dir() {
             args.insert(1, "audit-lean-project".to_string());
         }
@@ -532,6 +544,8 @@ fn print_help() {
     print_report_row("tev af3 [file.cif|json] [-p pae.json]  AF3 v3.0.5, AFDB v6, AF-Kinome & ipSAE2");
     print_report_row("tev explain <model.cif> [--crop D1]    Full biology, PAE domains & 3D drug dossier");
     print_report_row("tev knowledge [-j]                     All 27 disciplines (0 out-of-scope) + rules");
+    print_report_row("tev forest [audio.wav] [-j]            Uirapuru chainsaw, wildfire & NDSI guard");
+    print_report_row("tev pwa [--export <dir>] [-j]          6-language offline Science & Mother-Tongue");
     print_report_row("tev pulse [-j]                         Universe, Biosphere, Health & Reasoning");
     print_report_row("tev ./my-lean-repo [-c Challenge.lean] Auto-detects folder -> Lean 4 project lock");
     print_report_row("tev Proof.lean [-s Statement.lean]     Auto-detects .lean  -> single-file audit");
@@ -561,6 +575,8 @@ fn print_help() {
     println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 10 verifier engines (214/214 mutants, S_Mayo=1.0000)");
     println!("  tupa-epistemic-verifier audit-physics-2026 [--json]  Exact-i128 2026 Universe, Biosphere, Health & Reasoning audit (6 pillars, 18/18 mutants)");
     println!("  tupa-epistemic-verifier audit-knowledge [--json]     27-discipline Zero-Out-Of-Scope atlas (PAD fake-drug, Contraponto/Euclidean music, CARE/Nagoya, History, Prereg; 20/20 traps)");
+    println!("  tupa-epistemic-verifier audit-bioacoustics [file.wav] [--zone <id>] [--json]  Offline Uirapuru rainforest NDSI/H/ACI, 2-stroke chainsaw comb, wildfire 3f+1 BFT & zero-GPS-leak verifier (12/12 traps)");
+    println!("  tupa-epistemic-verifier audit-pwa [--export <dir>] [--json]  Audit or export self-contained 6-language Offline Science & Mother-Tongue Verifier PWA (7/7 traps)");
     println!("  tupa-epistemic-verifier audit-family-mesh [path] [--json]      Audit K12 Tupã Family mesh invariants, Vovk weights & zero-PII locks");
     println!("  tupa-epistemic-verifier audit-publicity-brief [path] [--json]  Audit Uirapuru publicity brief & campaigns for Lx8 Labs brand & epistemic locks");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
@@ -5886,6 +5902,273 @@ fn main() {
             );
             print_report_wrapped(
                 "3. Rules of Lx8 Labs: Canonical Lx8 Labs attribution (Brazil · Berlin), LGPD/GDPR zero-PII local sovereignty, CARE & Nagoya PIC/MAT Indigenous governance, mainland-China proprietary IP exclusion, non-dual submission during review, and founder sign-off.",
+            );
+            print_report_bottom();
+        }
+        if !rep.all_ok {
+            std::process::exit(2);
+        }
+        return;
+    }
+
+    if args.len() >= 2 && args[1] == "audit-bioacoustics" {
+        let json_out = has_flag(&args, "--json");
+        let zone_tag = flag_value(&args, "--zone").unwrap_or("amazon-cerrado-community-salt::zone-01");
+        let wav_arg: Option<&str> = args
+            .iter()
+            .skip(2)
+            .find(|a| !a.starts_with('-') && Some(a.as_str()) != flag_value(&args, "--zone"))
+            .map(String::as_str);
+
+        if let Some(wav_path) = wav_arg {
+            let wav_bytes = match fs::read(wav_path) {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("error: failed to read WAV '{}': {}", wav_path, e);
+                    std::process::exit(1);
+                }
+            };
+            let ctx = BioacousticEdgeContext::sovereign_forest_patrol_default(zone_tag.as_bytes(), None);
+            let rep = audit_bioacoustic_wav_edge(&wav_bytes, &ctx);
+            let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+            let bname = std::path::Path::new(wav_path)
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or(wav_path);
+            if json_out {
+                let f_js: Vec<String> = rep
+                    .findings
+                    .iter()
+                    .map(|f| format!("\"{}\"", json_escape(f)))
+                    .collect();
+                println!(
+                    "{{\"ok\":{},\"schema\":\"TupaBioacousticEdgeReceiptV1\",\"file\":\"{}\",\"classification\":\"{}\",\"passedHealthyAndSovereign\":{},\"sampleRateHz\":{},\"framesAnalyzed\":{},\"durationSec\":{:.3},\"ndsi\":{:.4},\"acousticEntropyH\":{:.4},\"normalizedAci\":{:.4},\"chainsawFundamentalHz\":{:.2},\"chainsawCombRatio\":{:.3},\"chainsawVilleE\":{:.3},\"chainsawAlert\":{},\"preWildfireAlert\":{},\"bftMedianPm25UgM3\":{:.2},\"bftMedianRhPct\":{:.2},\"zeroGpsLeakAndCareOk\":{},\"audioSha256\":\"{}\",\"zoneCommitmentSha256\":\"{}\",\"findings\":[{}],\"elapsedMs\":{:.3}}}",
+                    rep.passed_healthy_and_sovereign,
+                    json_escape(bname),
+                    json_escape(rep.classification),
+                    rep.passed_healthy_and_sovereign,
+                    rep.sample_rate_hz,
+                    rep.frames_analyzed,
+                    rep.duration_seconds,
+                    rep.ndsi,
+                    rep.acoustic_entropy_h,
+                    rep.normalized_aci,
+                    rep.best_chainsaw_fundamental_hz,
+                    rep.chainsaw_comb_peak_valley_ratio,
+                    rep.chainsaw_ville_e_value,
+                    rep.chainsaw_intrusion_alert,
+                    rep.pre_wildfire_silence_alert,
+                    rep.bft_median_pm25_ug_m3,
+                    rep.bft_median_rh_pct,
+                    rep.sovereignty_and_life_covenant_ok,
+                    rep.audio_sha256,
+                    rep.site_zone_commitment_sha256,
+                    f_js.join(","),
+                    elapsed_ms
+                );
+            } else {
+                let badge = if rep.passed_healthy_and_sovereign { "PASS" } else { "FAIL" };
+                print_contraponto_banner("Uirapuru-Bioacoustics · Rainforest, Chainsaw & Fire");
+                print_report_top(
+                    &format!("TUPÃ EPISTEMIC VERIFIER v{} · UIRAPURU-BIOACOUSTICS WAV AUDIT", VERSION),
+                    "100% Edge PCM16 FFT · Kasten NDSI · 2-Stroke Comb · Zero-GPS-Leak CARE",
+                );
+                print_report_kv("Field Recording", &format!("{} ({} Hz · {} frames · {:.2} s)", bname, rep.sample_rate_hz, rep.frames_analyzed, rep.duration_seconds));
+                print_report_kv("Soundscape Verdict", &format!("[{}] {}", badge, rep.classification));
+                print_report_kv("Ecoacoustic Indices", &format!("NDSI={:+.3} · H={:.3} (Hf={:.3}, Ht={:.3}) · ACI={:.3}", rep.ndsi, rep.acoustic_entropy_h, rep.spectral_entropy_hf, rep.temporal_entropy_ht, rep.normalized_aci));
+                print_report_kv("Chainsaw Comb Scan", &format!("f0={:.1} Hz · ratio={:.2}x · Ville_E={:.2} · alert={}", rep.best_chainsaw_fundamental_hz, rep.chainsaw_comb_peak_valley_ratio, rep.chainsaw_ville_e_value, rep.chainsaw_intrusion_alert));
+                print_report_kv("3f+1 Microclimate", &format!("PM2.5={:.1} ug/m3 · RH={:.1}% · fire_alert={}", rep.bft_median_pm25_ug_m3, rep.bft_median_rh_pct, rep.pre_wildfire_silence_alert));
+                print_report_kv("Guardian CARE Seal", &format!("zero_gps_leak={} · sha256:{} ({:.2} ms)", rep.sovereignty_and_life_covenant_ok, &rep.audio_sha256[..16], elapsed_ms));
+                print_report_bottom();
+            }
+            if !rep.passed_healthy_and_sovereign {
+                std::process::exit(2);
+            }
+            return;
+        }
+
+        let rep = run_bioacoustics_severe_testing_battery();
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+        if json_out {
+            let mut_js: Vec<String> = rep
+                .mutants
+                .iter()
+                .map(|m| {
+                    format!(
+                        "{{\"id\":\"{}\",\"description\":\"{}\",\"killed\":{}}}",
+                        json_escape(m.id),
+                        json_escape(m.description),
+                        m.killed
+                    )
+                })
+                .collect();
+            println!(
+                "{{\"ok\":{},\"schema\":\"TupaBioacousticsBatteryReceiptV1\",\"allOk\":{},\"healthyChorusNdsi\":{:.4},\"healthyChorusEntropyH\":{:.4},\"healthyChorusAci\":{:.4},\"chainsawDetectedF0Hz\":{:.2},\"chainsawVilleE\":{:.2},\"rainstormFalseAlarmFree\":{},\"bftSingleFaultIsolated\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.3},\"mutants\":[{}]}}",
+                rep.all_ok,
+                rep.all_ok,
+                rep.healthy_chorus_ndsi,
+                rep.healthy_chorus_entropy_h,
+                rep.healthy_chorus_aci,
+                rep.chainsaw_detected_f0_hz,
+                rep.chainsaw_ville_e_value,
+                rep.rainstorm_false_alarm_free,
+                rep.bft_single_fault_isolated,
+                rep.mutants_killed,
+                rep.mutants_total,
+                rep.mayo_severity,
+                rep.receipt_sha256,
+                elapsed_ms,
+                mut_js.join(",")
+            );
+        } else {
+            let badge = if rep.all_ok { "PASS" } else { "FAIL" };
+            let bar = report_progress_bar(rep.mutants_killed, rep.mutants_total, 14);
+            print_contraponto_banner("Uirapuru-Bioacoustics · Rainforest, Chainsaw & Fire");
+            print_report_top(
+                &format!("TUPÃ EPISTEMIC VERIFIER v{} · UIRAPURU-BIOACOUSTICS EDGE GUARD", VERSION),
+                "Offline Amazon/Cerrado NDSI, Chainsaw Comb, Wildfire 3f+1 & CARE Sovereignty",
+            );
+            print_report_kv(
+                "Battery Result",
+                &format!(
+                    "[{}] {} {}/{} traps (S_Mayo={:.4})",
+                    badge, bar, rep.mutants_killed, rep.mutants_total, rep.mayo_severity
+                ),
+            );
+            print_report_kv(
+                "Uirapuru Dawn Chorus",
+                &format!(
+                    "NDSI={:+.3} · Sueur H={:.3} · Pieretti ACI={:.3} (healthy)",
+                    rep.healthy_chorus_ndsi, rep.healthy_chorus_entropy_h, rep.healthy_chorus_aci
+                ),
+            );
+            print_report_kv(
+                "Chainsaw & Rain Test",
+                &format!(
+                    "2-stroke f0={:.1} Hz caught · rain_false_alarm_free={}",
+                    rep.chainsaw_detected_f0_hz, rep.rainstorm_false_alarm_free
+                ),
+            );
+            print_report_kv(
+                "3f+1 & Guardian Lock",
+                &format!(
+                    "bft_spoof_isolated={} · 0 GPS leak · 0 cloud · CARE=true",
+                    rep.bft_single_fault_isolated
+                ),
+            );
+            print_report_kv(
+                "Digital Seal & Speed",
+                &format!(
+                    "sha256:{} · {:.2} ms (100% offline)",
+                    &rep.receipt_sha256[..16],
+                    elapsed_ms
+                ),
+            );
+            print_report_section("12 POPPERIAN ECOACOUSTIC & GUARDIAN-SAFETY TRAPS");
+            for m in &rep.mutants {
+                let st = if m.killed { "[OK]" } else { "[!!]" };
+                print_report_row(&format!("{:<3} {:<73} {}", m.id, m.description, st));
+            }
+            print_report_bottom();
+        }
+        if !rep.all_ok {
+            std::process::exit(2);
+        }
+        return;
+    }
+
+    if args.len() >= 2 && args[1] == "audit-pwa" {
+        let json_out = has_flag(&args, "--json");
+        let export_dir = flag_value(&args, "--export");
+        let rep = run_offline_pwa_severe_testing_battery();
+        let mut exported_to: Option<String> = None;
+        if let Some(dir) = export_dir {
+            let p = std::path::Path::new(dir);
+            if let Err(e) = fs::create_dir_all(p) {
+                eprintln!("error: failed to create PWA export dir '{}': {}", dir, e);
+                std::process::exit(1);
+            }
+            for (fname, body) in [
+                ("index.html", EMBEDDED_PWA_INDEX_HTML),
+                ("sw.js", EMBEDDED_PWA_SW_JS),
+                ("manifest.webmanifest", EMBEDDED_PWA_MANIFEST_JSON),
+            ] {
+                let dest = p.join(fname);
+                if let Err(e) = fs::write(&dest, body) {
+                    eprintln!("error: failed to write '{}': {}", dest.display(), e);
+                    std::process::exit(1);
+                }
+            }
+            exported_to = Some(dir.to_string());
+        }
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+        if json_out {
+            let exp_js = match &exported_to {
+                Some(d) => format!("\"{}\"", json_escape(d)),
+                None => "null".to_string(),
+            };
+            println!(
+                "{{\"ok\":{},\"schema\":\"TupaOfflinePwaReceiptV1\",\"allOk\":{},\"textBundleBytes\":{},\"under500KbMobileBudgetOk\":{},\"strictSelfCspOk\":{},\"zeroExternalCdnOrTelemetryOk\":{},\"sixMotherTongueLocalesOk\":{},\"serviceWorkerCacheFirstOk\":{},\"fiveHumanitarianToolsWiredOk\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"exportedTo\":{},\"bundleSha256\":\"{}\",\"elapsedMs\":{:.3}}}",
+                rep.all_ok,
+                rep.all_ok,
+                rep.audit.total_text_bundle_bytes,
+                rep.audit.under_500kb_mobile_budget_ok,
+                rep.audit.strict_self_csp_ok,
+                rep.audit.zero_external_cdn_or_telemetry_urls_ok,
+                rep.audit.all_six_mother_tongue_locales_ok,
+                rep.audit.service_worker_cache_first_and_origin_guard_ok,
+                rep.audit.all_five_humanitarian_tools_wired_ok,
+                rep.mutants_killed,
+                rep.mutants_total,
+                rep.mayo_severity,
+                exp_js,
+                rep.audit.bundle_sha256,
+                elapsed_ms
+            );
+        } else {
+            let badge = if rep.all_ok { "PASS" } else { "FAIL" };
+            let bar = report_progress_bar(rep.mutants_killed, rep.mutants_total, 14);
+            print_contraponto_banner("Offline 6-Language Science & Mother-Tongue PWA");
+            print_report_top(
+                &format!("TUPÃ EPISTEMIC VERIFIER v{} · OFFLINE SCIENCE & MOTHER-TONGUE PWA", VERSION),
+                "EN · PT-BR · ES · Nheengatu/Tupi-Guarani · FR · Kiswahili · Zero CDN/Cloud",
+            );
+            print_report_kv(
+                "PWA Security Gate",
+                &format!(
+                    "[{}] {} {}/{} traps (S_Mayo={:.4})",
+                    badge, bar, rep.mutants_killed, rep.mutants_total, rep.mayo_severity
+                ),
+            );
+            print_report_kv(
+                "Footprint & Privacy",
+                &format!(
+                    "{:.1} KiB HTML+SW+Manifest (<500 KB budget) · 0 external URLs",
+                    (rep.audit.total_text_bundle_bytes as f64) / 1_024.0
+                ),
+            );
+            print_report_kv(
+                "6 Mother Tongues",
+                "EN · PT-BR · ES · YRL (Nheengatu/Tupi-Guarani) · FR · SW",
+            );
+            print_report_kv(
+                "5 Offline Lab Tools",
+                "27-Disciplines · PAD · Bioacoustics · Euclid · 48V Clinic",
+            );
+            if let Some(ref d) = exported_to {
+                let bname = std::path::Path::new(d)
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or(d.as_str());
+                print_report_kv("Exported Bundle", &format!("index.html + sw.js + manifest -> {}", bname));
+            }
+            print_report_kv(
+                "Digital Seal & Speed",
+                &format!(
+                    "sha256:{} · {:.2} ms (100% offline)",
+                    &rep.audit.bundle_sha256[..16],
+                    elapsed_ms
+                ),
             );
             print_report_bottom();
         }

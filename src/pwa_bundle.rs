@@ -1,0 +1,243 @@
+// SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! # Offline 6-Language WebAssembly Science & Mother-Tongue Verifier PWA Auditor (`pwa_bundle`)
+//!
+//! Embeds and severely tests the self-contained `<500 KB` Offline Progressive Web App
+//! (`pwa/index.html`, `pwa/sw.js`, `pwa/manifest.webmanifest`) so rural classrooms, community
+//! pharmacies, and forest guardians on low-end Android phones or Raspberry Pi hubs can run
+//! deterministic offline verification in **English (`en`)**, **Português-Brasil (`pt`)**,
+//! **Español (`es`)**, **Nheengatu / Tupi-Guarani (`yrl`)**, **Français (`fr`)**, and
+//! **Kiswahili (`sw`)** with zero CDN calls, zero cloud telemetry, and strict `connect-src 'self'` CSP.
+
+use crate::sha256_hex;
+
+pub const EMBEDDED_PWA_INDEX_HTML: &str = include_str!("../pwa/index.html");
+pub const EMBEDDED_PWA_SW_JS: &str = include_str!("../pwa/sw.js");
+pub const EMBEDDED_PWA_MANIFEST_JSON: &str = include_str!("../pwa/manifest.webmanifest");
+
+#[derive(Debug, Clone)]
+pub struct PwaSecurityAndOfflineAudit {
+    pub total_text_bundle_bytes: usize,
+    pub under_500kb_mobile_budget_ok: bool,
+    pub strict_self_csp_ok: bool,
+    pub zero_external_cdn_or_telemetry_urls_ok: bool,
+    pub all_six_mother_tongue_locales_ok: bool,
+    pub service_worker_cache_first_and_origin_guard_ok: bool,
+    pub all_five_humanitarian_tools_wired_ok: bool,
+    pub lx8_epistemic_and_peace_covenant_displayed_ok: bool,
+    pub bundle_sha256: String,
+    pub passed: bool,
+    pub findings: Vec<String>,
+}
+
+/// Audits a `(index_html, sw_js, manifest_json)` offline PWA bundle against Lx8 Labs's
+/// zero-CDN, zero-cloud, `<500 KB` mobile budget, 6-language mother-tongue inclusivity, and
+/// epistemic/peaceful-science display invariants.
+pub fn audit_offline_pwa_bundle(
+    index_html: &str,
+    sw_js: &str,
+    manifest_json: &str,
+) -> PwaSecurityAndOfflineAudit {
+    let mut findings = Vec::new();
+    let total_bytes = index_html.len() + sw_js.len() + manifest_json.len();
+    // Reserve >= 400 KB headroom so HTML+JS+Manifest (<100 KB) + compiled WASM (<400 KB) stay < 500 KB!
+    let budget_ok = total_bytes > 1_024 && total_bytes <= 100 * 1_024;
+    if !budget_ok {
+        findings.push(format!("pwa:bundle_size_out_of_100kb_text_budget({total_bytes})"));
+    }
+
+    let csp_ok = index_html.contains("Content-Security-Policy")
+        && index_html.contains("default-src 'self'")
+        && index_html.contains("connect-src 'self'")
+        && index_html.contains("object-src 'none'");
+    if !csp_ok {
+        findings.push("pwa:missing_strict_connect_src_self_CSP".to_string());
+    }
+
+    let combined_lower = format!("{index_html}\n{sw_js}\n{manifest_json}").to_ascii_lowercase();
+    let has_external_url = combined_lower.contains("https://")
+        || combined_lower.contains("http://")
+        || combined_lower.contains("//cdn.")
+        || combined_lower.contains("googleapis.com")
+        || combined_lower.contains("googletagmanager")
+        || combined_lower.contains("analytics");
+    let zero_external_ok = !has_external_url;
+    if !zero_external_ok {
+        findings.push("pwa:external_http_cdn_or_telemetry_url_detected".to_string());
+    }
+
+    let locales_ok = ["en:", "pt:", "es:", "yrl:", "fr:", "sw:"]
+        .iter()
+        .all(|k| index_html.contains(k))
+        && index_html.contains("Nheengatu / Tupi-Guarani")
+        && index_html.contains("Kiswahili");
+    if !locales_ok {
+        findings.push("pwa:missing_required_6_language_mother_tongue_pack".to_string());
+    }
+
+    let sw_ok = sw_js.contains("caches.open")
+        && sw_js.contains("caches.match")
+        && sw_js.contains("url.origin !== self.location.origin")
+        && manifest_json.contains("\"display\": \"standalone\"");
+    if !sw_ok {
+        findings.push("pwa:service_worker_missing_cache_first_or_cross_origin_403_block".to_string());
+    }
+
+    let tools_ok = index_html.contains("wasm_all_knowledge_covenant_selftest")
+        && index_html.contains("wasm_pad_medicine_api_pct")
+        && index_html.contains("wasm_ndsi_bioacoustic_index")
+        && index_html.contains("wasm_euclidean_rhythm_even_ok")
+        && index_html.contains("tupa_epistemic_verifier.wasm");
+    if !tools_ok {
+        findings.push("pwa:missing_wasm_c_abi_humanitarian_tool_bindings".to_string());
+    }
+
+    let covenant_ok = index_html.contains("0/6")
+        && index_html.contains("0/155")
+        && index_html.contains("0.5/11")
+        && index_html.contains("27/27")
+        && index_html.contains("Lx8 Labs");
+    if !covenant_ok {
+        findings.push("pwa:missing_epistemic_honesty_or_lx8_covenant_banner".to_string());
+    }
+
+    let digest = sha256_hex(format!("{index_html}\0{sw_js}\0{manifest_json}").as_bytes());
+    let passed = budget_ok
+        && csp_ok
+        && zero_external_ok
+        && locales_ok
+        && sw_ok
+        && tools_ok
+        && covenant_ok;
+
+    PwaSecurityAndOfflineAudit {
+        total_text_bundle_bytes: total_bytes,
+        under_500kb_mobile_budget_ok: budget_ok,
+        strict_self_csp_ok: csp_ok,
+        zero_external_cdn_or_telemetry_urls_ok: zero_external_ok,
+        all_six_mother_tongue_locales_ok: locales_ok,
+        service_worker_cache_first_and_origin_guard_ok: sw_ok,
+        all_five_humanitarian_tools_wired_ok: tools_ok,
+        lx8_epistemic_and_peace_covenant_displayed_ok: covenant_ok,
+        bundle_sha256: digest,
+        passed,
+        findings,
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct PwaBatteryReport {
+    pub all_ok: bool,
+    pub audit: PwaSecurityAndOfflineAudit,
+    pub mutants_killed: usize,
+    pub mutants_total: usize,
+    pub mayo_severity: f64,
+}
+
+/// Audits the embedded canonical PWA bundle and runs 7 planted security/offline/epistemic mutants.
+pub fn run_offline_pwa_severe_testing_battery() -> PwaBatteryReport {
+    let clean = audit_offline_pwa_bundle(
+        EMBEDDED_PWA_INDEX_HTML,
+        EMBEDDED_PWA_SW_JS,
+        EMBEDDED_PWA_MANIFEST_JSON,
+    );
+
+    let mut killed = 0usize;
+    let total = 7usize;
+
+    // M1: External CDN script injection
+    let m1 = audit_offline_pwa_bundle(
+        &format!("{EMBEDDED_PWA_INDEX_HTML}<script src=\"https://cdn.example.com/x.js\"></script>"),
+        EMBEDDED_PWA_SW_JS,
+        EMBEDDED_PWA_MANIFEST_JSON,
+    );
+    if !m1.passed && !m1.zero_external_cdn_or_telemetry_urls_ok {
+        killed += 1;
+    }
+
+    // M2: Weakened CSP allowing arbitrary connect-src *
+    let m2 = audit_offline_pwa_bundle(
+        &EMBEDDED_PWA_INDEX_HTML.replace("connect-src 'self'", "connect-src *"),
+        EMBEDDED_PWA_SW_JS,
+        EMBEDDED_PWA_MANIFEST_JSON,
+    );
+    if !m2.passed && !m2.strict_self_csp_ok {
+        killed += 1;
+    }
+
+    // M3: Dropping Indigenous Nheengatu / Tupi-Guarani mother-tongue pack
+    let m3 = audit_offline_pwa_bundle(
+        &EMBEDDED_PWA_INDEX_HTML.replace("yrl:", "dropped_locale:"),
+        EMBEDDED_PWA_SW_JS,
+        EMBEDDED_PWA_MANIFEST_JSON,
+    );
+    if !m3.passed && !m3.all_six_mother_tongue_locales_ok {
+        killed += 1;
+    }
+
+    // M4: Removing Service Worker cross-origin 403 block
+    let m4 = audit_offline_pwa_bundle(
+        EMBEDDED_PWA_INDEX_HTML,
+        &EMBEDDED_PWA_SW_JS.replace("url.origin !== self.location.origin", "false"),
+        EMBEDDED_PWA_MANIFEST_JSON,
+    );
+    if !m4.passed && !m4.service_worker_cache_first_and_origin_guard_ok {
+        killed += 1;
+    }
+
+    // M5: Bloated >100 KB JS bundle blowing mobile low-RAM budget
+    let bloated = format!("{EMBEDDED_PWA_INDEX_HTML}{}", " ".repeat(110 * 1024));
+    let m5 = audit_offline_pwa_bundle(&bloated, EMBEDDED_PWA_SW_JS, EMBEDDED_PWA_MANIFEST_JSON);
+    if !m5.passed && !m5.under_500kb_mobile_budget_ok {
+        killed += 1;
+    }
+
+    // M6: Unwiring WASM C-ABI bindings
+    let m6 = audit_offline_pwa_bundle(
+        &EMBEDDED_PWA_INDEX_HTML.replace("wasm_pad_medicine_api_pct", "unused_stub"),
+        EMBEDDED_PWA_SW_JS,
+        EMBEDDED_PWA_MANIFEST_JSON,
+    );
+    if !m6.passed && !m6.all_five_humanitarian_tools_wired_ok {
+        killed += 1;
+    }
+
+    // M7: Stripping 0/6 & 0/155 epistemic honesty disclosure
+    let m7 = audit_offline_pwa_bundle(
+        &EMBEDDED_PWA_INDEX_HTML.replace("0/6", "6/6"),
+        EMBEDDED_PWA_SW_JS,
+        EMBEDDED_PWA_MANIFEST_JSON,
+    );
+    if !m7.passed && !m7.lx8_epistemic_and_peace_covenant_displayed_ok {
+        killed += 1;
+    }
+
+    let mayo_severity = (killed as f64) / (total as f64);
+    PwaBatteryReport {
+        all_ok: clean.passed && killed == total,
+        audit: clean,
+        mutants_killed: killed,
+        mutants_total: total,
+        mayo_severity,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_offline_6_language_pwa_passes_and_kills_all_7_mutants() {
+        let rep = run_offline_pwa_severe_testing_battery();
+        assert!(
+            rep.audit.passed,
+            "PWA audit findings: {:?}",
+            rep.audit.findings
+        );
+        assert_eq!(rep.mutants_killed, 7);
+        assert_eq!(rep.mutants_total, 7);
+        assert!((rep.mayo_severity - 1.0).abs() < 1.0e-12);
+        assert!(rep.all_ok);
+    }
+}

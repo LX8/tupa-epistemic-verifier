@@ -7,6 +7,8 @@ SPDX-PackageDownloadLocation = "https://github.com/LX8/tupa-epistemic-verifier"
 path = [
     "src/**",
     "tests/**",
+    "pwa/index.html",
+    "pwa/sw.js",
     "lean/*.lean",
     "lean/lakefile.toml",
     "upstream-contributions/**/*.lean",
@@ -50,6 +52,7 @@ SPDX-License-Identifier = "CC-BY-SA-4.0"
 path = [
     "CITATION.cff",
     "codemeta.json",
+    "pwa/manifest.webmanifest",
     "Cargo.lock",
     ".gitignore",
     ".codeiumignore",

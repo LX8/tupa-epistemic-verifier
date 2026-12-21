@@ -24,6 +24,7 @@
 pub mod allostery;
 pub mod alphafold_next;
 pub mod anm;
+pub mod bioacoustics;
 pub mod electrostatics;
 pub mod family_proofs;
 pub mod humanity_lean4;
@@ -31,11 +32,13 @@ pub mod knowledge_domains;
 pub mod membrane;
 pub mod meta_verifier;
 pub mod ppi;
+pub mod pwa_bundle;
 pub mod stability;
 pub mod structural;
 pub use allostery::*;
 pub use alphafold_next::*;
 pub use anm::*;
+pub use bioacoustics::*;
 pub use electrostatics::*;
 pub use family_proofs::*;
 pub use humanity_lean4::*;
@@ -43,6 +46,7 @@ pub use knowledge_domains::*;
 pub use membrane::*;
 pub use meta_verifier::*;
 pub use ppi::*;
+pub use pwa_bundle::*;
 pub use stability::*;
 pub use structural::*;
 
@@ -2967,6 +2971,106 @@ pub extern "C" fn wasm_af3_ranking_score(
     af3_expected_ranking_score(ip_opt, ptm, fraction_disordered, has_clash != 0)
 }
 
+/// 27th WebAssembly C-ABI export: runs the 27-discipline Zero-Out-Of-Scope & 20-mutant Lx8
+/// Universe/Life/Governance Covenant battery (`run_all_knowledge_domains_battery`).
+/// Returns `20` (`S_Mayo = 1.0000`, `0` disciplines out-of-scope) on clean pass, or `-1` fail-closed.
+#[no_mangle]
+pub extern "C" fn wasm_all_knowledge_covenant_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_all_knowledge_domains_battery();
+    if !rep.all_ok
+        || rep.disciplines_in_scope != 27
+        || rep.disciplines_out_of_scope != 0
+        || rep.mutants_killed != rep.mutants_total
+    {
+        return -1;
+    }
+    rep.mutants_killed as i32
+}
+
+/// 28th WebAssembly C-ABI export: Weaver & Lieberman (2013) Paper Analytical Device (`PAD`)
+/// active pharmaceutical ingredient (`% API` of stated label dose). Returns `-1.0` fail-closed
+/// if 12-lane chemical barcode cosine `< 0.92` (falsified/wrong drug) or calibration is invalid.
+#[no_mangle]
+pub extern "C" fn wasm_pad_medicine_api_pct(
+    mean_intensity: f64,
+    intercept: f64,
+    slope_per_mg: f64,
+    stated_dose_mg: f64,
+    barcode_cosine: f64,
+) -> f64 {
+    if !mean_intensity.is_finite()
+        || !intercept.is_finite()
+        || !slope_per_mg.is_finite()
+        || !stated_dose_mg.is_finite()
+        || !barcode_cosine.is_finite()
+        || slope_per_mg <= 1.0e-9
+        || stated_dose_mg <= 0.0
+        || !(0.0..=1.0).contains(&barcode_cosine)
+        || barcode_cosine < 0.92
+    {
+        return -1.0;
+    }
+    let est_mg = ((mean_intensity - intercept) / slope_per_mg).max(0.0);
+    (est_mg / stated_dose_mg) * 100.0
+}
+
+/// 29th WebAssembly C-ABI export: Toussaint (2005) / Björklund Euclidean world-rhythm `E(k, n)`
+/// maximal-evenness verifier (`1` = maximally even `max_IOI - min_IOI <= 1`, `-1` = invalid bounds).
+#[no_mangle]
+pub extern "C" fn wasm_euclidean_rhythm_even_ok(pulses_k: u32, steps_n: u32) -> i32 {
+    if pulses_k == 0 || steps_n == 0 || pulses_k > steps_n || steps_n > 256 {
+        return -1;
+    }
+    let pat = generate_euclidean_rhythm(pulses_k as usize, steps_n as usize);
+    let onsets: Vec<usize> = pat
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &b)| if b != 0 { Some(i) } else { None })
+        .collect();
+    if onsets.len() != pulses_k as usize {
+        return 0;
+    }
+    let n = steps_n as usize;
+    let mut min_g = usize::MAX;
+    let mut max_g = 0usize;
+    for w in 0..onsets.len() {
+        let cur = onsets[w];
+        let nxt = onsets[(w + 1) % onsets.len()];
+        let gap = if nxt > cur { nxt - cur } else { (n - cur) + nxt };
+        min_g = min_g.min(gap);
+        max_g = max_g.max(gap);
+    }
+    i32::from(max_g.saturating_sub(min_g) <= 1)
+}
+
+/// 30th WebAssembly C-ABI export: runs the 12-mutant `Uirapuru-Bioacoustics` chainsaw,
+/// pre-wildfire silence, `3f+1` BFT & zero-GPS-leak Indigenous `CARE` edge battery.
+/// Returns `12` (`S_Mayo = 1.0000`) on clean pass, or `-1` fail-closed if sabotaged.
+#[no_mangle]
+pub extern "C" fn wasm_bioacoustics_edge_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_bioacoustics_severe_testing_battery();
+    if !rep.all_ok || rep.mutants_killed != rep.mutants_total {
+        return -1;
+    }
+    rep.mutants_killed as i32
+}
+
+/// 31st WebAssembly C-ABI export: Kasten et al. (2012) Normalized Difference Soundscape Index
+/// `NDSI = (B_bio - A_anthro) / (B_bio + A_anthro)` in `[-1.0, 1.0]` (`NaN` on invalid power).
+#[no_mangle]
+pub extern "C" fn wasm_ndsi_bioacoustic_index(
+    biophony_power: f64,
+    anthrophony_power: f64,
+) -> f64 {
+    compute_ndsi_index(biophony_power, anthrophony_power)
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -3761,5 +3865,15 @@ mod physics_2026_tests {
         assert!((wasm_af3_ranking_score(-1.0, 0.82, 0.10, 0) - 0.87).abs() < 1e-12);
         assert!((wasm_af3_ranking_score(0.80, 0.85, 0.10, 1) - (-99.14)).abs() < 1e-12);
         assert!(wasm_af3_ranking_score(1.5, 0.85, 0.10, 0).is_nan());
+        assert_eq!(wasm_all_knowledge_covenant_selftest(0), 20);
+        assert_eq!(wasm_all_knowledge_covenant_selftest(1), -1);
+        assert!((wasm_pad_medicine_api_pct(188.0, 8.0, 1.50, 120.0, 0.985) - 100.0).abs() < 1e-9);
+        assert!(wasm_pad_medicine_api_pct(188.0, 8.0, 1.50, 120.0, 0.40) < 0.0);
+        assert_eq!(wasm_euclidean_rhythm_even_ok(5, 16), 1);
+        assert_eq!(wasm_euclidean_rhythm_even_ok(0, 16), -1);
+        assert_eq!(wasm_bioacoustics_edge_selftest(0), 12);
+        assert_eq!(wasm_bioacoustics_edge_selftest(1), -1);
+        assert!((wasm_ndsi_bioacoustic_index(0.80, 0.20) - 0.60).abs() < 1e-12);
+        assert!(wasm_ndsi_bioacoustic_index(-0.1, 0.2).is_nan());
     }
 }

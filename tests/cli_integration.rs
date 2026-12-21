@@ -1754,3 +1754,92 @@ fn test_cli_knowledge_zero_out_of_scope_and_20_covenant_mutants() {
         j_out
     );
 }
+
+#[test]
+fn test_cli_bioacoustics_wav_autodetect_and_offline_6lang_pwa_export() {
+    let tev = bin_path();
+    let dir = std::env::temp_dir().join(format!("tupa_cli_bio_pwa_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("mkdir");
+
+    // 1. Uirapuru-Bioacoustics 12-mutant severe-testing battery
+    let forest = Command::new(tev)
+        .args(["forest", "--no-color"])
+        .output()
+        .expect("tev forest");
+    let f_out = String::from_utf8_lossy(&forest.stdout);
+    assert!(forest.status.success(), "tev forest failed:\n{}", f_out);
+    assert!(
+        f_out.contains("12/12 traps (S_Mayo=1.0000)")
+            && f_out.contains("rain_false_alarm_free=true")
+            && !f_out.contains('…'),
+        "unexpected tev forest output:\n{}",
+        f_out
+    );
+
+    // 2. Direct `.wav` file auto-detection: healthy dawn chorus passes exit 0; 2-stroke chainsaw fails closed exit 2
+    let chorus_wav = dir.join("uirapuru_chorus.wav");
+    let saw_wav = dir.join("illegal_chainsaw.wav");
+    fs::write(
+        &chorus_wav,
+        tupa_epistemic_verifier::synthesize_healthy_uirapuru_dawn_chorus_wav(),
+    )
+    .unwrap();
+    fs::write(
+        &saw_wav,
+        tupa_epistemic_verifier::synthesize_chainsaw_intrusion_wav(),
+    )
+    .unwrap();
+
+    let ok_wav = Command::new(tev)
+        .args([chorus_wav.to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev chorus.wav -j");
+    let ok_wav_out = String::from_utf8_lossy(&ok_wav.stdout);
+    assert!(ok_wav.status.success(), "healthy wav failed: {}", ok_wav_out);
+    assert!(
+        ok_wav_out.contains("\"classification\":\"HEALTHY_BIOPHONY_SOUNDSCAPE\"")
+            && ok_wav_out.contains("\"chainsawAlert\":false"),
+        "got: {}",
+        ok_wav_out
+    );
+
+    let bad_wav = Command::new(tev)
+        .args([saw_wav.to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev chainsaw.wav -j");
+    let bad_wav_out = String::from_utf8_lossy(&bad_wav.stdout);
+    assert_eq!(
+        bad_wav.status.code(),
+        Some(2),
+        "chainsaw intrusion wav must exit 2: {}",
+        bad_wav_out
+    );
+    assert!(
+        bad_wav_out.contains("\"classification\":\"ILLEGAL_LOGGING_CHAINSAW_ALERT\"")
+            && bad_wav_out.contains("\"chainsawAlert\":true"),
+        "got: {}",
+        bad_wav_out
+    );
+
+    // 3. Offline 6-Language Science & Mother-Tongue PWA audit + `--export`
+    let pwa_out_dir = dir.join("pwa_school_pack");
+    let pwa_cmd = Command::new(tev)
+        .args(["pwa", "--export", pwa_out_dir.to_str().unwrap(), "--no-color"])
+        .output()
+        .expect("tev pwa --export");
+    let pwa_txt = String::from_utf8_lossy(&pwa_cmd.stdout);
+    assert!(pwa_cmd.status.success(), "tev pwa failed:\n{}", pwa_txt);
+    assert!(
+        pwa_txt.contains("7/7 traps (S_Mayo=1.0000)")
+            && pwa_txt.contains("Nheengatu/Tupi-Guarani")
+            && !pwa_txt.contains('…'),
+        "unexpected tev pwa output:\n{}",
+        pwa_txt
+    );
+    assert!(pwa_out_dir.join("index.html").exists());
+    assert!(pwa_out_dir.join("sw.js").exists());
+    assert!(pwa_out_dir.join("manifest.webmanifest").exists());
+
+    let _ = fs::remove_dir_all(&dir);
+}
