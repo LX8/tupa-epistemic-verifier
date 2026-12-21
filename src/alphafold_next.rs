@@ -1631,6 +1631,8 @@ struct Simple3dAtom {
     seq_1idx: i32,
     comp_name: String,
     atom_name: String,
+    alt_id: String,
+    is_water: bool,
     is_metal: bool,
     b_iso: Option<f64>,
     pos: [f64; 3],
@@ -1781,6 +1783,12 @@ fn parse_simple_mmcif_or_pdb_atoms(src: &str) -> Vec<Simple3dAtom> {
                     continue;
                 }
                 let atom_name = get_tok("label_atom_id").to_string();
+                let alt_raw = get_tok("label_alt_id");
+                let alt_id = if alt_raw == "." || alt_raw == "?" {
+                    String::new()
+                } else {
+                    alt_raw.to_ascii_uppercase()
+                };
                 let comp_name = {
                     let lc = get_tok("label_comp_id");
                     if lc != "." && lc != "?" {
@@ -1789,6 +1797,7 @@ fn parse_simple_mmcif_or_pdb_atoms(src: &str) -> Vec<Simple3dAtom> {
                         get_tok("auth_comp_id").to_ascii_uppercase()
                     }
                 };
+                let is_water = matches!(comp_name.as_str(), "HOH" | "DOD" | "WAT");
                 let chain = {
                     let l = get_tok("label_asym_id");
                     if l != "." {
@@ -1818,6 +1827,8 @@ fn parse_simple_mmcif_or_pdb_atoms(src: &str) -> Vec<Simple3dAtom> {
                     seq_1idx,
                     comp_name,
                     atom_name,
+                    alt_id,
+                    is_water,
                     is_metal,
                     b_iso,
                     pos: [x, y, z],
@@ -1832,7 +1843,9 @@ fn parse_simple_mmcif_or_pdb_atoms(src: &str) -> Vec<Simple3dAtom> {
                 continue;
             }
             let atom_name = line[12..16].trim().to_string();
+            let alt_id = line[16..17].trim().to_ascii_uppercase();
             let comp_name = line[17..20].trim().to_ascii_uppercase();
+            let is_water = matches!(comp_name.as_str(), "HOH" | "DOD" | "WAT");
             let chain = line[21..22].trim().to_string();
             let seq_1idx = line[22..26].trim().parse::<i32>().unwrap_or(1);
             let (Ok(x), Ok(y), Ok(z)) = (
@@ -1864,6 +1877,8 @@ fn parse_simple_mmcif_or_pdb_atoms(src: &str) -> Vec<Simple3dAtom> {
                 seq_1idx,
                 comp_name,
                 atom_name,
+                alt_id,
+                is_water,
                 is_metal,
                 b_iso,
                 pos: [x, y, z],
@@ -1891,7 +1906,12 @@ fn detect_3d_disulfides_and_catalytic_motifs(
     let mut by_res: BTreeMap<ResKey, Vec<NamedPos<'_>>> = BTreeMap::new();
     let mut ca_list: Vec<(&str, i32, [f64; 3])> = Vec::new();
     for a in atoms {
-        if a.comp_name.is_empty() || a.comp_name == "." || a.comp_name == "?" {
+        if a.is_water
+            || a.comp_name.is_empty()
+            || a.comp_name == "."
+            || a.comp_name == "?"
+            || (!a.alt_id.is_empty() && a.alt_id != "A" && a.alt_id != "1")
+        {
             continue;
         }
         by_res
@@ -2303,9 +2323,13 @@ pub fn audit_af3_structure_bundle(
         disulfide_bonds = det_ss;
         catalytic_motifs_3d = det_motifs;
 
-        // Collect unique residues and per-residue representative B_iso / pLDDT (prefer CA / C3')
+        // Collect unique non-solvent residues and per-residue representative B_iso / pLDDT (prefer CA / C3')
+        let afdb_full_seq_len = residue_count;
         let mut res_plddt: Vec<(String, i32, Option<f64>, bool)> = Vec::new();
         for a in &atoms {
+            if a.is_water || (!a.alt_id.is_empty() && a.alt_id != "A" && a.alt_id != "1") {
+                continue;
+            }
             let is_rep_atom = a.atom_name == "CA" || a.atom_name == "C3'";
             if let Some(existing) = res_plddt
                 .iter_mut()
@@ -2321,10 +2345,12 @@ pub fn audit_af3_structure_bundle(
                 res_plddt.push((a.chain.clone(), a.seq_1idx, a.b_iso, is_rep_atom));
             }
         }
+        let is_cropped_substructure =
+            afdb_full_seq_len > 0 && !res_plddt.is_empty() && res_plddt.len() < afdb_full_seq_len;
         if !res_plddt.is_empty() {
             residue_count = res_plddt.len();
         }
-        if hdr.is_predicted_model && plddt_very_high_frac.is_none() {
+        if is_cropped_substructure || (hdr.is_predicted_model && plddt_very_high_frac.is_none()) {
             let vals: Vec<f64> = res_plddt
                 .iter()
                 .filter_map(|(_, _, b, _)| *b)
@@ -2332,7 +2358,7 @@ pub fn audit_af3_structure_bundle(
                 .collect();
             if !vals.is_empty() {
                 let n = vals.len() as f64;
-                if global_plddt.is_none() {
+                if global_plddt.is_none() || is_cropped_substructure {
                     global_plddt = Some(vals.iter().sum::<f64>() / n);
                 }
                 let vh = vals.iter().filter(|&&v| v >= 90.0).count() as f64 / n;
@@ -2395,11 +2421,19 @@ pub fn audit_af3_structure_bundle(
         }
 
         // Non-bonded inter-residue / inter-chain steric collision check (`d < 1.75 A`),
-        // explicitly exempting declared `bondedAtomPairs`, intra-residue atoms, and adjacent backbone residues.
+        // explicitly exempting declared `bondedAtomPairs`, crystallographic solvent (`HOH`),
+        // mutually exclusive alternate conformers (`altLoc A` vs `altLoc B`), intra-residue atoms,
+        // and adjacent backbone residues.
         for i in 0..atoms.len() {
             for j in (i + 1)..atoms.len() {
                 let a = &atoms[i];
                 let b = &atoms[j];
+                if a.is_water || b.is_water {
+                    continue;
+                }
+                if !a.alt_id.is_empty() && !b.alt_id.is_empty() && a.alt_id != b.alt_id {
+                    continue;
+                }
                 if a.chain == b.chain && (a.seq_1idx - b.seq_1idx).abs() <= 1 {
                     continue;
                 }
@@ -2486,6 +2520,317 @@ pub fn audit_af3_structure_bundle(
         passed,
         findings,
         receipt_sha256,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StructureCropRange {
+    pub chain_id: Option<String>,
+    pub start_1idx: i32,
+    pub end_1idx: i32,
+}
+
+#[derive(Debug, Clone)]
+pub struct CroppedBundleArtifacts {
+    pub normalized_crop_label: String,
+    pub cropped_structure_text: String,
+    pub cropped_pae_json: Option<String>,
+    pub kept_residues: usize,
+    pub total_residues_before_crop: usize,
+}
+
+/// Crops a 3D `.cif`/`.pdb` structure (and its optional 2D PAE matrix) to one or more residue ranges
+/// (`123-336`, `A:123-336`, `A:22-230,A:320-607`) or PAE rigid-domain shorthands (`D1`, `D2`, ...).
+pub fn crop_structure_and_pae_bundle(
+    cif_or_pdb_src: &str,
+    pae_json: Option<&str>,
+    crop_spec: &str,
+) -> Result<CroppedBundleArtifacts, String> {
+    let spec_trimmed = crop_spec.trim();
+    if spec_trimmed.is_empty() {
+        return Err("empty --crop specification".to_string());
+    }
+
+    let pae_rep_opt = match pae_json {
+        Some(raw) => Some(audit_pae_interface_json(raw, 10.0)?),
+        None => None,
+    };
+
+    let mut ranges: Vec<StructureCropRange> = Vec::new();
+    let mut labels: Vec<String> = Vec::new();
+    for part in spec_trimmed.split(',') {
+        let tok = part.trim();
+        if tok.is_empty() {
+            continue;
+        }
+        let upper = tok.to_ascii_uppercase();
+        if let Some(dnum_str) = upper.strip_prefix('D') {
+            if !dnum_str.is_empty() && dnum_str.chars().all(|c| c.is_ascii_digit()) {
+                let d_idx: usize = dnum_str
+                    .parse()
+                    .map_err(|_| format!("invalid domain index in '{tok}'"))?;
+                let pae_rep = pae_rep_opt.as_ref().ok_or_else(|| {
+                    format!(
+                        "--crop '{tok}' requires a PAE matrix JSON (pass -p <pae.json> or place sibling PAE JSON next to structure)"
+                    )
+                })?;
+                let dom = pae_rep
+                    .rigid_domains
+                    .iter()
+                    .find(|d| d.domain_idx == d_idx)
+                    .ok_or_else(|| {
+                        format!(
+                            "PAE rigid domain D{d_idx} not found (detected {} rigid domain(s))",
+                            pae_rep.rigid_domains.len()
+                        )
+                    })?;
+                ranges.push(StructureCropRange {
+                    chain_id: Some(dom.chain_id.clone()),
+                    start_1idx: dom.start_1idx as i32,
+                    end_1idx: dom.end_1idx as i32,
+                });
+                labels.push(format!(
+                    "D{}({}:{}-{})",
+                    dom.domain_idx, dom.chain_id, dom.start_1idx, dom.end_1idx
+                ));
+                continue;
+            }
+        }
+
+        let (chain_opt, span_str) = if let Some((c, rest)) = tok.split_once(':') {
+            let c_trim = c.trim();
+            if c_trim.is_empty() {
+                (None, rest.trim())
+            } else {
+                (Some(c_trim.to_string()), rest.trim())
+            }
+        } else {
+            (None, tok)
+        };
+        let (s_str, e_str) = span_str.split_once('-').ok_or_else(|| {
+            format!("invalid --crop token '{tok}' (expected D1, 123-336, or A:123-336)")
+        })?;
+        let s_val: i32 = s_str
+            .trim()
+            .parse()
+            .map_err(|_| format!("invalid start residue in --crop '{tok}'"))?;
+        let e_val: i32 = e_str
+            .trim()
+            .parse()
+            .map_err(|_| format!("invalid end residue in --crop '{tok}'"))?;
+        if s_val < 1 || e_val < s_val {
+            return Err(format!(
+                "invalid 1-indexed residue bounds in --crop '{tok}' (require 1 <= start <= end)"
+            ));
+        }
+        labels.push(match &chain_opt {
+            Some(c) => format!("{c}:{s_val}-{e_val}"),
+            None => format!("{s_val}-{e_val}"),
+        });
+        ranges.push(StructureCropRange {
+            chain_id: chain_opt,
+            start_1idx: s_val,
+            end_1idx: e_val,
+        });
+    }
+
+    if ranges.is_empty() {
+        return Err("no valid residue ranges in --crop specification".to_string());
+    }
+
+    let matches_range = |l_chain: &str, a_chain: &str, l_seq: Option<i32>, a_seq: Option<i32>| -> bool {
+        let seq_val = l_seq.or(a_seq).unwrap_or(-1);
+        let auth_val = a_seq.or(l_seq).unwrap_or(-1);
+        ranges.iter().any(|r| {
+            let chain_ok = match &r.chain_id {
+                Some(rc) => rc == l_chain || rc == a_chain,
+                None => true,
+            };
+            chain_ok
+                && ((seq_val >= r.start_1idx && seq_val <= r.end_1idx)
+                    || (auth_val >= r.start_1idx && auth_val <= r.end_1idx))
+        })
+    };
+
+    let mut out_text = String::with_capacity(cif_or_pdb_src.len() / 2 + 256);
+    let mut seen_poly_residues: Vec<(String, i32)> = Vec::new();
+    let mut kept_poly_indices: Vec<(usize, String)> = Vec::new();
+    let mut kept_atoms = 0usize;
+
+    let is_cif = cif_or_pdb_src.contains("_atom_site.");
+    if is_cif {
+        let mut cols: Vec<String> = Vec::new();
+        let mut in_atom_loop = false;
+        for line in cif_or_pdb_src.lines() {
+            let t = line.trim();
+            if t.starts_with("_ma_qa_metric_global.metric_value") {
+                // Omit uncropped global pLDDT header so cropped B_iso pLDDT is recomputed accurately
+                continue;
+            }
+            if t == "loop_" {
+                cols.clear();
+                in_atom_loop = false;
+                out_text.push_str(line);
+                out_text.push('\n');
+                continue;
+            }
+            if let Some(col) = t.strip_prefix("_atom_site.") {
+                cols.push(col.split_whitespace().next().unwrap_or("").to_string());
+                in_atom_loop = true;
+                out_text.push_str(line);
+                out_text.push('\n');
+                continue;
+            }
+            if in_atom_loop && (t.starts_with("ATOM ") || t.starts_with("HETATM ")) {
+                let toks: Vec<&str> = t.split_whitespace().collect();
+                if toks.len() < cols.len() {
+                    continue;
+                }
+                let col_idx = |name: &str| cols.iter().position(|c| c == name);
+                let get_tok = |name: &str| col_idx(name).map(|i| toks[i]).unwrap_or(".");
+                if let Some(m) = col_idx("pdbx_PDB_model_num") {
+                    if toks[m] != "1" && toks[m] != "." {
+                        continue;
+                    }
+                }
+                let comp = {
+                    let lc = get_tok("label_comp_id");
+                    if lc != "." && lc != "?" {
+                        lc
+                    } else {
+                        get_tok("auth_comp_id")
+                    }
+                };
+                let is_water = matches!(comp, "HOH" | "DOD" | "WAT");
+                let l_chain = get_tok("label_asym_id");
+                let a_chain = get_tok("auth_asym_id");
+                let canon_chain = if l_chain != "." && l_chain != "?" {
+                    l_chain
+                } else {
+                    a_chain
+                };
+                let l_seq = get_tok("label_seq_id").parse::<i32>().ok();
+                let a_seq = get_tok("auth_seq_id").parse::<i32>().ok();
+                let keep = !is_water && matches_range(l_chain, a_chain, l_seq, a_seq);
+
+                if t.starts_with("ATOM ") && !is_water {
+                    if let Some(sq) = l_seq.or(a_seq) {
+                        let key = (canon_chain.to_string(), sq);
+                        let poly_idx = if let Some(pos) = seen_poly_residues.iter().position(|x| *x == key) {
+                            pos
+                        } else {
+                            seen_poly_residues.push(key);
+                            seen_poly_residues.len() - 1
+                        };
+                        if keep && !kept_poly_indices.iter().any(|(i, _)| *i == poly_idx) {
+                            kept_poly_indices.push((poly_idx, canon_chain.to_string()));
+                        }
+                    }
+                }
+                if keep {
+                    kept_atoms += 1;
+                    out_text.push_str(line);
+                    out_text.push('\n');
+                }
+            } else {
+                if in_atom_loop && (t == "#" || t.starts_with('_')) {
+                    in_atom_loop = false;
+                }
+                out_text.push_str(line);
+                out_text.push('\n');
+            }
+        }
+    } else {
+        for line in cif_or_pdb_src.lines() {
+            if (line.starts_with("ATOM  ") || line.starts_with("HETATM")) && line.len() >= 54 {
+                let comp = line[17..20].trim().to_ascii_uppercase();
+                let is_water = matches!(comp.as_str(), "HOH" | "DOD" | "WAT");
+                let ch = line[21..22].trim();
+                let sq = line[22..26].trim().parse::<i32>().ok();
+                let keep = !is_water && matches_range(ch, ch, sq, sq);
+                if line.starts_with("ATOM  ") && !is_water {
+                    if let Some(s) = sq {
+                        let key = (ch.to_string(), s);
+                        let poly_idx = if let Some(pos) = seen_poly_residues.iter().position(|x| *x == key) {
+                            pos
+                        } else {
+                            seen_poly_residues.push(key);
+                            seen_poly_residues.len() - 1
+                        };
+                        if keep && !kept_poly_indices.iter().any(|(i, _)| *i == poly_idx) {
+                            kept_poly_indices.push((poly_idx, ch.to_string()));
+                        }
+                    }
+                }
+                if keep {
+                    kept_atoms += 1;
+                    out_text.push_str(line);
+                    out_text.push('\n');
+                }
+            } else {
+                out_text.push_str(line);
+                out_text.push('\n');
+            }
+        }
+    }
+
+    if kept_atoms == 0 {
+        return Err(format!(
+            "--crop '{}' matched 0 heavy atoms in structure",
+            crop_spec
+        ));
+    }
+
+    let cropped_pae_json = if let Some(raw_pae) = pae_json {
+        let parsed = AfJsonValue::parse(raw_pae)?;
+        let root = if let Some(arr) = parsed.as_arr() {
+            arr.first().ok_or("empty PAE JSON array")?
+        } else {
+            &parsed
+        };
+        if let Some(pae_arr) = root
+            .get("pae")
+            .or_else(|| root.get("predicted_aligned_error"))
+            .and_then(AfJsonValue::as_arr)
+        {
+            let n = pae_arr.len();
+            if !kept_poly_indices.is_empty() && kept_poly_indices.iter().all(|(i, _)| *i < n) {
+                let mut tc_js = Vec::with_capacity(kept_poly_indices.len());
+                let mut rows_js = Vec::with_capacity(kept_poly_indices.len());
+                for &(ri, ref ch) in &kept_poly_indices {
+                    tc_js.push(format!("\"{ch}\""));
+                    let row_arr = pae_arr[ri].as_arr().ok_or("PAE row is not an array")?;
+                    let mut cells = Vec::with_capacity(kept_poly_indices.len());
+                    for &(ci, _) in &kept_poly_indices {
+                        let v = row_arr
+                            .get(ci)
+                            .and_then(AfJsonValue::as_f64)
+                            .unwrap_or(30.0);
+                        cells.push(format!("{v:.2}"));
+                    }
+                    rows_js.push(format!("[{}]", cells.join(",")));
+                }
+                Some(format!(
+                    "{{\"token_chain_ids\":[{}],\"pae\":[{}]}}",
+                    tc_js.join(","),
+                    rows_js.join(",")
+                ))
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    Ok(CroppedBundleArtifacts {
+        normalized_crop_label: labels.join(","),
+        cropped_structure_text: out_text,
+        cropped_pae_json,
+        kept_residues: kept_poly_indices.len(),
+        total_residues_before_crop: seen_poly_residues.len(),
     })
 }
 

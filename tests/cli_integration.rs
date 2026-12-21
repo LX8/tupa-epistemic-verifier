@@ -1618,13 +1618,13 @@ fn test_tev_af3_kinome_afdb_v6_and_ipsae2_bundle_cli() {
             let v = if r == c {
                 0.2
             } else if r < 22 && c < 22 {
-                1.2
+                0.60
             } else if r >= 28 && c >= 28 {
-                1.3
+                0.65
             } else {
                 22.0
             };
-            cells.push(format!("{v:.1}"));
+            cells.push(format!("{v:.2}"));
         }
         rows2.push(format!("[{}]", cells.join(",")));
     }
@@ -1655,6 +1655,57 @@ fn test_tev_af3_kinome_afdb_v6_and_ipsae2_bundle_cli() {
         exp2_out.contains("Cys-protease triad A:CYS22-HIS31-ASN40 (3.30/2.85 A)"),
         "expected 3D Cys-His-Asn triad without false positive on disulfide CYS6/14, got: {}",
         exp2_out
+    );
+
+    // 5. `--crop D1` / `--crop A:29-50 --write-cropped <out.cif>` domain slicer + altLoc co-conformer hygiene
+    let cropped_out = dom2_dir.join("cropped_d2.cif");
+    let crop_cmd = Command::new(tev)
+        .args([
+            "explain",
+            dom2_cif.to_str().unwrap(),
+            "--crop",
+            "D2",
+            "--write-cropped",
+            cropped_out.to_str().unwrap(),
+            "-j",
+        ])
+        .output()
+        .expect("tev explain --crop D2");
+    let crop_stdout = String::from_utf8_lossy(&crop_cmd.stdout);
+    assert!(crop_cmd.status.success(), "--crop D2 failed: {}", crop_stdout);
+    assert!(
+        crop_stdout.contains("\"residuesInspected\":22")
+            && crop_stdout.contains("\"paeTokens\":22")
+            && crop_stdout.contains("\"cropApplied\":\"D2(A:29-50) (22/50 residues)\""),
+        "unexpected --crop D2 receipt: {}",
+        crop_stdout
+    );
+    assert!(cropped_out.exists(), "expected --write-cropped file to be created");
+
+    // Mutually exclusive crystallographic altLoc A vs altLoc B must NOT trigger false SILENT_3D_STERIC_CLASH
+    let altloc_cif = dom2_dir.join("altloc_clean.cif");
+    fs::write(
+        &altloc_cif,
+        "data_ALTLOC\nloop_\n_atom_site.group_PDB\n_atom_site.label_atom_id\n_atom_site.label_alt_id\n_atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n_atom_site.B_iso_or_equiv\n_atom_site.type_symbol\n_atom_site.pdbx_PDB_model_num\n\
+         ATOM CA  . LEU A 1 0.000 0.000 0.000 20.0 C 1\n\
+         ATOM CD1 A LEU A 1 1.500 0.000 0.000 20.0 C 1\n\
+         ATOM CD1 B LEU A 1 0.000 1.500 0.000 20.0 C 1\n\
+         ATOM CA  . TYR A 5 4.500 0.000 0.000 20.0 C 1\n\
+         ATOM OH  B TYR A 5 2.400 0.100 0.000 20.0 O 1\n\
+         HETATM O . HOH A 99 0.200 1.550 0.000 30.0 O 1\n#\n",
+    )
+    .unwrap();
+    let alt_ok = Command::new(tev)
+        .args(["explain", altloc_cif.to_str().unwrap(), "-j"])
+        .output()
+        .expect("altloc explain");
+    let alt_out = String::from_utf8_lossy(&alt_ok.stdout);
+    assert!(
+        alt_ok.status.success()
+            && alt_out.contains("\"nonbondedSevereClashes\":0")
+            && alt_out.contains("\"residuesInspected\":2"),
+        "expected altLoc A vs B + HOH to pass cleanly with 2 polymer residues, got: {}",
+        alt_out
     );
 
     let _ = fs::remove_dir_all(&dir);

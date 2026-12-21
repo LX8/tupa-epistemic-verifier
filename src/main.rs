@@ -23,7 +23,8 @@ use tupa_epistemic_verifier::{
     compare_model_vs_pdb_lddt_ca, compare_model_vs_pdb_lddt_ca_spatial,
     compare_nucleic_model_vs_ref, compute_lddt_ca_and_pairs_bruteforce,
     compute_symmetry_corrected_lddt_pli, compute_tm_score_and_rmsd_ca,
-    count_steric_clashes_ca_bruteforce, count_steric_clashes_ca_spatial, detect_planar_rings_5_6,
+    count_steric_clashes_ca_bruteforce, count_steric_clashes_ca_spatial,
+    crop_structure_and_pae_bundle, detect_planar_rings_5_6,
     detect_synthetic_citation_hallucination, electrostatic_esp_similarity,
     evaluate_zeta23_montgomery_taylor_bounds, fisher_rao_geodesic_rad, gaussian_shape_tanimoto,
     infer_covalent_bonds_cordero, inspect_mmcif_entities, jtms_grounded_closure,
@@ -525,7 +526,7 @@ fn print_help() {
     print_report_row("tev status [-j]                        Unified 10-engine, Lean & brief dashboard");
     print_report_row("tev check [-j]                         Full 10-engine, 214/214 self-test scorecard");
     print_report_row("tev af3 [file.cif|json] [-p pae.json]  AF3 v3.0.5, AFDB v6, AF-Kinome & ipSAE2");
-    print_report_row("tev explain <model.cif> [-j]           Full biology, pLDDT/PAE & 3D drug dossier");
+    print_report_row("tev explain <model.cif> [--crop D1]    Full biology, PAE domains & 3D drug dossier");
     print_report_row("tev pulse [-j]                         Universe, Biosphere, Health & Reasoning");
     print_report_row("tev ./my-lean-repo [-c Challenge.lean] Auto-detects folder -> Lean 4 project lock");
     print_report_row("tev Proof.lean [-s Statement.lean]     Auto-detects .lean  -> single-file audit");
@@ -541,7 +542,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier                              Run quick core epistemic health check");
     println!("  tupa-epistemic-verifier why [--json]                 Plain-English guide: why `tev` is good & how Tupã Science + Uirapuru work");
     println!("  tupa-epistemic-verifier status [--json]              Unified 10-engine, Lean & Uirapuru status dashboard");
-    println!("  tupa-epistemic-verifier audit-alphafold [model.cif|file.json] [--input <fold_input.json>] [--summary <summary.json>] [--pae <pae.json>] [--kinome <kinome.json>] [--afdb <meta.json>] [--commercial] [--json]");
+    println!("  tupa-epistemic-verifier audit-alphafold [model.cif|file.json] [--crop <D1|A:123-336>] [--write-cropped <out.cif>] [--input <fold_input.json>] [--summary <summary.json>] [--pae <pae.json>] [--kinome <kinome.json>] [--afdb <meta.json>] [--commercial] [--json]");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified] [--json]");
     println!("  tupa-epistemic-verifier audit-lean-project <dir> [--challenge <Challenge.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified] [--json]  Recursive anti-leanslop & Challenge.lean lock audit");
@@ -4790,6 +4791,8 @@ fn main() {
         let mut pae_path = flag_value(&args, "--pae").map(String::from);
         let mut kinome_path = flag_value(&args, "--kinome").map(String::from);
         let mut afdb_path = flag_value(&args, "--afdb").map(String::from);
+        let crop_spec = flag_value(&args, "--crop").map(String::from);
+        let write_cropped_path = flag_value(&args, "--write-cropped").map(String::from);
         let mut cif_path: Option<String> = None;
 
         // Collect first non-flag positional argument (if not consumed by a flag value)
@@ -4798,7 +4801,13 @@ fn main() {
             let tok = &args[i];
             if matches!(
                 tok.as_str(),
-                "--input" | "--summary" | "--pae" | "--kinome" | "--afdb"
+                "--input"
+                    | "--summary"
+                    | "--pae"
+                    | "--kinome"
+                    | "--afdb"
+                    | "--crop"
+                    | "--write-cropped"
             ) {
                 i += 2;
                 continue;
@@ -4984,12 +4993,46 @@ fn main() {
                 })
             })
         };
-        let cif_raw = read_opt(&cif_path);
+        let mut cif_raw = read_opt(&cif_path);
         let in_raw = read_opt(&input_path);
         let sum_raw = read_opt(&summary_path);
-        let pae_raw = read_opt(&pae_path);
+        let mut pae_raw = read_opt(&pae_path);
         let kin_raw = read_opt(&kinome_path);
         let afdb_raw = read_opt(&afdb_path);
+
+        let mut crop_summary_label: Option<String> = None;
+        let mut cropped_written_to: Option<String> = None;
+        if let Some(ref cspec) = crop_spec {
+            let Some(ref raw_struct) = cif_raw else {
+                eprintln!("error: --crop requires a 3D .cif/.mmcif/.pdb structure file");
+                std::process::exit(2);
+            };
+            let cropped = match crop_structure_and_pae_bundle(raw_struct, pae_raw.as_deref(), cspec)
+            {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("error: structure/PAE crop failed: {}", e);
+                    std::process::exit(2);
+                }
+            };
+            if let Some(ref out_p) = write_cropped_path {
+                if let Err(e) = fs::write(out_p, &cropped.cropped_structure_text) {
+                    eprintln!("error: failed to write cropped structure '{}': {}", out_p, e);
+                    std::process::exit(1);
+                }
+                cropped_written_to = Some(out_p.clone());
+            }
+            crop_summary_label = Some(format!(
+                "{} ({}/{} residues)",
+                cropped.normalized_crop_label,
+                cropped.kept_residues,
+                cropped.total_residues_before_crop
+            ));
+            cif_raw = Some(cropped.cropped_structure_text);
+            if cropped.cropped_pae_json.is_some() {
+                pae_raw = cropped.cropped_pae_json;
+            }
+        }
 
         let rep = match audit_af3_structure_bundle(
             cif_raw.as_deref(),
@@ -5161,11 +5204,13 @@ fn main() {
                 .collect();
 
             println!(
-                "{{\"ok\":{},\"schema\":\"TupaAlphaFoldBundleReceiptV1\",\"passed\":{},\"atomsInspected\":{},\"residuesInspected\":{},\"entryId\":{},\"uniprotAccession\":{},\"uniprotId\":{},\"gene\":{},\"proteinDescription\":{},\"organism\":{},\"taxId\":{},\"isUniProtReviewed\":{},\"afdbVersion\":{},\"globalPlddt\":{},\"plddtVeryHighFrac\":{},\"plddtConfidentFrac\":{},\"plddtLowFrac\":{},\"plddtVeryLowFrac\":{},\"paeTokens\":{},\"meanPaeAngstrom\":{},\"paeLt5aFrac\":{},\"paeRigidDomains\":[{}],\"disulfideBonds\":[{}],\"catalyticMotifs3d\":[{}],\"autoSiblingsLoaded\":[{}],\"declaredCovalentBonds\":{},\"verifiedCovalentBonds\":{},\"covalentBondsIntactOk\":{},\"nonbondedSevereClashes\":{},\"silentClashFreeOk\":{},\"inputOk\":{},\"summaryOk\":{},\"paeIpsaeOk\":{},\"kinomeOk\":{},\"afdbV6Ok\":{},\"bestIpsaeMin\":{},\"expectedRankingScore\":{},\"biophysicsDossier\":{},\"findings\":[{}],\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                "{{\"ok\":{},\"schema\":\"TupaAlphaFoldBundleReceiptV1\",\"passed\":{},\"atomsInspected\":{},\"residuesInspected\":{},\"cropApplied\":{},\"croppedOutputWritten\":{},\"entryId\":{},\"uniprotAccession\":{},\"uniprotId\":{},\"gene\":{},\"proteinDescription\":{},\"organism\":{},\"taxId\":{},\"isUniProtReviewed\":{},\"afdbVersion\":{},\"globalPlddt\":{},\"plddtVeryHighFrac\":{},\"plddtConfidentFrac\":{},\"plddtLowFrac\":{},\"plddtVeryLowFrac\":{},\"paeTokens\":{},\"meanPaeAngstrom\":{},\"paeLt5aFrac\":{},\"paeRigidDomains\":[{}],\"disulfideBonds\":[{}],\"catalyticMotifs3d\":[{}],\"autoSiblingsLoaded\":[{}],\"declaredCovalentBonds\":{},\"verifiedCovalentBonds\":{},\"covalentBondsIntactOk\":{},\"nonbondedSevereClashes\":{},\"silentClashFreeOk\":{},\"inputOk\":{},\"summaryOk\":{},\"paeIpsaeOk\":{},\"kinomeOk\":{},\"afdbV6Ok\":{},\"bestIpsaeMin\":{},\"expectedRankingScore\":{},\"biophysicsDossier\":{},\"findings\":[{}],\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
                 rep.passed,
                 rep.passed,
                 rep.atoms_inspected,
                 rep.residue_count,
+                opt_str_js(&crop_summary_label),
+                opt_str_js(&cropped_written_to),
                 opt_str_js(&rep.entry_id),
                 opt_str_js(&rep.uniprot_accession),
                 opt_str_js(&rep.uniprot_id),
@@ -5235,6 +5280,19 @@ fn main() {
             );
             if !auto_siblings_loaded.is_empty() {
                 print_report_kv("Auto-Loaded Files", &auto_siblings_loaded.join(", "));
+            }
+            if let Some(ref csum) = crop_summary_label {
+                let c_line = match &cropped_written_to {
+                    Some(wp) => {
+                        let bname = std::path::Path::new(wp)
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or(wp.as_str());
+                        format!("{} · exported to {}", csum, bname)
+                    }
+                    None => csum.clone(),
+                };
+                print_report_kv("Active Domain Crop", &c_line);
             }
             print_report_kv(
                 "Scores & Digital Seal",
