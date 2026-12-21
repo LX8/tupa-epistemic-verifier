@@ -1,22 +1,24 @@
 # Usage & API Guide (`tev` / `tupa-epistemic-verifier v0.20.0`)
 
-`tupa-epistemic-verifier` (short 3-letter binary: **`tev`**) builds cleanly with zero external crates (`[dependencies]` is empty, `0` `unsafe`) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (`43/43` stable `extern "C"` WebAssembly exports), ships a reusable GitHub Action ([`action.yml`](../action.yml)), a 6-language 8-tab offline Science & Mother-Tongue PWA (`tev pwa`), and a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `235/235` kernel-checked theorems across `9` modules, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`). For a side-by-side comparison with Lean 4, see [TUPA_VS_LEAN4.md](./TUPA_VS_LEAN4.md).
+`tupa-epistemic-verifier` (short 3-letter binary: **`tev`**) builds cleanly with zero external crates (`[dependencies]` is empty, `0` `unsafe`) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (`46/46` stable `extern "C"` WebAssembly exports, `<400 KiB` gzipped via `--profile wasm-release`), ships a reusable GitHub Action ([`action.yml`](../action.yml)), a 6-language 8-tab offline Science & Mother-Tongue PWA (`tev pwa`), an Open Tropical University Kit (`tev ntd --export-kit`), and a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `240/240` kernel-checked theorems across `9` modules, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`). For a side-by-side comparison with Lean 4, see [TUPA_VS_LEAN4.md](./TUPA_VS_LEAN4.md).
 
 ## 1. Everyday Short Commands (`tev`) & Full CLI Quickstart
 
 ```bash
-# Run full deterministic release test suite (74/74 unit + WASM + CLI + Lean Lake receipt tests)
+# Run full deterministic release test suite (75/75 unit + WASM + CLI + Lean Lake receipt tests)
 cargo test --release
 
 # Plain-English tour, Contraponto emblem & unified executive dashboard
 tev why                                         # why `tev` is trusted & how Tupã Science + Uirapuru work
-tev status --json                               # unified 17-engine, 235-theorem Lean & brief dashboard
+tev status --json                               # unified 18-engine, 240-theorem Lean & brief dashboard
 
-# Run the 17-engine adversarial meta-verifier (318/318 mutants killed, S_Mayo = 1.0000)
+# Run the 18-engine adversarial meta-verifier (334/334 mutants killed, S_Mayo = 1.0000)
 tev check --json                                # alias for `tupa-epistemic-verifier verify-verifiers --json`
 
-# All 27 Knowledge Disciplines (0 out-of-scope), Civic/Tutor, Agro-CRISPR, De-Biasing, EW4All, Bioacoustics & PWA
+# All 27 Knowledge Disciplines (0 out-of-scope), NTDs, Civic/Tutor, Agro-CRISPR, De-Biasing, EW4All, Bioacoustics & PWA
 tev knowledge --json                            # 27/27 disciplines in-scope + PAD + Contraponto/Euclid + CARE
+tev ntd [assay.json] --json                     # NTD drug-resistance ddG (Boltzmann IC50) & Global-South CRISPR guide
+tev ntd --export-kit ./tropical-uni-kit         # USB-ready Open Tropical University NTD & 6-language PWA kit
 tev civic [record.json] --json                  # Civic MES budgeting (EJR-1), archival/creator seal & SLM tutor
 tev tutor [lesson.json] --json                  # UNESCO offline SLM rational math, stoichiometry & SI dims check
 tev archive [record.json] --json                # Leiden [...] lacuna, radiocarbon interval & creator consent
@@ -45,7 +47,7 @@ tev ./my-proof -c ./my-proof/Challenge.lean -j  # locks solution signatures agai
 tev earth -j                                    # alias for `prove-humanity --json`
 cargo run --release -- export-lean-humanity lean/HumanityEnvironmentInvariants.lean
 
-# Machine-check all 235/235 zero-Mathlib Lean 4.34.1 theorems offline (< 15 s, zero Mathlib download)
+# Machine-check all 240/240 zero-Mathlib Lean 4.34.1 theorems offline (< 15 s, zero Mathlib download)
 (cd lean && lake build)
 
 # Run 6-category exact-i128 Tupã Family findings suite, K12 mesh & Uirapuru publicity gates

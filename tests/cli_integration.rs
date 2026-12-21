@@ -1266,13 +1266,13 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let help_out = String::from_utf8_lossy(&help.stdout);
     assert!(help_out.contains("tev check"), "got: {}", help_out);
 
-    // 2. `tev check -j` == `verify-verifiers --json` (17/17 engines, 318/318 mutants)
+    // 2. `tev check -j` == `verify-verifiers --json` (18/18 engines, 334/334 mutants)
     let chk = Command::new(tev).args(["check", "-j"]).output().expect("tev check -j");
     assert!(chk.status.success(), "tev check -j failed: {}", String::from_utf8_lossy(&chk.stderr));
     let chk_out = String::from_utf8_lossy(&chk.stdout);
     assert!(chk_out.contains("\"allVerifiersOk\":true"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"verifiersPassed\":17"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"mutantsKilled\":318"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"verifiersPassed\":18"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"mutantsKilled\":334"), "got: {}", chk_out);
 
     // 3. `tev earth -j` == `prove-humanity --json`
     let earth = Command::new(tev).args(["earth", "-j"]).output().expect("tev earth -j");
@@ -1341,7 +1341,7 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let st = Command::new(tev).args(["status", "-j"]).output().expect("tev status -j");
     assert!(st.status.success(), "tev status -j failed: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("\"enginesPassed\":17") && st_out.contains("\"mutantsKilled\":318"), "got: {}", st_out);
+    assert!(st_out.contains("\"enginesPassed\":18") && st_out.contains("\"mutantsKilled\":334"), "got: {}", st_out);
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -1359,7 +1359,7 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(why_out.contains("▀█▄▄  ▄██▀▀"), "missing Contraponto central waist: {}", why_out);
     assert!(why_out.contains("5 REASONS PEOPLE TRUST & ENJOY USING `tev`"), "got: {}", why_out);
     assert!(why_out.contains("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER"), "got: {}", why_out);
-    assert!(why_out.contains("318/318 Fake Cheats Caught"), "got: {}", why_out);
+    assert!(why_out.contains("334/334 Fake Cheats Caught"), "got: {}", why_out);
     assert!(!why_out.contains('…'), "unexpected truncation in tev why:\n{}", why_out);
 
     // 2. `--no-banner` suppresses the Contraponto ASCII emblem cleanly while keeping the report card
@@ -1379,10 +1379,10 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(wj_out.trim_start().starts_with('{'), "JSON polluted by banner: {}", wj_out);
     assert!(wj_out.contains("\"schema\":\"TupaWhyGoodAndSynergyV1\""), "got: {}", wj_out);
     assert!(wj_out.contains("\"brandEmblem\":\"Contraponto-180deg-Mobius\""), "got: {}", wj_out);
-    assert!(wj_out.contains("\"enginesPassed\":17"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"mutantsKilled\":318"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"wasmExports\":43"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"lean4ZeroMathlibTheorems\":235"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"enginesPassed\":18"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"mutantsKilled\":334"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"wasmExports\":46"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"lean4ZeroMathlibTheorems\":240"), "got: {}", wj_out);
     assert!(wj_out.contains("\"externalCrates\":0"), "got: {}", wj_out);
     assert!(wj_out.contains("\"peacefulOnly\":true"), "got: {}", wj_out);
 }
@@ -1833,7 +1833,7 @@ fn test_cli_bioacoustics_wav_autodetect_and_offline_6lang_pwa_export() {
     let pwa_txt = String::from_utf8_lossy(&pwa_cmd.stdout);
     assert!(pwa_cmd.status.success(), "tev pwa failed:\n{}", pwa_txt);
     assert!(
-        pwa_txt.contains("10/10 traps (S_Mayo=1.0000)")
+        pwa_txt.contains("11/11 traps (S_Mayo=1.0000)")
             && pwa_txt.contains("Nheengatu/Tupi-Guarani")
             && !pwa_txt.contains('…'),
         "unexpected tev pwa output:\n{}",
@@ -1976,6 +1976,49 @@ fn test_cli_bioacoustics_wav_autodetect_and_offline_6lang_pwa_export() {
         .expect("tev archive smoothed");
     assert_eq!(bad_arch_cmd.status.code(), Some(2), "smoothed/unconsented archive must exit 2");
     assert!(String::from_utf8_lossy(&bad_arch_cmd.stdout).contains("REJECTED_ARCHIVE_OR_CREATOR_SOVEREIGNTY_BREACH"));
+
+    // 8. Neglected-Disease Drug-Resistance ddG, CRISPR Guide Conservation & Open Tropical University Kit (`tev ntd`)
+    let ntd_cmd = Command::new(tev)
+        .args(["ntd", "--no-color"])
+        .output()
+        .expect("tev ntd");
+    let ntd_txt = String::from_utf8_lossy(&ntd_cmd.stdout);
+    assert!(ntd_cmd.status.success(), "tev ntd failed:\n{}", ntd_txt);
+    assert!(
+        ntd_txt.contains("15/15 traps") && !ntd_txt.contains('…'),
+        "unexpected tev ntd output:\n{}",
+        ntd_txt
+    );
+
+    let kit_dir = dir.join("open_tropical_university_kit");
+    let kit_cmd = Command::new(tev)
+        .args(["ntd", "--export-kit", kit_dir.to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev ntd --export-kit");
+    let kit_out = String::from_utf8_lossy(&kit_cmd.stdout);
+    assert!(kit_cmd.status.success(), "kit export failed: {}", kit_out);
+    assert!(kit_out.contains("Lx8OpenTropicalUniversityKitExportReceiptV1"));
+    assert!(kit_dir.join("kit_manifest.json").exists());
+    assert!(kit_dir.join("sample_pf_dhfr_s108n.json").exists());
+    assert!(kit_dir.join("pwa/index.html").exists());
+
+    // Verify exported Malaria S108N sample assay passes cleanly via `tev ntd <file.json>`
+    let ok_assay = Command::new(tev)
+        .args(["ntd", kit_dir.join("sample_pf_dhfr_s108n.json").to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev ntd sample_pf_dhfr_s108n.json");
+    assert!(ok_assay.status.success(), "sample Malaria assay failed: {}", String::from_utf8_lossy(&ok_assay.stdout));
+    assert!(String::from_utf8_lossy(&ok_assay.stdout).contains("NTD_RESISTANCE_AND_CRISPR_GUIDE_VERIFIED"));
+
+    // Verify melted enzyme assay fails closed with exit 2
+    let melted_assay = dir.join("melted_enzyme.json");
+    fs::write(&melted_assay, r#"{"assayLabel":"melted","ddgFoldPrimaryKcal":6.5,"ddgFoldCompensatoryKcal":0.0}"#).unwrap();
+    let bad_ntd = Command::new(tev)
+        .args(["ntd", melted_assay.to_str().unwrap(), "-j"])
+        .output()
+        .expect("tev ntd melted");
+    assert_eq!(bad_ntd.status.code(), Some(2), "melted enzyme must exit 2");
+    assert!(String::from_utf8_lossy(&bad_ntd.stdout).contains("NON_VIABLE_DESTABILIZED_OR_DEAD_ENZYME"));
 
     let _ = fs::remove_dir_all(&dir);
 }

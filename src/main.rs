@@ -16,7 +16,8 @@ use tupa_epistemic_verifier::{
     audit_lean4_project_dir, audit_lean4_statement_surface, audit_macromolecular_assembly, audit_membrane_topology,
     audit_pad_medicine_screening, audit_physics_2026_breakthroughs,
     audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
-    audit_mmcif_shard_stream_parallel, audit_nucleic_backbone, audit_peptide_omega_and_bonds,
+    audit_mmcif_shard_stream_parallel, audit_ntd_resistance_and_crispr, audit_nucleic_backbone,
+    audit_peptide_omega_and_bonds,
     audit_posebusters_validity, audit_ppi_biophysics, audit_protein_allostery, audit_protein_anm,
     audit_protein_backbone, audit_protein_batch_parallel,
     audit_protein_electrostatics, audit_protein_stability,
@@ -30,7 +31,8 @@ use tupa_epistemic_verifier::{
     count_steric_clashes_ca_bruteforce, count_steric_clashes_ca_spatial,
     crop_structure_and_pae_bundle, detect_planar_rings_5_6,
     detect_synthetic_citation_hallucination, electrostatic_esp_similarity,
-    evaluate_zeta23_montgomery_taylor_bounds, fisher_rao_geodesic_rad, gaussian_shape_tanimoto,
+    evaluate_zeta23_montgomery_taylor_bounds, export_open_tropical_university_kit,
+    fisher_rao_geodesic_rad, gaussian_shape_tanimoto,
     infer_covalent_bonds_cordero, inspect_mmcif_entities, jtms_grounded_closure,
     list_mmcif_polymer_chains, parse_mmcif_backbone_chain, parse_mmcif_chain_heavy_residues,
     parse_mmcif_hetatm_ligand_named, parse_mmcif_nucleic_chain, parse_mutation_spec, parse_residue_endpoint,
@@ -44,7 +46,8 @@ use tupa_epistemic_verifier::{
     run_cmi_fidelity_severe_testing_battery, run_electrostatics_severe_testing_battery,
     run_ew4all_severe_testing_battery, run_gnm_dynamics_severe_testing_battery, run_hbond_and_sasa_severe_testing_battery,
     run_ligand_severe_testing_battery, run_membrane_severe_testing_battery,
-    run_multimer_interface_severe_testing_battery, run_nucleic_acid_severe_testing_battery,
+    run_multimer_interface_severe_testing_battery, run_ntd_resistance_severe_testing_battery,
+    run_nucleic_acid_severe_testing_battery,
     run_offline_pwa_severe_testing_battery, run_parallel_stream_severe_testing_battery,
     run_pdb_and_ensemble_severe_testing_battery, run_peptide_omega_and_assembly_shard_battery,
     run_plif_and_covalent_severe_testing_battery, run_ppi_biophysics_severe_testing_battery, run_protein_severe_testing_battery,
@@ -54,7 +57,7 @@ use tupa_epistemic_verifier::{
     sqrt_jensen_shannon_metric, statement_surface_passes_static_gate, tsallis_proper_score_bits,
     validate_orcid_iso7064, vovk_ctw_compress_rate_bpb, AgroCrisprFieldSpec, BatchPairJob,
     BioacousticEdgeContext, CareNagoyaProvenanceSpec, CivicArchiveTutorSpec, Ew4AllEdgeTelemetry,
-    JtmsJustification, LeanSourceStaticScan, PadMedicineSample,
+    JtmsJustification, LeanSourceStaticScan, NtdResistanceSpec, PadMedicineSample,
     EMBEDDED_PWA_INDEX_HTML, EMBEDDED_PWA_MANIFEST_JSON, EMBEDDED_PWA_SW_JS,
 };
 
@@ -117,8 +120,8 @@ fn print_contraponto_banner(tagline: &str) {
         tagline.to_string(),
         "───────────────────────────────────────────────────────".to_string(),
         "[PASS] 100% Offline · 0 External Crates · Pure std Rust".to_string(),
-        "17/17 Self-Tested Engines · 318/318 Fake Cheats Caught".to_string(),
-        "235 Lean 4.34.1 Proofs · De-Biased & Peaceful Science".to_string(),
+        "18/18 Self-Tested Engines · 334/334 Fake Cheats Caught".to_string(),
+        "240 Lean 4.34.1 Proofs · De-Biased & Peaceful Science".to_string(),
     ];
     let bar = "═".repeat(REPORT_INNER_W + 2);
     print_box_frame_line(&format!("╔{}╗", bar));
@@ -425,6 +428,7 @@ fn is_known_canonical_command(cmd: &str) -> bool {
             | "audit-civic"
             | "audit-ew4all"
             | "audit-knowledge"
+            | "audit-ntd"
             | "audit-physics-2026"
             | "audit-publicity-brief"
             | "audit-pwa"
@@ -530,6 +534,7 @@ fn normalize_cli_args(raw: Vec<String>) -> Vec<String> {
         "agro" | "crispr" | "nh3" | "aflatoxin" | "grain" => Some("audit-agro"),
         "civic" | "mes" | "budget" | "tutor" | "archive" | "archive-seal" | "creator"
         | "creator-seal" | "school" => Some("audit-civic"),
+        "ntd" | "resist" | "resistance" | "dndi" | "tropical-kit" | "guide" => Some("audit-ntd"),
         "af3" | "alphafold" | "af" | "kinome" | "ipsae" | "cofold" | "explain" | "dossier" => {
             Some("audit-alphafold")
         }
@@ -567,8 +572,9 @@ fn print_help() {
     );
     print_report_section("1. EVERYDAY SHORT COMMANDS (`tev` — AUTO-DETECTS FILES & FOLDERS)");
     print_report_row("tev why [-j]                           Why this software is good + Tupã × Uirapuru");
-    print_report_row("tev status [-j]                        Unified 17-engine, Lean & brief dashboard");
-    print_report_row("tev check [-j]                         Full 17-engine, 318/318 self-test scorecard");
+    print_report_row("tev status [-j]                        Unified 18-engine, Lean & brief dashboard");
+    print_report_row("tev check [-j]                         Full 18-engine, 334/334 self-test scorecard");
+    print_report_row("tev ntd [assay.json | --export-kit d]  NTD ddG resistance, CRISPR guide & uni kit");
     print_report_row("tev civic|tutor|archive [file.json]    MES budget, archive/creator & SLM tutor");
     print_report_row("tev agro [field.json] [-j]             Cold-chain-free CRISPR, Aflatoxin & NH3");
     print_report_row("tev bias [study.json] [-j]             6-pillar scientific & clinical bias audit");
@@ -593,7 +599,7 @@ fn print_help() {
     println!("Full Canonical Commands (both `tev` and `tupa-epistemic-verifier` work identically):");
     println!("  tupa-epistemic-verifier                              Run quick core epistemic health check");
     println!("  tupa-epistemic-verifier why [--json]                 Plain-English guide: why `tev` is good & how Tupã Science + Uirapuru work");
-    println!("  tupa-epistemic-verifier status [--json]              Unified 17-engine, Lean & Uirapuru status dashboard");
+    println!("  tupa-epistemic-verifier status [--json]              Unified 18-engine, Lean & Uirapuru status dashboard");
     println!("  tupa-epistemic-verifier audit-alphafold [model.cif|file.json] [--crop <D1|A:123-336>] [--write-cropped <out.cif>] [--input <fold_input.json>] [--summary <summary.json>] [--pae <pae.json>] [--kinome <kinome.json>] [--afdb <meta.json>] [--commercial] [--json]");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified] [--json]");
@@ -605,7 +611,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier prove-findings [--json]      Exact-i128 6-category Tupã Family proof suite with fail-closed negative controls");
     println!("  tupa-epistemic-verifier prove-humanity [--json]      Exact-i128 18-invariant Humanity & Environment proof suite + Lean 4.34.1 static audit");
     println!("  tupa-epistemic-verifier export-lean-humanity <file>  Export pure Lean 4.34.1 HumanityEnvironmentInvariants.lean (0 sorry, 0 axiom, zero Mathlib)");
-    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 17 verifier engines (318/318 mutants, S_Mayo=1.0000)");
+    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 18 verifier engines (334/334 mutants, S_Mayo=1.0000)");
     println!("  tupa-epistemic-verifier audit-physics-2026 [--json]  Exact-i128 2026 Universe, Biosphere, Health & Reasoning audit (6 pillars, 18/18 mutants)");
     println!("  tupa-epistemic-verifier audit-knowledge [pad.json] [--json]  27-discipline Zero-Out-Of-Scope atlas or local PAD medicine card verifier (20/20 traps)");
     println!("  tupa-epistemic-verifier audit-bioacoustics [file.wav] [--zone <id>] [--json]  Offline Uirapuru rainforest NDSI/H/ACI, 2-stroke chainsaw comb, wildfire 3f+1 BFT & zero-GPS-leak verifier (12/12 traps)");
@@ -614,6 +620,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier audit-ew4all [telemetry.json] [--json]  WMO EW4All 3f+1 tailings-dam, ACI flash-flood & NRW water-grid verifier (14/14 traps)");
     println!("  tupa-epistemic-verifier audit-agro [field.json] [--json]     Cold-chain-free CRISPR, Aflatoxin B1 grain storage & solar green NH3 verifier (14/14 traps)");
     println!("  tupa-epistemic-verifier audit-civic [record.json] [--json]   Civic MES participatory budgeting, archival/creator seal & UNESCO SLM-tutor verifier (16/16 traps)");
+    println!("  tupa-epistemic-verifier audit-ntd [assay.json] [--export-kit <dir>] [--json]  Neglected-disease drug-resistance ddG, Global-South CRISPR guide & Open Tropical University Kit (15/15 traps)");
     println!("  tupa-epistemic-verifier audit-family-mesh [path] [--json]      Audit K12 Tupã Family mesh invariants, Vovk weights & zero-PII locks");
     println!("  tupa-epistemic-verifier audit-publicity-brief [path] [--json]  Audit Uirapuru publicity brief & campaigns for Lx8 Labs brand & epistemic locks");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
@@ -4760,7 +4767,7 @@ fn main() {
             let bar = report_progress_bar(meta.mutants_killed, meta.mutants_total, 18);
             print_report_top(
                 &format!("TUPÃ EPISTEMIC VERIFIER v{} · UNIFIED SYSTEM & SCIENCE STATUS", VERSION),
-                "Lx8 Labs (`tev status`) · 17 Engines · All Knowledge, Civic & Biosphere",
+                "Lx8 Labs (`tev status`) · 18 Engines · All Knowledge, NTDs & Biosphere",
             );
             print_report_kv(
                 "System Health",
@@ -4791,8 +4798,8 @@ fn main() {
                 &format!("sha256:{} · {:.0} ms (100% offline)", &meta.meta_receipt_sha256[..16], elapsed_ms),
             );
             print_report_section("NEXT QUICK COMMANDS");
-            print_report_row("tev af3      AF3 v3.0.5 / Kinome / ipSAE2 | tev check    Full 17-engine scorecard");
-            print_report_row("tev civic    MES budget, archive & tutor  | tev agro     CRISPR, grain & NH3");
+            print_report_row("tev af3      AF3 v3.0.5 / Kinome / ipSAE2 | tev check    Full 18-engine scorecard");
+            print_report_row("tev ntd      NTD ddG resist & CRISPR guide| tev civic    MES budget, arch & tutor");
             print_report_bottom();
         }
         if !all_ok {
@@ -4807,7 +4814,7 @@ fn main() {
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
         if json_out {
             println!(
-                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":43,\"lean4ZeroMathlibTheorems\":235,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Tupa Science discovers & routes via Pearl Causal-DAG + Josang (b,d,u,a) + Bayes-UCB\",\"2. tev attacks proofs, 3D molecules & all 27 disciplines offline with 318 planted cheats, de-biasing, EW4All, Agro-CRISPR & Civic/Tutor guards\",\"3. Uirapuru enforces Biosphere Cert #144 & Wave DN claim-quality before human storytelling\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":46,\"lean4ZeroMathlibTheorems\":240,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Tupa Science discovers & routes via Pearl Causal-DAG + Josang (b,d,u,a) + Bayes-UCB\",\"2. tev attacks proofs, 3D molecules & all 27 disciplines offline with 334 planted cheats, NTD ddG/CRISPR, de-biasing, EW4All, Agro & Civic/Tutor guards\",\"3. Uirapuru enforces Biosphere Cert #144 & Wave DN claim-quality before human storytelling\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
                 meta.all_verifiers_ok,
                 VERSION,
                 meta.verifiers_passed,
@@ -4844,26 +4851,26 @@ fn main() {
                 &meta.meta_receipt_sha256[..12]
             ));
             print_report_wrapped(
-                "4. Zero Dependency Bloat — Built to Last Decades: `[dependencies]` is completely empty (100% pure Rust stdlib, 0 `unsafe`, 43 browser WebAssembly exports) — immune to npm/crate supply-chain attacks and bit-rot.",
+                "4. Zero Dependency Bloat — Built to Last Decades: `[dependencies]` is completely empty (100% pure Rust stdlib, 0 `unsafe`, 46 browser WebAssembly exports, <400 KiB gzip WASM) — immune to crate/npm supply-chain attacks.",
             );
             print_report_wrapped(
-                "5. De-Biased, Life-Saving & Strictly Peaceful: 6-pillar bias guard, WMO EW4All 3f+1 dam/flood/water guard, cold-chain-free CRISPR/Aflatoxin/solar NH3 guard, Civic MES budgeting + archival/creator seal + UNESCO SLM-tutor guard, 8-tab 6-language offline PWA, CARE/Nagoya RO-Crate seals, and 235 Lean 4.34.1 theorems.",
+                "5. De-Biased, Life-Saving & Strictly Peaceful: NTD drug-resistance ddG & Global-South CRISPR guide guard, 6-pillar bias guard, WMO EW4All 3f+1 dam/flood/water guard, Agro-CRISPR/NH3, Civic MES + SLM-tutor, 8-tab 6-language offline PWA, CARE/Nagoya RO-Crate seals, and 240 Lean 4.34.1 theorems.",
             );
             print_report_section("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER");
             print_report_wrapped(
                 "* Stage 1 — Tupã Science (Discovery + Causal GPS): Models real human & planetary problems (76-card open-cures corpus, 141+ exact-i128 certs) guided by Uirapuru's Pearl Causal-DAG, Josang (b,d,u,a) uncertainty & Bayes-UCB.",
             );
             print_report_wrapped(
-                "* Stage 2 — `tev` (The Honest Referee): Tries to break every theorem, 3D/AlphaFold molecule, rainforest audio, dam/flood telemetry, CRISPR/grain record, civic budget/tutor lesson & 27-discipline claim with 318 cheats while locking humility (0/6 CMI, 0/155 open-Q, 0.5/11 freeze).",
+                "* Stage 2 — `tev` (The Honest Referee): Tries to break every theorem, 3D/AlphaFold molecule, NTD resistance assay, rainforest audio, dam/flood telemetry, CRISPR/grain record, civic budget/tutor lesson & 27-discipline claim with 334 cheats while locking humility (0/6 CMI, 0/155 open-Q, 0.5/11 freeze).",
             );
             print_report_wrapped(
                 "* Stage 3 — Uirapuru (Clear Storyteller & Claim Guard): Translates raw SHA-256 receipts into accessible Contraponto stories while enforcing Biosphere Cert #144, Wave DN claim-quality & `outbound=false` human sign-off.",
             );
             print_report_section("TRY 4 FUN 30-SECOND EXPERIMENTS RIGHT NOW");
-            print_report_row("tev check      Watch `tev` catch 318/318 planted cheats across 17 engines");
+            print_report_row("tev check      Watch `tev` catch 334/334 planted cheats across 18 engines");
+            print_report_row("tev ntd        Test DNDi Malaria S108N resistance ddG & CRISPR guide");
             print_report_row("tev civic      Test MES minority budgeting, archive seal & SLM school tutor");
-            print_report_row("tev agro       Test lyophilized CRISPR, Aflatoxin B1 & solar green NH3");
-            print_report_row("tev ./lean     Scan 235 Lean 4.34.1 theorems for hidden AI shortcuts");
+            print_report_row("tev ./lean     Scan 240 Lean 4.34.1 theorems for hidden AI shortcuts");
             print_report_bottom();
         }
         if !meta.all_verifiers_ok {
@@ -6919,6 +6926,186 @@ fn main() {
         return;
     }
 
+    if args.len() >= 2 && args[1] == "audit-ntd" {
+        let json_out = has_flag(&args, "--json");
+        let export_dir = flag_value(&args, "--export-kit");
+
+        if let Some(kit_dir) = export_dir {
+            let bundle_sha = match export_open_tropical_university_kit(std::path::Path::new(kit_dir)) {
+                Ok(h) => h,
+                Err(e) => {
+                    eprintln!("error: failed to export Open Tropical University Kit to '{}': {}", kit_dir, e);
+                    std::process::exit(1);
+                }
+            };
+            let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+            if json_out {
+                println!(
+                    "{{\"ok\":true,\"schema\":\"Lx8OpenTropicalUniversityKitExportReceiptV1\",\"exportDir\":\"{}\",\"bundleSha256\":\"{}\",\"offlineZeroCloud\":true,\"elapsedMs\":{:.3}}}",
+                    json_escape(kit_dir),
+                    bundle_sha,
+                    elapsed_ms
+                );
+            } else {
+                print_contraponto_banner("Open Tropical University NTD Teaching & Screening Kit");
+                print_report_top(
+                    &format!("TUPÃ EPISTEMIC VERIFIER v{} · OPEN TROPICAL UNIVERSITY KIT", VERSION),
+                    "6/6 DNDi Targets · Offline 6-Language 8-Tab PWA · Zero Cloud · GPL-3.0",
+                );
+                print_report_kv("Export Directory", kit_dir);
+                print_report_kv("Bundle SHA-256", &bundle_sha);
+                print_report_kv("Included Files", "README.md, kit_manifest.json, Malaria/TB JSONs & pwa/");
+                print_report_bottom();
+            }
+            return;
+        }
+
+        let file_arg: Option<&str> = args
+            .iter()
+            .skip(2)
+            .find(|a| !a.starts_with('-'))
+            .map(String::as_str);
+
+        if let Some(assay_path) = file_arg {
+            let raw = match fs::read_to_string(assay_path) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("error: failed to read NTD assay JSON '{}': {}", assay_path, e);
+                    std::process::exit(1);
+                }
+            };
+            let spec = match NtdResistanceSpec::from_json_str(&raw) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("error: invalid NTD assay JSON '{}': {}", assay_path, e);
+                    std::process::exit(1);
+                }
+            };
+            let rep = audit_ntd_resistance_and_crispr(&spec);
+            let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+            let digest = sha256_hex(raw.as_bytes());
+            if json_out {
+                let f_js: Vec<String> = rep.findings.iter().map(|f| format!("\"{}\"", json_escape(f))).collect();
+                let fc_js = if rep.exact_boltzmann_ic50_fold_change.is_finite() {
+                    format!("{:.3}", rep.exact_boltzmann_ic50_fold_change)
+                } else {
+                    "null".to_string()
+                };
+                let gc_js = if rep.guide_gc_pct.is_finite() {
+                    format!("{:.2}", rep.guide_gc_pct)
+                } else {
+                    "null".to_string()
+                };
+                println!(
+                    "{{\"ok\":{},\"schema\":\"TupaNtdResistanceAssayReceiptV1\",\"assayLabel\":\"{}\",\"status\":\"{}\",\"passed\":{},\"exactBoltzmannIc50FoldChange\":{},\"netDdgFoldKcal\":{:.3},\"boltzmannThermodynamicsOk\":{},\"stabilityViabilityOk\":{},\"guideGcPct\":{},\"globalSouthLineageCoveragePct\":{:.2},\"minHumanOfftargetHamming\":{},\"crisprGuideDesignOk\":{},\"clinicalDemarcationAndPeaceOk\":{},\"findings\":[{}],\"receiptSha256\":\"{}\",\"elapsedMs\":{:.3}}}",
+                    rep.passed,
+                    json_escape(&rep.assay_label),
+                    json_escape(rep.status),
+                    rep.passed,
+                    fc_js,
+                    rep.net_ddg_fold_kcal,
+                    rep.boltzmann_thermodynamics_ok,
+                    rep.stability_viability_ok,
+                    gc_js,
+                    rep.global_south_lineage_coverage_pct,
+                    rep.min_human_offtarget_hamming,
+                    rep.crispr_guide_design_ok,
+                    rep.clinical_demarcation_and_peace_ok,
+                    f_js.join(","),
+                    digest,
+                    elapsed_ms
+                );
+            } else {
+                let badge = if rep.passed { "PASS" } else { "ALERT" };
+                print_contraponto_banner("Neglected-Disease Resistance ddG & CRISPR Guide Guard");
+                print_report_top(
+                    &format!("TUPÃ EPISTEMIC VERIFIER v{} · NTD RESISTANCE ASSAY AUDIT", VERSION),
+                    "Boltzmann IC50 Fold-Change · Suppressor Viability · Anti-WEIRD CRISPR",
+                );
+                print_report_kv("Assay Label", &rep.assay_label);
+                print_report_kv("Audit Verdict", &format!("[{}] {}", badge, rep.status));
+                print_report_kv(
+                    "Boltzmann & Fold",
+                    &format!("IC50={:.2}x (ok={}) · net_ddG_fold={:+.2} kcal/mol (ok={})", rep.exact_boltzmann_ic50_fold_change, rep.boltzmann_thermodynamics_ok, rep.net_ddg_fold_kcal, rep.stability_viability_ok),
+                );
+                print_report_kv(
+                    "CRISPR Guide Safety",
+                    &format!("GC={:.1}% · South_cov={:.0}% · host_mm={} (ok={})", rep.guide_gc_pct, rep.global_south_lineage_coverage_pct, rep.min_human_offtarget_hamming, rep.crispr_guide_design_ok),
+                );
+                print_report_bottom();
+            }
+            if !rep.passed {
+                std::process::exit(2);
+            }
+            return;
+        }
+
+        let rep = run_ntd_resistance_severe_testing_battery();
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+        if json_out {
+            let mut_js: Vec<String> = rep
+                .mutants
+                .iter()
+                .map(|m| {
+                    format!(
+                        "{{\"id\":\"{}\",\"description\":\"{}\",\"killed\":{}}}",
+                        json_escape(m.id),
+                        json_escape(m.description),
+                        m.killed
+                    )
+                })
+                .collect();
+            println!(
+                "{{\"ok\":{},\"schema\":\"TupaNtdResistanceBatteryReceiptV1\",\"allOk\":{},\"cleanMalariaIc50Fold\":{:.3},\"cleanSouthCoveragePct\":{:.2},\"suppressorRescueVerified\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.3},\"mutants\":[{}]}}",
+                rep.all_ok,
+                rep.all_ok,
+                rep.clean_malaria_ic50_fold,
+                rep.clean_south_coverage_pct,
+                rep.suppressor_rescue_verified,
+                rep.mutants_killed,
+                rep.mutants_total,
+                rep.mayo_severity,
+                rep.receipt_sha256,
+                elapsed_ms,
+                mut_js.join(",")
+            );
+        } else {
+            let badge = if rep.all_ok { "PASS" } else { "FAIL" };
+            let bar = report_progress_bar(rep.mutants_killed, rep.mutants_total, 12);
+            print_contraponto_banner("Neglected-Disease Resistance ddG & CRISPR Guide Guard");
+            print_report_top(
+                &format!("TUPÃ EPISTEMIC VERIFIER v{} · NTD RESISTANCE & CRISPR GUIDE", VERSION),
+                "DNDi Malaria/TB/Chagas ddG · Suppressor Rescue · Anti-WEIRD Cas12a/13a",
+            );
+            print_report_kv(
+                "NTD / CRISPR Battery",
+                &format!("[{}] {} {}/{} traps (S={:.4})", badge, bar, rep.mutants_killed, rep.mutants_total, rep.mayo_severity),
+            );
+            print_report_kv(
+                "PfDHFR S108N & Guide",
+                &format!("IC50={:.1}x · suppressor_ok={} · South_cov={:.0}%", rep.clean_malaria_ic50_fold, rep.suppressor_rescue_verified, rep.clean_south_coverage_pct),
+            );
+            print_report_kv(
+                "Clinical & Bio Lock",
+                "Computational screen only · 0 dual-use · 0 genomic PII",
+            );
+            print_report_kv(
+                "Digital Seal & Speed",
+                &format!("sha256:{} · {:.2} ms (100% offline)", &rep.receipt_sha256[..16], elapsed_ms),
+            );
+            print_report_section("15 POPPERIAN NTD RESISTANCE, STABILITY & CRISPR GUIDE TRAPS");
+            for m in &rep.mutants {
+                let st = if m.killed { "[OK]" } else { "[!!]" };
+                print_report_row(&format!("{:<3} {:<73} {}", m.id, m.description, st));
+            }
+            print_report_bottom();
+        }
+        if !rep.all_ok {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "compress" {
         let path = &args[2];
         let bytes = match fs::read(path) {
@@ -6998,6 +7185,6 @@ fn main() {
     print_report_kv("Probability Scoring", &format!("CE {:.4} vs {:.4} bits · Tsallis {:.4} · JSD {:.4} · FR {:.4}", ce_cal, ce_raw, tsallis_out, jsd, fr));
     print_report_kv("Self-Check Latency", &format!("{:.2} µs (100% offline)", t0.elapsed().as_secs_f64() * 1e6));
     print_report_section("TIP FOR FULL REPORT");
-    print_report_wrapped("Run `tev check` for the full 17-engine, 318-cheat plain-English scorecard, `tev civic` for MES/Archive/Tutor, `tev agro` for CRISPR/Aflatoxin/NH3, `tev dam` for EW4All, `tev bias` for de-biasing, or `tev why` for the tour.");
+    print_report_wrapped("Run `tev check` for the full 18-engine, 334-cheat plain-English scorecard, `tev ntd` for NTD ddG/CRISPR, `tev civic` for MES/Archive/Tutor, `tev agro` for Aflatoxin/NH3, `tev dam` for EW4All, or `tev why` for the tour.");
     print_report_bottom();
 }

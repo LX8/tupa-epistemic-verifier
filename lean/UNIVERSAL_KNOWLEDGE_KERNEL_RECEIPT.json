@@ -3,7 +3,7 @@
   "file": "UniversalKnowledgeAndHumanity.lean",
   "toolchain": "leanprover/lean4:v4.34.1",
   "lean_version": "Lean (version 4.34.1, x86_64-apple-darwin24.6.0, commit 5045d0056413266e57c625dcd7c365b10e377c52, Release)",
-  "file_sha256": "25c5301fd7530cd3c73d63f13bca218a7c2621ae403854648feec63aac79aba3",
+  "file_sha256": "f97480e7545fd67a3d26d471ee01c806684d40247f6b782b87c669b591134136",
   "mathlib_dependency": false,
   "exit_code": 0,
   "sorry_warnings": 0,
@@ -43,8 +43,13 @@
     "participatory_budget_conservation_after_funding",
     "archival_radiocarbon_interval_forbids_point_certainty",
     "rational_addition_catches_slm_fraction_hallucination",
-    "photosynthesis_stoichiometry_and_si_dimension_conservation"
+    "photosynthesis_stoichiometry_and_si_dimension_conservation",
+    "ntd_resistance_ddg_fold_change_monotone",
+    "ntd_compensatory_suppressor_restores_enzyme_viability",
+    "crispr_diagnostic_guide_seed_and_offtarget_safety_gate",
+    "crispr_global_south_lineage_conservation_blocks_weird_blindspot",
+    "ntd_resistance_clinical_demarcation_and_peaceful_lock"
   ],
-  "verified_at_utc": "2026-12-21T14:15:00Z",
-  "scope": "35 exact algebraic, combinatorial, domain-demarcation, scientific de-biasing, WMO EW4All civil/water-safety, cold-chain-free CRISPR/Aflatoxin/Solar-NH3, and Civic MES/Archival/UNESCO SLM-Tutor theorems mirroring Engines #11-#17 (`src/knowledge_domains.rs`, `src/bioacoustics.rs`, `src/pwa_bundle.rs`, `src/bias_audit.rs`, `src/ew4all_safety.rs`, `src/agro_crispr.rs`, `src/civic_tutor.rs`) and `tupa-eco-house` (`src/rural_clinic.rs`): Lx8 Zero-Out-Of-Scope 27-discipline covenant, Mandal 8-13 um radiative sky cooling + humid-tropics attenuation, Fe-biochar <10 ug/L Arsenic safety, Weaver & Lieberman PAD medicine USP 90-110% + camera-fiducial invariance, Toussaint Euclidean polyrhythms, Tymoczko Contraponto + non-Eurocentric global tradition neutrality, Kasten NDSI + tropical anuran 1-2 kHz rescue, 3f+1 Byzantine spoof isolation, CARE/Nagoya & zero-GPS guardian safety, Leiden epigraphy, Henrich anti-WEIRD calibration, Foley-Varian fair aid, Simpson's Paradox reversal, exact Bernoulli Ville supermartingale bound, Monk Skin Tone pulse-oximeter equity, WHO bRo5 NTD rescue, Mohr-Coulomb pore-pressure liquefaction monotonicity, anti-Brumadinho Fukuzono non-suppressible siren, WHO/AWWA drinking-water back-siphonage pressure barrier, elder/disabled evacuation lead-time equity, W3C RO-Crate CARE/Nagoya anti-biopiracy gate, lyophilized CRISPR control-line integrity, Codex infant-staple Aflatoxin B1 safety, First/Second-Law solar green NH3 thermodynamic floor, mycorrhizal soil stewardship, peaceful diagnostic-only CRISPR bio-firewall, Method of Equal Shares cohesive-minority feasibility, participatory-budget conservation, archival radiocarbon uncertainty width, exact rational fraction hallucination refutation, and exact photosynthesis stoichiometry & SI dimensional conservation. 0 sorry, 0 custom axioms."
+  "verified_at_utc": "2026-12-21T14:26:00Z",
+  "scope": "40 exact algebraic, combinatorial, domain-demarcation, scientific de-biasing, WMO EW4All civil/water-safety, cold-chain-free CRISPR/Aflatoxin/Solar-NH3, Civic MES/Archival/UNESCO SLM-Tutor, and NTD Drug-Resistance ddG / Global-South CRISPR Guide theorems mirroring Engines #11-#18 (`src/knowledge_domains.rs`, `src/bioacoustics.rs`, `src/pwa_bundle.rs`, `src/bias_audit.rs`, `src/ew4all_safety.rs`, `src/agro_crispr.rs`, `src/civic_tutor.rs`, `src/ntd_resistance.rs`) and `tupa-eco-house` (`src/rural_clinic.rs`): Lx8 Zero-Out-Of-Scope 27-discipline covenant, Mandal 8-13 um radiative sky cooling + humid-tropics attenuation, Fe-biochar <10 ug/L Arsenic safety, Weaver & Lieberman PAD medicine USP 90-110% + camera-fiducial invariance, Toussaint Euclidean polyrhythms, Tymoczko Contraponto + non-Eurocentric global tradition neutrality, Kasten NDSI + tropical anuran 1-2 kHz rescue, 3f+1 Byzantine spoof isolation, CARE/Nagoya & zero-GPS guardian safety, Leiden epigraphy, Henrich anti-WEIRD calibration, Foley-Varian fair aid, Simpson's Paradox reversal, exact Bernoulli Ville supermartingale bound, Monk Skin Tone pulse-oximeter equity, WHO bRo5 NTD rescue, Mohr-Coulomb pore-pressure liquefaction monotonicity, anti-Brumadinho Fukuzono non-suppressible siren, WHO/AWWA drinking-water back-siphonage pressure barrier, elder/disabled evacuation lead-time equity, W3C RO-Crate CARE/Nagoya anti-biopiracy gate, lyophilized CRISPR control-line integrity, Codex infant-staple Aflatoxin B1 safety, First/Second-Law solar green NH3 thermodynamic floor, mycorrhizal soil stewardship, peaceful diagnostic-only CRISPR bio-firewall, Method of Equal Shares cohesive-minority feasibility, participatory-budget conservation, archival radiocarbon uncertainty width, exact rational fraction hallucination refutation, exact photosynthesis stoichiometry & SI dimensional conservation, NTD Boltzmann resistance monotonicity, compensatory suppressor viability rescue, CRISPR diagnostic guide seed/GC/off-target safety, anti-WEIRD Global-South lineage conservation, and NTD clinical-demarcation/peaceful bio-lock. 0 sorry, 0 custom axioms."
 }

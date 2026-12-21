@@ -13,7 +13,7 @@
   "sorry_warnings": 0,
   "custom_axioms": [],
   "total_modules": 9,
-  "total_declarations": 235,
+  "total_declarations": 240,
   "zero_axiom_declarations": 50,
   "files": {
     "lakefile.toml": "e53ff3415d2eadc884e2290edf21e5b1a82c8c5bb1b9a8c82e626414f611bc05",
@@ -26,7 +26,7 @@
     "OnlineLearningStatisticalBounds.lean": "4f59dce7076c92e390669f7395a6b29efd0744f6d125e24f7b7db7428a6a1654",
     "SovereignSystemsContainment.lean": "4ffcb6a0e42fc113c4e2a57334797e3c46e270816e15b127ee17e6c57699a063",
     "AlphaFoldCofoldingInvariants.lean": "ea86b83f3bad4789d8d55c838f5e135cdd0a7812bc8303583d7d2254b0da5bd2",
-    "UniversalKnowledgeAndHumanity.lean": "25c5301fd7530cd3c73d63f13bca218a7c2621ae403854648feec63aac79aba3"
+    "UniversalKnowledgeAndHumanity.lean": "f97480e7545fd67a3d26d471ee01c806684d40247f6b782b87c669b591134136"
   },
   "declarations": {
     "HumanityEnvironmentInvariants.lean": [
@@ -280,10 +280,15 @@
       "participatory_budget_conservation_after_funding",
       "archival_radiocarbon_interval_forbids_point_certainty",
       "rational_addition_catches_slm_fraction_hallucination",
-      "photosynthesis_stoichiometry_and_si_dimension_conservation"
+      "photosynthesis_stoichiometry_and_si_dimension_conservation",
+      "ntd_resistance_ddg_fold_change_monotone",
+      "ntd_compensatory_suppressor_restores_enzyme_viability",
+      "crispr_diagnostic_guide_seed_and_offtarget_safety_gate",
+      "crispr_global_south_lineage_conservation_blocks_weird_blindspot",
+      "ntd_resistance_clinical_demarcation_and_peaceful_lock"
     ]
   },
-  "built_at": "2026-12-21T14:15:00Z",
-  "scope": "Real `lake build` (zero Mathlib, 0 errors, 0 warnings, 0 sorry, 0 custom axioms) over 235 declarations across 9 standalone modules published by Lx8 Labs (50 depend on zero axioms at all; all others use standard Lean 4.34.1 core axioms only). Open Clay Millennium Problems remain 0/6 solved; 0/155 catalogued All-Sciences Open Questions closed (0 disciplines OUT-OF-SCOPE across all 27 sub-disciplines); 0.5/11 Bipartite SPECULATION freeze intact.",
-  "verified_at_utc": "2026-12-21T14:15:00Z"
+  "built_at": "2026-12-21T14:26:00Z",
+  "scope": "Real `lake build` (zero Mathlib, 0 errors, 0 warnings, 0 sorry, 0 custom axioms) over 240 declarations across 9 standalone modules published by Lx8 Labs (50 depend on zero axioms at all; all others use standard Lean 4.34.1 core axioms only). Open Clay Millennium Problems remain 0/6 solved; 0/155 catalogued All-Sciences Open Questions closed (0 disciplines OUT-OF-SCOPE across all 27 sub-disciplines); 0.5/11 Bipartite SPECULATION freeze intact.",
+  "verified_at_utc": "2026-12-21T14:26:00Z"
 }

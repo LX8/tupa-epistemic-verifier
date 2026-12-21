@@ -616,6 +616,24 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         ),
     };
 
+    // 18. Neglected-Disease Drug-Resistance ddG & Point-of-Care CRISPR Guide-RNA Conservation
+    let ntd_rep = crate::run_ntd_resistance_severe_testing_battery();
+    let e_ntd = VerifierMetaAuditEntry {
+        verifier_id: "ntd_resistance_and_crispr_guide",
+        title: "Neglected-Disease Drug-Resistance ddG & CRISPR Guide-RNA Conservation Verifier",
+        positive_control_ok: ntd_rep.all_ok && ntd_rep.suppressor_rescue_verified,
+        mutants_killed: ntd_rep.mutants_killed,
+        mutants_total: ntd_rep.mutants_total,
+        passed: ntd_rep.all_ok && ntd_rep.mutants_killed == ntd_rep.mutants_total,
+        summary: format!(
+            "Boltzmann PfDHFR S108N IC50={:.1}x + suppressor rescue, anti-WEIRD Global-South CRISPR guide coverage {:.0}% (>=3 human off-target mm) & clinical demarcation; {}/{} traps killed.",
+            ntd_rep.clean_malaria_ic50_fold,
+            ntd_rep.clean_south_coverage_pct,
+            ntd_rep.mutants_killed,
+            ntd_rep.mutants_total
+        ),
+    };
+
     let verifiers = vec![
         e_cmi,
         e_struct,
@@ -634,6 +652,7 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         e_ew4all,
         e_agro,
         e_civic,
+        e_ntd,
     ];
     let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
     let verifiers_total = verifiers.len();
@@ -736,11 +755,11 @@ mod tests {
     #[test]
     fn test_meta_verifier_kills_all_adversarial_mutants() {
         let rep = run_verify_verifiers_meta_audit();
-        assert!(rep.all_verifiers_ok, "all 17 verifiers must pass meta-audit: {:?}", rep.verifiers);
-        assert_eq!(rep.verifiers_passed, 17);
-        assert_eq!(rep.verifiers_total, 17);
+        assert!(rep.all_verifiers_ok, "all 18 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 18);
+        assert_eq!(rep.verifiers_total, 18);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert_eq!(rep.mutants_total, 318, "expected 318 mutants, got {}", rep.mutants_total);
+        assert_eq!(rep.mutants_total, 334, "expected 334 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);

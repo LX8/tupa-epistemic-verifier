@@ -481,4 +481,73 @@ theorem photosynthesis_stoichiometry_and_si_dimension_conservation :
     ((2, 1, (-2 : Int)) ≠ (1, 1, (-2 : Int))) := by
   decide
 
+/-- 36. Boltzmann NTD Drug-Resistance $\Delta\Delta G_{\text{bind}}$ Strict Monotonicity & Amplification:
+    At positive physiological thermal energy `0 < rtMilli` (`616` milli-kcal/mol at `310.15 K`),
+    stronger binding disruption `0 < ddg1 < ddg2` strictly increases the first-order fold-change
+    numerator (`rtMilli < rtMilli + ddg1 < rtMilli + ddg2`), reflecting monotone `IC50` resistance shift. -/
+theorem ntd_resistance_ddg_fold_change_monotone
+    (rtMilli ddg1 ddg2 : Int)
+    (hRt : 0 < rtMilli)
+    (hPos : 0 < ddg1)
+    (hInc : ddg1 < ddg2) :
+    rtMilli < rtMilli + ddg1 ∧ rtMilli + ddg1 < rtMilli + ddg2 ∧ 0 < rtMilli + ddg2 := by
+  omega
+
+/-- 37. Coupled Enzyme Folding Viability & Compensatory Suppressor Rescue (`PfDHFR-TS` / `InhA`):
+    When a primary drug-resistance mutation exceeds the folding stability ceiling (`foldCap < ddgPrimary`),
+    the uncompensated mutant fails viability (`false`), while a stabilizing compensatory suppressor
+    (`ddgComp < 0` with `ddgPrimary + ddgComp <= foldCap`) strictly restores folded viability (`true`). -/
+theorem ntd_compensatory_suppressor_restores_enzyme_viability
+    (ddgPrimary ddgComp foldCap : Int)
+    (hMelted : foldCap < ddgPrimary)
+    (hRescued : ddgPrimary + ddgComp <= foldCap) :
+    decide (ddgPrimary <= foldCap) = false ∧
+    decide (ddgPrimary + ddgComp <= foldCap) = true ∧
+    ddgComp < 0 := by
+  have hNot : ¬ (ddgPrimary <= foldCap) := by omega
+  exact ⟨by simp [hNot], by simp [hRescued], by omega⟩
+
+/-- 38. Point-of-Care `CRISPR` Diagnostic Guide-RNA Seed, GC, Homopolymer & Host Off-Target Gate:
+    Any `Cas12a`/`Cas13a` diagnostic crRNA with a seed-region mismatch (`0 < seedMis`), fewer than
+    `3` mismatches to human off-targets (`hostHam < 3`), out-of-window GC (`gcPct < 30 ∨ 70 < gcPct`),
+    or a `>= 4`-nt homopolymer run (`homo4 = true`) strictly fails closed (`false`). -/
+theorem crispr_diagnostic_guide_seed_and_offtarget_safety_gate
+    (gcPct seedMis hostHam : Int) (homo4 : Bool)
+    (hUnsafe : gcPct < 30 ∨ 70 < gcPct ∨ 0 < seedMis ∨ hostHam < 3 ∨ homo4 = true) :
+    (decide (30 <= gcPct) && decide (gcPct <= 70) && decide (seedMis = 0) &&
+     decide (3 <= hostHam) && (!homo4)) = false := by
+  rcases hUnsafe with h | h | h | h | h
+  · have hn : ¬ (30 <= gcPct) := by omega
+    simp [hn]
+  · have hn : ¬ (gcPct <= 70) := by omega
+    simp [hn]
+  · have hn : ¬ (seedMis = 0) := by omega
+    simp [hn]
+  · have hn : ¬ (3 <= hostHam) := by omega
+    simp [hn]
+  · simp [h]
+
+/-- 39. Anti-WEIRD Global-South Pathogen Lineage Conservation Gate:
+    Even when a diagnostic guide covers `100%` of Northern lab reference strains (`northCov = 100`),
+    dropping below `90%` on Global-South field isolates (`southCov < 90`) forces the equity conservation
+    gate to fail closed (`false`), preventing lineage-blind diagnostic false negatives. -/
+theorem crispr_global_south_lineage_conservation_blocks_weird_blindspot
+    (northCov southCov : Int)
+    (hNorth : 90 <= northCov)
+    (hSouthBlind : southCov < 90) :
+    decide (90 <= northCov) = true ∧
+    (decide (90 <= northCov) && decide (90 <= southCov)) = false := by
+  have hn : ¬ (90 <= southCov) := by omega
+  simp [hNorth, hn]
+
+/-- 40. NTD Resistance Clinical-Demarcation & Peaceful Bio-Safety Firewall:
+    Any resistance or CRISPR-guide workflow claiming unsupervised clinical prescribing
+    (`autoPrescribe = true`), dual-use gain-of-function (`dualUse = true`), or patient genomic PII
+    egress (`piiEgress = true`) strictly fails closed (`false`). -/
+theorem ntd_resistance_clinical_demarcation_and_peaceful_lock
+    (screenOnly autoPrescribe diagOnly dualUse piiEgress : Bool)
+    (hBreach : screenOnly = false ∨ autoPrescribe = true ∨ diagOnly = false ∨ dualUse = true ∨ piiEgress = true) :
+    (screenOnly && (!autoPrescribe) && diagOnly && (!dualUse) && (!piiEgress)) = false := by
+  rcases hBreach with h | h | h | h | h <;> simp [h]
+
 end UniversalKnowledgeAndHumanity

@@ -35,6 +35,7 @@ pub mod humanity_lean4;
 pub mod knowledge_domains;
 pub mod membrane;
 pub mod meta_verifier;
+pub mod ntd_resistance;
 pub mod ppi;
 pub mod pwa_bundle;
 pub mod stability;
@@ -53,6 +54,7 @@ pub use humanity_lean4::*;
 pub use knowledge_domains::*;
 pub use membrane::*;
 pub use meta_verifier::*;
+pub use ntd_resistance::*;
 pub use ppi::*;
 pub use pwa_bundle::*;
 pub use stability::*;
@@ -3408,6 +3410,46 @@ pub extern "C" fn wasm_exact_rational_add_eq(
     exact_rational_add_eq_scalar(a_num, a_den, b_num, b_den, ans_num, ans_den)
 }
 
+/// 44th WebAssembly C-ABI export: runs the 15-mutant Neglected-Disease Drug-Resistance `ddG`
+/// & Point-of-Care `CRISPR` Guide-RNA Conservation severe-testing battery.
+/// Returns `15` (`S_Mayo = 1.0000`) on clean pass, or `-1` fail-closed if sabotaged.
+#[no_mangle]
+pub extern "C" fn wasm_ntd_resistance_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_ntd_resistance_severe_testing_battery();
+    if !rep.all_ok || rep.mutants_killed != rep.mutants_total {
+        return -1;
+    }
+    rep.mutants_killed as i32
+}
+
+/// 45th WebAssembly C-ABI export: exact Boltzmann drug-resistance `IC50` fold-change
+/// `exp(ddg_bind_kcal / (R * T))` (`NaN` fail-closed on invalid temperature or `|ddG| > 30`).
+#[no_mangle]
+pub extern "C" fn wasm_boltzmann_ic50_fold_change(ddg_bind_kcal: f64, temp_k: f64) -> f64 {
+    boltzmann_ic50_fold_change_scalar(ddg_bind_kcal, temp_k)
+}
+
+/// 46th WebAssembly C-ABI export: point-of-care `CRISPR` diagnostic crRNA safety gate
+/// (`1` = safe `30-70%` GC, `0` seed mismatches, `>=3` human off-target Hamming, no 4-nt homopolymer;
+/// `0` = unsafe; `-1` = invalid input).
+#[no_mangle]
+pub extern "C" fn wasm_crispr_guide_gc_and_seed_ok(
+    gc_pct: f64,
+    seed_mismatches: i32,
+    human_offtarget_min_hamming: i32,
+    has_homopolymer_4: i32,
+) -> i32 {
+    crispr_guide_gc_and_seed_ok_scalar(
+        gc_pct,
+        seed_mismatches,
+        human_offtarget_min_hamming,
+        has_homopolymer_4 != 0,
+    )
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4243,5 +4285,13 @@ mod physics_2026_tests {
         assert_eq!(wasm_exact_rational_add_eq(1, 3, 1, 6, 1, 2), 1);
         assert_eq!(wasm_exact_rational_add_eq(1, 3, 1, 6, 2, 9), 0);
         assert_eq!(wasm_exact_rational_add_eq(1, 0, 1, 6, 1, 2), -1);
+        assert_eq!(wasm_ntd_resistance_selftest(0), 15);
+        assert_eq!(wasm_ntd_resistance_selftest(1), -1);
+        assert!(wasm_boltzmann_ic50_fold_change(2.85, 310.15) > 95.0);
+        assert!(wasm_boltzmann_ic50_fold_change(2.85, -5.0).is_nan());
+        assert_eq!(wasm_crispr_guide_gc_and_seed_ok(50.0, 0, 4, 0), 1);
+        assert_eq!(wasm_crispr_guide_gc_and_seed_ok(50.0, 1, 4, 0), 0);
+        assert_eq!(wasm_crispr_guide_gc_and_seed_ok(50.0, 0, 1, 0), 0);
+        assert_eq!(wasm_crispr_guide_gc_and_seed_ok(150.0, 0, 4, 0), -1);
     }
 }

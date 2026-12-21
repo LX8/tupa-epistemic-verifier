@@ -5,7 +5,7 @@ edition = "2021"
 default-run = "tupa-epistemic-verifier"
 license = "GPL-3.0-or-later"
 authors = ["Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>"]
-description = "Zero-dependency local-first Rust/WebAssembly severe-testing verifier & CLI (`tev`): 17-engine 318/318 meta-verifier (43 WASM exports), Lean 4 anti-leanslop & Challenge.lean auditor, 235 zero-Mathlib Lean 4.34.1 theorems, AlphaFold 3/AFDB v6/AF-Kinome/ipSAE2, all 27 knowledge disciplines, EW4All, Agro-CRISPR, Civic MES/SLM-Tutor & 6-language offline PWA."
+description = "Zero-dependency local-first Rust/WebAssembly severe-testing verifier & CLI (`tev`): 18-engine 334/334 meta-verifier (46 WASM exports, <400 KiB gzip), Lean 4 anti-leanslop & Challenge.lean auditor, 240 zero-Mathlib Lean 4.34.1 theorems, AlphaFold 3/AFDB v6/AF-Kinome/ipSAE2, NTD ddG resistance & CRISPR guides, all 27 knowledge disciplines, EW4All, Agro-CRISPR, Civic MES/SLM-Tutor & 6-language offline PWA."
 repository = "https://github.com/LX8/tupa-epistemic-verifier"
 
 [lib]
@@ -21,3 +21,13 @@ name = "tev"
 path = "src/bin/tev.rs"
 
 [dependencies]
+
+# Size-optimized mobile/browser profile (`cargo build --profile wasm-release --target wasm32-unknown-unknown --lib`)
+# Keeps native `--release` fast & opt-level=3 while shrinking gzipped WASM under <400 KiB for <500 KB offline mobile PWA budgets.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

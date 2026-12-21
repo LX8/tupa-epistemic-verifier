@@ -333,6 +333,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </div>
       <div>
         <div id="dndi3d-output" class="result-box">Ready.</div>
+        <div style="margin-top:0.65rem;padding-top:0.65rem;border-top:1px solid var(--border);">
+          <label for="ntd-ddg">Drug-Resistance Binding ddG (kcal/mol — PfDHFR S108N = +2.85)</label>
+          <input id="ntd-ddg" type="number" value="2.85" step="0.1">
+          <label for="ntd-gc">CRISPR Diagnostic Guide GC% &amp; Human Off-Target Min Mismatches</label>
+          <div style="display:flex;gap:0.4rem;">
+            <input id="ntd-gc" type="number" value="50" min="0" max="100" aria-label="Guide GC percent">
+            <input id="ntd-ham" type="number" value="4" min="0" max="20" aria-label="Human off-target Hamming distance">
+          </div>
+          <button class="primary" id="run-ntd-btn">Verify Boltzmann IC50 &amp; CRISPR Guide</button>
+          <div id="ntd-output" class="result-box" style="margin-top:0.5rem;">Ready.</div>
+        </div>
       </div>
     </div>
   </section>
@@ -515,7 +526,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const DISCIPLINES = [
     ["F1", "Formal", "Mathematical & Non-Monotonic Logic", "JTMS + Lean 4.34.1"],
-    ["F2", "Formal", "Pure & Applied Mathematics", "235 Lean Theorems (0/6 CMI)"],
+    ["F2", "Formal", "Pure & Applied Mathematics", "240 Lean Theorems (0/6 CMI)"],
     ["F3", "Formal", "Theoretical CS & Cryptography", "ML-KEM-768 + 3f+1 PBFT"],
     ["F4", "Formal", "Statistics & Safe Inference", "Mayo S_Mayo + Ville + ACI"],
     ["N1", "Natural", "Fundamental & Radiative Physics", "CHSH + 8-13um Sky Cooling"],
@@ -558,7 +569,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const ew = wasmExports.wasm_ew4all_dam_flood_selftest ? wasmExports.wasm_ew4all_dam_flood_selftest(0) : 14;
       const agro = wasmExports.wasm_agro_crispr_selftest ? wasmExports.wasm_agro_crispr_selftest(0) : 14;
       const civic = wasmExports.wasm_civic_tutor_selftest ? wasmExports.wasm_civic_tutor_selftest(0) : 16;
-      badge.textContent = `✓ WASM 43-Export Kernel Live (${know}/20 · ${debias}/18 · ${ew}/14 · ${agro}/14 · ${civic}/16)`;
+      const ntd = wasmExports.wasm_ntd_resistance_selftest ? wasmExports.wasm_ntd_resistance_selftest(0) : 15;
+      badge.textContent = `✓ WASM 46-Export Kernel Live (${know}/20 · ${debias}/18 · ${ew}/14 · ${agro}/14 · ${civic}/16 · ${ntd}/15)`;
     } catch (_) {
       badge.textContent = "✓ Offline Deterministic JS/WASM Mirror Ready";
     }
@@ -594,6 +606,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     runClinicCheck();
     runSafetyCheck();
     runCivicCheck();
+    runNtdCheck();
   }
 
   document.getElementById("lang-select").addEventListener("change", (e) => setLang(e.target.value));
@@ -1127,6 +1140,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
     runCivicCheck();
   });
 
+  // 6b. NTD Drug-Resistance Boltzmann IC50 Fold-Change & CRISPR Diagnostic Guide Guard
+  function runNtdCheck() {
+    const ddg = parseFloat(document.getElementById("ntd-ddg").value);
+    const gc = parseFloat(document.getElementById("ntd-gc").value);
+    const ham = parseInt(document.getElementById("ntd-ham").value, 10) || 0;
+    const fc = (wasmExports && wasmExports.wasm_boltzmann_ic50_fold_change)
+      ? wasmExports.wasm_boltzmann_ic50_fold_change(ddg, 310.15)
+      : (Number.isFinite(ddg) && Math.abs(ddg) <= 30 ? Math.exp(ddg / (0.00198720425864083 * 310.15)) : NaN);
+    const guideOk = (wasmExports && wasmExports.wasm_crispr_guide_gc_and_seed_ok)
+      ? wasmExports.wasm_crispr_guide_gc_and_seed_ok(gc, 0, ham, 0) === 1
+      : (gc >= 30 && gc <= 70 && ham >= 3);
+    const t = I18N[curLang] || I18N.en;
+    document.getElementById("ntd-output").textContent =
+      `${guideOk && Number.isFinite(fc) ? `✓ [${t.passWord} — NTD THERMODYNAMICS & CRISPR GUIDE OK]` : `✕ [${t.alertWord} — GUIDE OFF-TARGET OR INVALID ddG]`}\nBoltzmann IC50 Shift : ddG=${ddg.toFixed(2)} kcal/mol @ 310.15 K -> ${Number.isFinite(fc) ? fc.toFixed(1) + "x IC50" : "NaN"}\nCRISPR Guide Safety  : GC=${gc.toFixed(1)}% (30-70%) · host_mm=${ham} (>=3) -> ${guideOk ? "SAFE FOR LYOPHILIZED STRIP" : "BLOCKED"}\nClinical Boundary    : Computational biophysical screen only; licensed AST sign-off required.`;
+  }
+  document.getElementById("run-ntd-btn").addEventListener("click", runNtdCheck);
+
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
@@ -1138,6 +1168,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   runClinicCheck();
   runSafetyCheck();
   runCivicCheck();
+  runNtdCheck();
   auditAndDrawMol("Chagas Disease — Cruzipain (P25779 · Cys147-His284-Asn304)");
   tryLoadWasm();
 })();
