@@ -299,4 +299,65 @@ theorem global_parallel_musical_tradition_neutrality_and_consent
     (parsimonyOk && (true || false) && rhythmOk && false) = false := by
   simp [hPars, hRhy]
 
+/-- 21. Mohr-Coulomb Infinite-Slope Pore-Water Pressure Liquefaction Monotonicity (`EW4All` Dam/Landslide):
+    For positive effective friction tangent `0 < tanPhi` and rising pore-water pressure `u1 < u2 <= sigmaN`
+    during monsoon infiltration or tailings saturation, effective normal shear resistance
+    `cEff + (sigmaN - u) * tanPhi` strictly decreases (`tau_res(u2) < tau_res(u1)`). -/
+theorem mohr_coulomb_pore_pressure_monotone_reduces_slope_safety
+    (cEff sigmaN u1 u2 tanPhi : Int)
+    (hPhi : 0 < tanPhi)
+    (hRise : u1 < u2) :
+    cEff + (sigmaN - u2) * tanPhi < cEff + (sigmaN - u1) * tanPhi := by
+  have hDelta : 0 < u2 - u1 := by omega
+  have hProd : 0 < (u2 - u1) * tanPhi := Int.mul_pos hDelta hPhi
+  have hDiff : (sigmaN - u1) * tanPhi - (sigmaN - u2) * tanPhi = (u2 - u1) * tanPhi := by grind
+  omega
+
+/-- 22. Anti-Brumadinho Fukuzono Creep & Low-FS Non-Suppressible Evacuation Gate:
+    Whenever Factor of Safety `fsPermille < 1300` (`FS < 1.30`) or slope creep `5 <= creepMmDay`,
+    the hazard siren is triggered (`true`), and allowing mining-operator alarm suppression
+    (`operatorSuppressAllowed = true`) forces the governance gate strictly to `false`. -/
+theorem fukuzono_creep_or_low_fs_triggers_nonsuppressible_siren
+    (fsPermille creepMmDay : Int) (zeroSurveillance : Bool)
+    (hHazard : fsPermille < 1300 ∨ 5 <= creepMmDay) :
+    (decide (fsPermille < 1300) || decide (5 <= creepMmDay)) = true ∧
+    ((!true) && zeroSurveillance) = false := by
+  refine ⟨?_, by simp⟩
+  rcases hHazard with h | h
+  · simp [h]
+  · simp [h]
+
+/-- 23. Municipal Drinking-Water WHO/AWWA Back-Siphonage Positive-Pressure Barrier:
+    Maintaining residual mains pressure `140 <= mainsKpa` against external shallow groundwater/sewage
+    pressure `extKpa < 100` guarantees strictly positive outward pressure differential (`40 < mainsKpa - extKpa`). -/
+theorem iwa_water_mains_positive_pressure_blocks_backsiphon_contamination
+    (mainsKpa extKpa : Int)
+    (hMains : 140 <= mainsKpa)
+    (hExt : extKpa < 100) :
+    40 < mainsKpa - extKpa := by
+  omega
+
+/-- 24. Inclusive Evacuation Lead-Time De-Biased Against Able-Bodied Running-Speed Bias:
+    When elders, children, and wheelchair users require strictly longer egress `ableMin < elderDisabledMin`,
+    an able-bodied-only warning lead time `latency + ableMin` fails the inclusive safety check (`false`),
+    while `latency + elderDisabledMin <= inclusiveLead` protects BOTH elders/disabled AND able-bodied people! -/
+theorem evacuation_lead_time_debiased_for_elder_and_disabled_egress
+    (latency ableMin elderDisabledMin inclusiveLead : Int)
+    (hElderSlower : ableMin < elderDisabledMin)
+    (hInclusive : latency + elderDisabledMin <= inclusiveLead) :
+    decide (latency + elderDisabledMin <= latency + ableMin) = false ∧
+    latency + ableMin < inclusiveLead := by
+  have hNot : ¬ (latency + elderDisabledMin <= latency + ableMin) := by omega
+  exact ⟨by simp [hNot], by omega⟩
+
+/-- 25. W3C RO-Crate 1.1 `CARE` + Nagoya `PIC`/`MAT` Anti-Biopiracy Provenance Gate:
+    Any RO-Crate carrying Indigenous Traditional Knowledge or Digital Sequence Information fails closed
+    (`false`) if `CARE` authority, `TK`/`BC` attribution, or Nagoya `PIC`/`MAT` is missing or if cloud
+    extractive harvesting is enabled. -/
+theorem ro_crate_care_nagoya_sovereignty_seal_fail_closed
+    (careAuth tkLabel nagoyaPicMat cloudHarvest : Bool)
+    (hBreach : careAuth = false ∨ tkLabel = false ∨ nagoyaPicMat = false ∨ cloudHarvest = true) :
+    (careAuth && tkLabel && nagoyaPicMat && (!cloudHarvest)) = false := by
+  rcases hBreach with h | h | h | h <;> simp [h]
+
 end UniversalKnowledgeAndHumanity

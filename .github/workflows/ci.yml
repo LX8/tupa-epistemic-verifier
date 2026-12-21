@@ -45,18 +45,19 @@ jobs:
         env:
           RUSTFLAGS: "-D warnings"
         run: cargo test --release
-      - name: Run offline CLI self-checks (default, meta-verifier 273/273, de-biasing 18/18, AF3/v6/Kinome, lean project audit, humanity 18/18, findings 17/17, Lean 4 / Riemann, CMI fidelity, biomolecular & HPC benchmarks)
+      - name: Run offline CLI self-checks (default, meta-verifier 287/287, de-biasing 18/18, EW4All 14/14, AF3/v6/Kinome, lean project audit, humanity 18/18, findings 17/17, Lean 4 / Riemann, CMI fidelity, biomolecular & HPC benchmarks)
         run: |
           cargo run --release
-          cargo run --release --bin tev -- why --json | jq -e '.ok == true and .enginesPassed == 14 and .mutantsKilled >= 273 and .wasmExports == 34 and .lean4ZeroMathlibTheorems == 220'
-          cargo run --release -- verify-verifiers --json | jq -e '.allVerifiersOk == true and .verifiersPassed == 14 and .mutantsKilled == .mutantsTotal and .mutantsTotal >= 273'
-          cargo run --release -- status --json | jq -e '.ok == true and .enginesPassed == 14 and .mutantsTotal >= 273 and .leanProjectOk == true'
+          cargo run --release --bin tev -- why --json | jq -e '.ok == true and .enginesPassed == 15 and .mutantsKilled >= 287 and .wasmExports == 37 and .lean4ZeroMathlibTheorems == 225'
+          cargo run --release -- verify-verifiers --json | jq -e '.allVerifiersOk == true and .verifiersPassed == 15 and .mutantsKilled == .mutantsTotal and .mutantsTotal >= 287'
+          cargo run --release -- status --json | jq -e '.ok == true and .enginesPassed == 15 and .mutantsTotal >= 287 and .leanProjectOk == true'
           cargo run --release -- audit-alphafold --json | jq -e '.ok == true and .positiveControlsPassed == 6 and .mutantsKilled == 16 and .disorderedTailIpsaeRescued == true'
           cargo run --release -- audit-physics-2026 --json | jq -e '.allOk == true and .pillarsPassed == 6 and .mutantsKilled == 18'
           cargo run --release -- audit-knowledge --json | jq -e '.ok == true and .zeroDisciplinesOutOfScope == true and .disciplinesInScope == 27 and .mutantsKilled == 20'
           cargo run --release -- audit-bioacoustics --json | jq -e '.ok == true and .rainstormFalseAlarmFree == true and .mutantsKilled == 12'
           cargo run --release -- audit-pwa --json | jq -e '.ok == true and .sixMotherTongueLocalesOk == true and .mutantsKilled == 9'
           cargo run --release -- audit-bias --json | jq -e '.ok == true and .pillarsPassed == 6 and .mutantsKilled == 18 and .tropicalFrogRawTemperateNdsi < 0 and .tropicalFrogDebiasedNdsi > 0'
+          cargo run --release -- audit-ew4all --json | jq -e '.ok == true and .bftSpoofIsolated == true and .aciShockWidenedOk == true and .mutantsKilled == 14'
           cargo run --release -- audit-lean-project ./lean --json | jq -e '.ok == true and .filesScanned == 9 and .acceptedAsMachineVerified == true'
           cargo run --release -- prove-humanity --json | jq -e '.ok == true and .invariantsPassed == 18 and .invariantsTotal == 18 and .allNegativeControlsRejected == true'
           cargo run --release -- prove-findings --json | jq -e '.allProofsHold == true and .allNegativeControlsRejected == true'
@@ -117,13 +118,16 @@ jobs:
               if (e.wasm_scientific_debiasing_selftest(0) !== 18 || !(e.wasm_scientific_debiasing_selftest(1) < 0)) throw new Error("Scientific De-Biasing selftest mismatch");
               if (e.wasm_simpsons_paradox_reversal_detected(261, 290, 95, 100, 51, 110, 185, 300) !== 1 || e.wasm_simpsons_paradox_reversal_detected(270, 300, 240, 300, 86, 100, 72, 100) !== 0) throw new Error("Simpson paradox detector mismatch");
               if (e.wasm_pulse_ox_skin_tone_equity_ok(0.25, 0.55, 1.8, 2.1, 0.34) !== 1 || e.wasm_pulse_ox_skin_tone_equity_ok(0.25, 3.40, 1.8, 4.6, 0.34) !== 0) throw new Error("Pulse-ox skin-tone equity mismatch");
-              console.log("WASM C-ABI 34/34 exports verified live (" + (bytes.length / 1024).toFixed(1) + " KiB WASM; 115 structural + 12 CMI + 12 Lean 4 + 18 Frontier + 16 AlphaFold-Next + 20 All-Knowledge + 12 Bioacoustics + 18 De-Biasing mutants)");
+              if (e.wasm_ew4all_dam_flood_selftest(0) !== 14 || !(e.wasm_ew4all_dam_flood_selftest(1) < 0)) throw new Error("EW4All dam/flood selftest mismatch");
+              if (!(e.wasm_mohr_coulomb_slope_fs(14.0, 19.5, 4.2, 24.0, 33.0, 18.7) > 1.30) || !Number.isNaN(e.wasm_mohr_coulomb_slope_fs(14.0, 19.5, 4.2, 95.0, 33.0, -1.0))) throw new Error("Mohr-Coulomb FS mismatch");
+              if (!(e.wasm_aci_conformal_alpha_step(0.10, 0.10, 0.04, 1) < 0.10)) throw new Error("ACI conformal step mismatch");
+              console.log("WASM C-ABI 37/37 exports verified live (" + (bytes.length / 1024).toFixed(1) + " KiB WASM; 115 structural + 12 CMI + 12 Lean 4 + 18 Frontier + 16 AlphaFold-Next + 20 All-Knowledge + 12 Bioacoustics + 18 De-Biasing + 14 EW4All mutants)");
             });
           '
 
   lean4-kernel:
     runs-on: ubuntu-latest
-    name: Zero-Mathlib Lean 4.34.1 Lake Kernel (220/220 Theorems)
+    name: Zero-Mathlib Lean 4.34.1 Lake Kernel (225/225 Theorems)
     permissions:
       contents: read
     steps:
@@ -134,7 +138,7 @@ jobs:
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: Build zero-Mathlib Lean 4.34.1 Lake package (220/220 theorems, 0 sorry, 0 custom axioms)
+      - name: Build zero-Mathlib Lean 4.34.1 Lake package (225/225 theorems, 0 sorry, 0 custom axioms)
         run: |
           cd lean
           lean --version
@@ -164,7 +168,7 @@ jobs:
               assert not hits, f"Unsound token in {p}: {hits}"
           print(f"Comment-stripped zero-sorry/zero-axiom check PASS across {len(files)} Lean 4.34.1 modules.")
           '
-          echo "Lean 4.34.1 zero-Mathlib Lake package (220/220 declarations across 9 modules) kernel-verified."
+          echo "Lean 4.34.1 zero-Mathlib Lake package (225/225 declarations across 9 modules) kernel-verified."
       - name: Compile IP-safe upstream contribution Lean 4.34.1 modules (CleanControl, Physlib, Mathlib4)
         run: |
           (cd upstream-contributions/leanprover-lean4 && lean CleanControl.lean)

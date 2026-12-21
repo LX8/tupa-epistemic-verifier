@@ -1266,13 +1266,13 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let help_out = String::from_utf8_lossy(&help.stdout);
     assert!(help_out.contains("tev check"), "got: {}", help_out);
 
-    // 2. `tev check -j` == `verify-verifiers --json` (14/14 engines, 273/273 mutants)
+    // 2. `tev check -j` == `verify-verifiers --json` (15/15 engines, 287/287 mutants)
     let chk = Command::new(tev).args(["check", "-j"]).output().expect("tev check -j");
     assert!(chk.status.success(), "tev check -j failed: {}", String::from_utf8_lossy(&chk.stderr));
     let chk_out = String::from_utf8_lossy(&chk.stdout);
     assert!(chk_out.contains("\"allVerifiersOk\":true"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"verifiersPassed\":14"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"mutantsKilled\":273"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"verifiersPassed\":15"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"mutantsKilled\":287"), "got: {}", chk_out);
 
     // 3. `tev earth -j` == `prove-humanity --json`
     let earth = Command::new(tev).args(["earth", "-j"]).output().expect("tev earth -j");
@@ -1341,7 +1341,7 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let st = Command::new(tev).args(["status", "-j"]).output().expect("tev status -j");
     assert!(st.status.success(), "tev status -j failed: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("\"enginesPassed\":14") && st_out.contains("\"mutantsKilled\":273"), "got: {}", st_out);
+    assert!(st_out.contains("\"enginesPassed\":15") && st_out.contains("\"mutantsKilled\":287"), "got: {}", st_out);
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -1359,7 +1359,7 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(why_out.contains("▀█▄▄  ▄██▀▀"), "missing Contraponto central waist: {}", why_out);
     assert!(why_out.contains("5 REASONS PEOPLE TRUST & ENJOY USING `tev`"), "got: {}", why_out);
     assert!(why_out.contains("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER"), "got: {}", why_out);
-    assert!(why_out.contains("273/273 Fake Cheats Caught"), "got: {}", why_out);
+    assert!(why_out.contains("287/287 Fake Cheats Caught"), "got: {}", why_out);
     assert!(!why_out.contains('…'), "unexpected truncation in tev why:\n{}", why_out);
 
     // 2. `--no-banner` suppresses the Contraponto ASCII emblem cleanly while keeping the report card
@@ -1379,10 +1379,10 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(wj_out.trim_start().starts_with('{'), "JSON polluted by banner: {}", wj_out);
     assert!(wj_out.contains("\"schema\":\"TupaWhyGoodAndSynergyV1\""), "got: {}", wj_out);
     assert!(wj_out.contains("\"brandEmblem\":\"Contraponto-180deg-Mobius\""), "got: {}", wj_out);
-    assert!(wj_out.contains("\"enginesPassed\":14"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"mutantsKilled\":273"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"wasmExports\":34"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"lean4ZeroMathlibTheorems\":220"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"enginesPassed\":15"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"mutantsKilled\":287"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"wasmExports\":37"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"lean4ZeroMathlibTheorems\":225"), "got: {}", wj_out);
     assert!(wj_out.contains("\"externalCrates\":0"), "got: {}", wj_out);
     assert!(wj_out.contains("\"peacefulOnly\":true"), "got: {}", wj_out);
 }
@@ -1856,6 +1856,44 @@ fn test_cli_bioacoustics_wav_autodetect_and_offline_6lang_pwa_export() {
         "unexpected tev bias output:\n{}",
         bias_txt
     );
+
+    // 5. WMO EW4All 3f+1 Dam, Landslide, ACI Flash-Flood & NRW Water-Grid CLI + CARE/Nagoya RO-Crate
+    let dam_cmd = Command::new(tev)
+        .args(["dam", "--no-color"])
+        .output()
+        .expect("tev dam");
+    let dam_txt = String::from_utf8_lossy(&dam_cmd.stdout);
+    assert!(dam_cmd.status.success(), "tev dam failed:\n{}", dam_txt);
+    assert!(
+        dam_txt.contains("14/14 traps") && !dam_txt.contains('…'),
+        "unexpected tev dam output:\n{}",
+        dam_txt
+    );
+
+    let sample_dsi = dir.join("tapajos_flora.json");
+    fs::write(&sample_dsi, "{\"taxon\":\"Carapa guianensis\"}\n").unwrap();
+    let bad_roc = Command::new(tev)
+        .args(["ro-crate", sample_dsi.to_str().unwrap(), "--indigenous-dsi"])
+        .output()
+        .expect("ro-crate fail-closed");
+    assert_eq!(bad_roc.status.code(), Some(2), "missing CARE/Nagoya must exit 2");
+
+    let ok_roc = Command::new(tev)
+        .args([
+            "ro-crate",
+            sample_dsi.to_str().unwrap(),
+            "--indigenous-dsi",
+            "--care-authority",
+            "Tapajos Community Council",
+            "--tk-label",
+            "TK-Attribution",
+            "--nagoya-pic-mat",
+            "SISGEN-2026-0041",
+        ])
+        .output()
+        .expect("ro-crate CARE/Nagoya pass");
+    assert!(ok_roc.status.success());
+    assert!(String::from_utf8_lossy(&ok_roc.stdout).contains("#care-nagoya-sovereignty-covenant"));
 
     let _ = fs::remove_dir_all(&dir);
 }

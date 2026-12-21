@@ -72,7 +72,7 @@ pub fn canonical_27_knowledge_disciplines() -> Vec<KnowledgeDisciplineEntry> {
             academic_division: "Formal Sciences",
             discipline: "Pure & Applied Mathematics",
             flagship_open_frontier: "6 open Clay Millennium Problems (0/6 solved), 5D kissing (40..44), Hadamard >=2000",
-            tupa_verifier_anchor: "220 zero-Mathlib Lean 4.34.1 theorems + 12/12 CMI semantic-drift traps",
+            tupa_verifier_anchor: "225 zero-Mathlib Lean 4.34.1 theorems + 12/12 CMI semantic-drift traps",
             research_scope_status: "IN_SCOPE_PEACEFUL_RESEARCH",
         },
         KnowledgeDisciplineEntry {

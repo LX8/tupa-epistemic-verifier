@@ -3,7 +3,7 @@
 
 name: 'Tupã Epistemic Verifier'
 author: 'Lx8 Labs'
-description: 'Zero-dependency Rust verifier for Lean 4 anti-leanslop locks, AF3/v6/Kinome/ipSAE2, 3D biophysics & 214/214 checks.'
+description: 'Zero-dependency Rust verifier: Lean 4 locks, AF3/v6/Kinome, 3D biophysics, EW4All, de-biasing & 287/287 checks.'
 branding:
   icon: 'shield'
   color: 'blue'

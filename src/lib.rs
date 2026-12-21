@@ -27,6 +27,7 @@ pub mod anm;
 pub mod bias_audit;
 pub mod bioacoustics;
 pub mod electrostatics;
+pub mod ew4all_safety;
 pub mod family_proofs;
 pub mod humanity_lean4;
 pub mod knowledge_domains;
@@ -42,6 +43,7 @@ pub use anm::*;
 pub use bias_audit::*;
 pub use bioacoustics::*;
 pub use electrostatics::*;
+pub use ew4all_safety::*;
 pub use family_proofs::*;
 pub use humanity_lean4::*;
 pub use knowledge_domains::*;
@@ -2341,6 +2343,44 @@ theorem target_eq (x : Nat := 0) :
             "2026-12-01",
         )
         .is_err());
+
+        // CARE + Nagoya PIC/MAT Indigenous sovereignty seal positive & fail-closed biopiracy controls:
+        let care_ok = build_ro_crate_with_care_nagoya_json(
+            "ethnobotany_tapajos.json",
+            b"{\"species\":\"Carapa guianensis\"}\n",
+            "Alexei Lemos Cavalcante Ferreira",
+            "0009-0009-0139-3700",
+            "Community-consented Tapajos medicinal flora record",
+            "2026-12-21",
+            Some(&CareNagoyaProvenanceSpec {
+                involves_indigenous_tk_language_or_dsi: true,
+                care_indigenous_authority: Some("Conselho Indigena Tapajos-Arapiuns".to_string()),
+                local_contexts_tk_bc_label: Some("TK-Attribution-NonCommercial-Community-Control".to_string()),
+                nagoya_pic_mat_permit: Some("SISGEN-BR-PIC-MAT-2026-0041".to_string()),
+                cloud_extractive_harvesting_enabled: false,
+            }),
+        )
+        .expect("valid CARE + Nagoya RO-Crate 1.1 JSON-LD");
+        assert!(care_ok.contains("#care-nagoya-sovereignty-covenant"));
+        assert!(care_ok.contains("SISGEN-BR-PIC-MAT-2026-0041"));
+
+        // Missing Nagoya PIC/MAT on Indigenous DSI/TK record MUST fail closed!
+        assert!(build_ro_crate_with_care_nagoya_json(
+            "ethnobotany_tapajos.json",
+            b"{}",
+            "Alexei Lemos Cavalcante Ferreira",
+            "0009-0009-0139-3700",
+            "Unconsented scrape",
+            "2026-12-21",
+            Some(&CareNagoyaProvenanceSpec {
+                involves_indigenous_tk_language_or_dsi: true,
+                care_indigenous_authority: Some("Community".to_string()),
+                local_contexts_tk_bc_label: Some("TK-Label".to_string()),
+                nagoya_pic_mat_permit: None,
+                cloud_extractive_harvesting_enabled: false,
+            }),
+        )
+        .is_err());
     }
 
     #[test]
@@ -2479,17 +2519,27 @@ pub fn verify_manifest_parity(
     }
 }
 
-/// Builds a deterministic, zero-dependency W3C RO-Crate 1.1 JSON-LD manifest
-/// (`ro-crate-metadata.json`, Soiland-Reyes et al., *Data Science* 2022) embedding FIPS 180-4
-/// SHA-256 content addressing, fail-closed ISO 7064 ORCID verification, and synthetic citation
-/// screening.
-pub fn build_ro_crate_metadata_json(
+/// Optional Carroll et al. (2020) `CARE` Indigenous Data Sovereignty, Local Contexts `TK`/`BC`
+/// attribution, and Nagoya Protocol `PIC`/`MAT` anti-biopiracy covenant bound into W3C RO-Crate 1.1.
+#[derive(Debug, Clone, Default)]
+pub struct CareNagoyaProvenanceSpec {
+    pub involves_indigenous_tk_language_or_dsi: bool,
+    pub care_indigenous_authority: Option<String>,
+    pub local_contexts_tk_bc_label: Option<String>,
+    pub nagoya_pic_mat_permit: Option<String>,
+    pub cloud_extractive_harvesting_enabled: bool,
+}
+
+/// Builds a deterministic W3C RO-Crate 1.1 JSON-LD manifest with optional fail-closed `CARE` +
+/// Local Contexts `TK`/`BC` + Nagoya Protocol `PIC`/`MAT` cryptographic Indigenous sovereignty seal.
+pub fn build_ro_crate_with_care_nagoya_json(
     artifact_name: &str,
     artifact_bytes: &[u8],
     author_name: &str,
     author_orcid: &str,
     summary: &str,
     date_iso: &str,
+    care_nagoya: Option<&CareNagoyaProvenanceSpec>,
 ) -> Result<String, String> {
     if artifact_name.trim().is_empty() {
         return Err("artifact_name must not be empty".to_string());
@@ -2518,8 +2568,57 @@ pub fn build_ro_crate_metadata_json(
     };
     let digest = sha256_hex(artifact_bytes);
     let version = env!("CARGO_PKG_VERSION");
+
+    let mut care_graph_tail = String::new();
+    if let Some(cn) = care_nagoya {
+        if cn.cloud_extractive_harvesting_enabled {
+            return Err(
+                "CARE/Nagoya gate rejected: extractive cloud harvesting of community data is forbidden"
+                    .to_string(),
+            );
+        }
+        let any_supplied = cn.involves_indigenous_tk_language_or_dsi
+            || cn.care_indigenous_authority.is_some()
+            || cn.local_contexts_tk_bc_label.is_some()
+            || cn.nagoya_pic_mat_permit.is_some();
+        if any_supplied {
+            let auth = cn
+                .care_indigenous_authority
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| {
+                    "CARE/Nagoya gate rejected: missing --care-authority Indigenous community governance".to_string()
+                })?;
+            let tk = cn
+                .local_contexts_tk_bc_label
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| {
+                    "CARE/Nagoya gate rejected: missing --tk-label Local Contexts TK/BC attribution".to_string()
+                })?;
+            let pic_mat = cn
+                .nagoya_pic_mat_permit
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| {
+                    "CARE/Nagoya gate rejected: missing --nagoya-pic-mat Prior Informed Consent & MAT permit".to_string()
+                })?;
+            let seal = sha256_hex(format!("lx8-care-nagoya-v1|{digest}|{auth}|{tk}|{pic_mat}").as_bytes());
+            care_graph_tail = format!(
+                ",\n    {{\n      \"@id\": \"#care-nagoya-sovereignty-covenant\",\n      \"@type\": \"CreativeWork\",\n      \"name\": \"CARE Principles & Nagoya Protocol Anti-Biopiracy Seal\",\n      \"careIndigenousAuthority\": \"{}\",\n      \"localContextsTkBcLabel\": \"{}\",\n      \"nagoyaPicMatPermit\": \"{}\",\n      \"cloudExtractiveHarvesting\": false,\n      \"sovereigntyCommitmentSha256\": \"{}\"\n    }}",
+                esc(auth),
+                esc(tk),
+                esc(pic_mat),
+                seal
+            );
+        }
+    }
+
     Ok(format!(
-        "{{\n  \"@context\": \"https://w3id.org/ro/crate/1.1/context\",\n  \"@graph\": [\n    {{\n      \"@type\": \"CreativeWork\",\n      \"@id\": \"ro-crate-metadata.json\",\n      \"conformsTo\": {{\"@id\": \"https://w3id.org/ro/crate/1.1\"}},\n      \"about\": {{\"@id\": \"./\"}}\n    }},\n    {{\n      \"@id\": \"./\",\n      \"@type\": \"Dataset\",\n      \"name\": \"{}\",\n      \"datePublished\": \"{}\",\n      \"license\": \"https://spdx.org/licenses/CC-BY-4.0\",\n      \"author\": {{\"@id\": \"https://orcid.org/{}\"}},\n      \"hasPart\": [{{\"@id\": \"{}\"}}]\n    }},\n    {{\n      \"@id\": \"{}\",\n      \"@type\": \"File\",\n      \"contentSize\": \"{}\",\n      \"sha256\": \"{}\",\n      \"encodingFormat\": \"application/octet-stream\"\n    }},\n    {{\n      \"@id\": \"https://orcid.org/{}\",\n      \"@type\": \"Person\",\n      \"name\": \"{}\"\n    }},\n    {{\n      \"@id\": \"https://doi.org/10.5281/zenodo.24476043\",\n      \"@type\": \"SoftwareApplication\",\n      \"name\": \"tupa-epistemic-verifier\",\n      \"version\": \"{}\",\n      \"license\": \"https://spdx.org/licenses/GPL-3.0-or-later\"\n    }},\n    {{\n      \"@id\": \"#verify-action\",\n      \"@type\": \"CreateAction\",\n      \"instrument\": {{\"@id\": \"https://doi.org/10.5281/zenodo.24476043\"}},\n      \"agent\": {{\"@id\": \"https://orcid.org/{}\"}},\n      \"object\": {{\"@id\": \"{}\"}},\n      \"endTime\": \"{}\",\n      \"actionStatus\": \"http://schema.org/CompletedActionStatus\"\n    }}\n  ]\n}}",
+        "{{\n  \"@context\": \"https://w3id.org/ro/crate/1.1/context\",\n  \"@graph\": [\n    {{\n      \"@type\": \"CreativeWork\",\n      \"@id\": \"ro-crate-metadata.json\",\n      \"conformsTo\": {{\"@id\": \"https://w3id.org/ro/crate/1.1\"}},\n      \"about\": {{\"@id\": \"./\"}}\n    }},\n    {{\n      \"@id\": \"./\",\n      \"@type\": \"Dataset\",\n      \"name\": \"{}\",\n      \"datePublished\": \"{}\",\n      \"license\": \"https://spdx.org/licenses/CC-BY-4.0\",\n      \"author\": {{\"@id\": \"https://orcid.org/{}\"}},\n      \"hasPart\": [{{\"@id\": \"{}\"}}]\n    }},\n    {{\n      \"@id\": \"{}\",\n      \"@type\": \"File\",\n      \"contentSize\": \"{}\",\n      \"sha256\": \"{}\",\n      \"encodingFormat\": \"application/octet-stream\"\n    }},\n    {{\n      \"@id\": \"https://orcid.org/{}\",\n      \"@type\": \"Person\",\n      \"name\": \"{}\"\n    }},\n    {{\n      \"@id\": \"https://doi.org/10.5281/zenodo.24476043\",\n      \"@type\": \"SoftwareApplication\",\n      \"name\": \"tupa-epistemic-verifier\",\n      \"version\": \"{}\",\n      \"license\": \"https://spdx.org/licenses/GPL-3.0-or-later\"\n    }},\n    {{\n      \"@id\": \"#verify-action\",\n      \"@type\": \"CreateAction\",\n      \"instrument\": {{\"@id\": \"https://doi.org/10.5281/zenodo.24476043\"}},\n      \"agent\": {{\"@id\": \"https://orcid.org/{}\"}},\n      \"object\": {{\"@id\": \"{}\"}},\n      \"endTime\": \"{}\",\n      \"actionStatus\": \"http://schema.org/CompletedActionStatus\"\n    }}{}\n  ]\n}}",
         esc(summary),
         esc(date_iso),
         esc(author_orcid),
@@ -2533,7 +2632,31 @@ pub fn build_ro_crate_metadata_json(
         esc(author_orcid),
         esc(artifact_name),
         esc(date_iso),
+        care_graph_tail,
     ))
+}
+
+/// Builds a deterministic, zero-dependency W3C RO-Crate 1.1 JSON-LD manifest
+/// (`ro-crate-metadata.json`, Soiland-Reyes et al., *Data Science* 2022) embedding FIPS 180-4
+/// SHA-256 content addressing, fail-closed ISO 7064 ORCID verification, and synthetic citation
+/// screening.
+pub fn build_ro_crate_metadata_json(
+    artifact_name: &str,
+    artifact_bytes: &[u8],
+    author_name: &str,
+    author_orcid: &str,
+    summary: &str,
+    date_iso: &str,
+) -> Result<String, String> {
+    build_ro_crate_with_care_nagoya_json(
+        artifact_name,
+        artifact_bytes,
+        author_name,
+        author_orcid,
+        summary,
+        date_iso,
+        None,
+    )
 }
 
 // =============================================================================
@@ -3136,6 +3259,54 @@ pub extern "C" fn wasm_pulse_ox_skin_tone_equity_ok(
         arms_mst8_10_pct,
         mst8_10_share,
     ))
+}
+
+/// 35th WebAssembly C-ABI export: runs the 14-mutant WMO `EW4All` `3f+1` Tailings-Dam,
+/// Landslide, Gibbs–Candès `ACI` Flash-Flood & Municipal `NRW` Water-Leak severe-testing battery.
+/// Returns `14` (`S_Mayo = 1.0000`) on clean pass, or `-1` fail-closed if sabotaged.
+#[no_mangle]
+pub extern "C" fn wasm_ew4all_dam_flood_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_ew4all_severe_testing_battery();
+    if !rep.all_ok || rep.mutants_killed != rep.mutants_total {
+        return -1;
+    }
+    rep.mutants_killed as i32
+}
+
+/// 36th WebAssembly C-ABI export: infinite-slope Mohr–Coulomb effective-stress Factor of Safety
+/// `FS` (`NaN` fail-closed on non-physical slope/friction/pore-pressure arguments).
+#[no_mangle]
+pub extern "C" fn wasm_mohr_coulomb_slope_fs(
+    cohesion_kpa: f64,
+    unit_weight_kn_m3: f64,
+    depth_m: f64,
+    slope_angle_deg: f64,
+    friction_angle_deg: f64,
+    pore_pressure_kpa: f64,
+) -> f64 {
+    compute_mohr_coulomb_infinite_slope_fs(
+        cohesion_kpa,
+        unit_weight_kn_m3,
+        depth_m,
+        slope_angle_deg,
+        friction_angle_deg,
+        pore_pressure_kpa,
+    )
+}
+
+/// 37th WebAssembly C-ABI export: one step of Gibbs & Candès (2021) Adaptive Conformal Inference
+/// `alpha_{t+1}` (`interval_missed != 0` lowers `alpha`, widening flood-crest prediction bounds).
+#[no_mangle]
+pub extern "C" fn wasm_aci_conformal_alpha_step(
+    alpha_t: f64,
+    alpha_target: f64,
+    step_gamma: f64,
+    interval_missed: i32,
+) -> f64 {
+    aci_conformal_alpha_step_scalar(alpha_t, alpha_target, step_gamma, interval_missed != 0)
 }
 
 /// Independent zero-dependency epistemic & security audit report for the shared
@@ -3954,5 +4125,10 @@ mod physics_2026_tests {
         );
         assert_eq!(wasm_pulse_ox_skin_tone_equity_ok(0.25, 0.55, 1.8, 2.1, 0.34), 1);
         assert_eq!(wasm_pulse_ox_skin_tone_equity_ok(0.25, 3.40, 1.8, 4.6, 0.34), 0);
+        assert_eq!(wasm_ew4all_dam_flood_selftest(0), 14);
+        assert_eq!(wasm_ew4all_dam_flood_selftest(1), -1);
+        assert!(wasm_mohr_coulomb_slope_fs(14.0, 19.5, 4.2, 24.0, 33.0, 18.7) > 1.30);
+        assert!(wasm_mohr_coulomb_slope_fs(14.0, 19.5, 4.2, 95.0, 33.0, -1.0).is_nan());
+        assert!(wasm_aci_conformal_alpha_step(0.10, 0.10, 0.04, 1) < 0.10);
     }
 }

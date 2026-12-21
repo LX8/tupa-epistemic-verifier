@@ -3,7 +3,7 @@
   "file": "UniversalKnowledgeAndHumanity.lean",
   "toolchain": "leanprover/lean4:v4.34.1",
   "lean_version": "Lean (version 4.34.1, x86_64-apple-darwin24.6.0, commit 5045d0056413266e57c625dcd7c365b10e377c52, Release)",
-  "file_sha256": "a7cb35340c53eb5b2317fd39f91a403a62b9fcb9b6f5a1869883a0244987a7b3",
+  "file_sha256": "a59d76368185a327a37cddc7845c4de0cbcc38d8fb9ff47acac84d2041505d5f",
   "mathlib_dependency": false,
   "exit_code": 0,
   "sorry_warnings": 0,
@@ -28,8 +28,13 @@
     "humid_tropics_water_vapor_attenuates_sky_cooling",
     "tropical_anuran_ndsi_debias_monotonicity",
     "who_bro5_natural_product_rescue_prevents_false_ro5_exclusion",
-    "global_parallel_musical_tradition_neutrality_and_consent"
+    "global_parallel_musical_tradition_neutrality_and_consent",
+    "mohr_coulomb_pore_pressure_monotone_reduces_slope_safety",
+    "fukuzono_creep_or_low_fs_triggers_nonsuppressible_siren",
+    "iwa_water_mains_positive_pressure_blocks_backsiphon_contamination",
+    "evacuation_lead_time_debiased_for_elder_and_disabled_egress",
+    "ro_crate_care_nagoya_sovereignty_seal_fail_closed"
   ],
-  "verified_at_utc": "2026-12-21T10:43:30Z",
-  "scope": "20 exact algebraic, combinatorial, domain-demarcation, and scientific de-biasing theorems mirroring Engines #11-#14 (`src/knowledge_domains.rs`, `src/bioacoustics.rs`, `src/pwa_bundle.rs`, `src/bias_audit.rs`) and `tupa-eco-house` (`src/rural_clinic.rs`): Lx8 Zero-Out-Of-Scope 27-discipline covenant, Mandal 8-13 um radiative sky cooling, Fe-biochar <10 ug/L Arsenic safety, Weaver & Lieberman PAD medicine USP 90-110% & fake-barcode gate, Toussaint Euclidean polyrhythms (Tresillo/Samba/Bembe, 0 axioms), Tymoczko Contraponto contrary voice-leading, Kasten NDSI bounds & chainsaw monotonicity, 3f+1 Byzantine sensor spoof isolation, CARE/Nagoya & zero-GPS guardian safety, Leiden epigraphic lacuna honesty, Henrich anti-WEIRD calibration, Foley-Varian proportional aid conservation, Simpson's Paradox constructive reversal witness (0 axioms), exact Bernoulli Ville supermartingale null bound, PAD fiducial camera-gain illuminant invariance, Monk Skin Tone pulse-oximeter occult-hypoxemia block, humid-tropics water-vapor sky-cooling attenuation, tropical anuran 1-2 kHz NDSI rescue, WHO bRo5 natural-product NTD rescue, and non-Eurocentric global musical tradition neutrality. 0 sorry, 0 custom axioms."
+  "verified_at_utc": "2026-12-21T11:03:00Z",
+  "scope": "25 exact algebraic, combinatorial, domain-demarcation, scientific de-biasing, and WMO EW4All civil/water-safety theorems mirroring Engines #11-#15 (`src/knowledge_domains.rs`, `src/bioacoustics.rs`, `src/pwa_bundle.rs`, `src/bias_audit.rs`, `src/ew4all_safety.rs`) and `tupa-eco-house` (`src/rural_clinic.rs`): Lx8 Zero-Out-Of-Scope 27-discipline covenant, Mandal 8-13 um radiative sky cooling + humid-tropics attenuation, Fe-biochar <10 ug/L Arsenic safety, Weaver & Lieberman PAD medicine USP 90-110% + camera-fiducial invariance, Toussaint Euclidean polyrhythms, Tymoczko Contraponto + non-Eurocentric global tradition neutrality, Kasten NDSI + tropical anuran 1-2 kHz rescue, 3f+1 Byzantine spoof isolation, CARE/Nagoya & zero-GPS guardian safety, Leiden epigraphy, Henrich anti-WEIRD calibration, Foley-Varian fair aid, Simpson's Paradox reversal, exact Bernoulli Ville supermartingale bound, Monk Skin Tone pulse-oximeter equity, WHO bRo5 NTD rescue, Mohr-Coulomb pore-pressure liquefaction monotonicity, anti-Brumadinho Fukuzono non-suppressible siren, WHO/AWWA drinking-water back-siphonage pressure barrier, elder/disabled evacuation lead-time equity, and W3C RO-Crate CARE/Nagoya anti-biopiracy fail-closed gate. 0 sorry, 0 custom axioms."
 }

@@ -11,7 +11,7 @@ use tupa_epistemic_verifier::{
     audit_af3_structure_bundle, audit_all_atom_chemistry, audit_all_to_all_family_mesh_json,
     audit_arm_snapshot_json, audit_binding_pockets, audit_bioacoustic_wav_edge,
     audit_cmi_statement_fidelity, audit_uirapuru_publicity_brief_json,
-    audit_conformational_ensemble, audit_gnm_dynamics, audit_hbond_and_sasa,
+    audit_conformational_ensemble, audit_ew4all_dam_flood_and_water_grid, audit_gnm_dynamics, audit_hbond_and_sasa,
     audit_lean4_project_dir, audit_lean4_statement_surface, audit_macromolecular_assembly, audit_membrane_topology,
     audit_physics_2026_breakthroughs,
     audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
@@ -21,7 +21,8 @@ use tupa_epistemic_verifier::{
     audit_protein_electrostatics, audit_protein_stability,
     audit_protein_ligand_clashes_spatial, audit_protein_ligand_interactions,
     audit_protein_nucleic_interface, audit_protein_protein_interface, audit_structure_quality,
-    build_multi_domain_helix_bundle, build_ro_crate_metadata_json, calibrated_cross_entropy_bits,
+    build_multi_domain_helix_bundle, build_ro_crate_metadata_json, build_ro_crate_with_care_nagoya_json,
+    calibrated_cross_entropy_bits,
     compare_model_vs_pdb_lddt_ca, compare_model_vs_pdb_lddt_ca_spatial,
     compare_nucleic_model_vs_ref, compute_lddt_ca_and_pairs_bruteforce,
     compute_symmetry_corrected_lddt_pli, compute_tm_score_and_rmsd_ca,
@@ -38,7 +39,7 @@ use tupa_epistemic_verifier::{
     run_assembly_severe_testing_battery, run_binding_pocket_severe_testing_battery,
     run_bioacoustics_severe_testing_battery, run_casp16_posebusters_severe_testing_battery,
     run_cmi_fidelity_severe_testing_battery, run_electrostatics_severe_testing_battery,
-    run_gnm_dynamics_severe_testing_battery, run_hbond_and_sasa_severe_testing_battery,
+    run_ew4all_severe_testing_battery, run_gnm_dynamics_severe_testing_battery, run_hbond_and_sasa_severe_testing_battery,
     run_ligand_severe_testing_battery, run_membrane_severe_testing_battery,
     run_multimer_interface_severe_testing_battery, run_nucleic_acid_severe_testing_battery,
     run_offline_pwa_severe_testing_battery, run_parallel_stream_severe_testing_battery,
@@ -49,8 +50,8 @@ use tupa_epistemic_verifier::{
     run_symmetry_topology_severe_testing_battery, scan_lean4_solution_source, sha256_hex,
     sqrt_jensen_shannon_metric, statement_surface_passes_static_gate, tsallis_proper_score_bits,
     validate_orcid_iso7064, vovk_ctw_compress_rate_bpb, BatchPairJob, BioacousticEdgeContext,
-    JtmsJustification, LeanSourceStaticScan, EMBEDDED_PWA_INDEX_HTML, EMBEDDED_PWA_MANIFEST_JSON,
-    EMBEDDED_PWA_SW_JS,
+    CareNagoyaProvenanceSpec, Ew4AllEdgeTelemetry, JtmsJustification, LeanSourceStaticScan,
+    EMBEDDED_PWA_INDEX_HTML, EMBEDDED_PWA_MANIFEST_JSON, EMBEDDED_PWA_SW_JS,
 };
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -112,8 +113,8 @@ fn print_contraponto_banner(tagline: &str) {
         tagline.to_string(),
         "───────────────────────────────────────────────────────".to_string(),
         "[PASS] 100% Offline · 0 External Crates · Pure std Rust".to_string(),
-        "14/14 Self-Tested Engines · 273/273 Fake Cheats Caught".to_string(),
-        "220 Lean 4.34.1 Proofs · De-Biased & Peaceful Science".to_string(),
+        "15/15 Self-Tested Engines · 287/287 Fake Cheats Caught".to_string(),
+        "225 Lean 4.34.1 Proofs · De-Biased & Peaceful Science".to_string(),
     ];
     let bar = "═".repeat(REPORT_INNER_W + 2);
     print_box_frame_line(&format!("╔{}╗", bar));
@@ -358,6 +359,8 @@ fn plain_english_verifier_name(title: &str) -> (&'static str, &'static str) {
         ("6-Language School PWA", "Offline EN/PT/ES/YRL/FR/SW lab")
     } else if title.contains("De-Biasing") {
         ("Scientific De-Biasing", "Skin-tone, Simpson & bRo5 equity")
+    } else if title.contains("EW4All") {
+        ("WMO EW4All Dam & Flood", "3f+1 dam, ACI flood & NRW water")
     } else {
         ("Verification Engine", "Deterministic self-check module")
     }
@@ -412,6 +415,7 @@ fn is_known_canonical_command(cmd: &str) -> bool {
             | "audit-alphafold"
             | "audit-bias"
             | "audit-bioacoustics"
+            | "audit-ew4all"
             | "audit-knowledge"
             | "audit-physics-2026"
             | "audit-publicity-brief"
@@ -512,6 +516,9 @@ fn normalize_cli_args(raw: Vec<String>) -> Vec<String> {
         }
         "pwa" | "offline-pwa" | "school-pwa" => Some("audit-pwa"),
         "bias" | "debias" | "de-bias" | "equity" | "fairness" => Some("audit-bias"),
+        "ew4all" | "dam" | "flood" | "dam-flood" | "landslide" | "water-grid" => {
+            Some("audit-ew4all")
+        }
         "af3" | "alphafold" | "af" | "kinome" | "ipsae" | "cofold" | "explain" | "dossier" => {
             Some("audit-alphafold")
         }
@@ -549,9 +556,10 @@ fn print_help() {
     );
     print_report_section("1. EVERYDAY SHORT COMMANDS (`tev` — AUTO-DETECTS FILES & FOLDERS)");
     print_report_row("tev why [-j]                           Why this software is good + Tupã × Uirapuru");
-    print_report_row("tev status [-j]                        Unified 14-engine, Lean & brief dashboard");
-    print_report_row("tev check [-j]                         Full 14-engine, 273/273 self-test scorecard");
+    print_report_row("tev status [-j]                        Unified 15-engine, Lean & brief dashboard");
+    print_report_row("tev check [-j]                         Full 15-engine, 287/287 self-test scorecard");
     print_report_row("tev bias [-j]                          6-pillar scientific & clinical bias audit");
+    print_report_row("tev dam [telemetry.json] [-j]          WMO EW4All 3f+1 dam, ACI flood & NRW water");
     print_report_row("tev af3 [file.cif|json] [-p pae.json]  AF3 v3.0.5, AFDB v6, AF-Kinome & ipSAE2");
     print_report_row("tev explain <model.cif> [--crop D1]    Full biology, PAE domains & 3D drug dossier");
     print_report_row("tev knowledge [-j]                     All 27 disciplines (0 out-of-scope) + rules");
@@ -571,7 +579,7 @@ fn print_help() {
     println!("Full Canonical Commands (both `tev` and `tupa-epistemic-verifier` work identically):");
     println!("  tupa-epistemic-verifier                              Run quick core epistemic health check");
     println!("  tupa-epistemic-verifier why [--json]                 Plain-English guide: why `tev` is good & how Tupã Science + Uirapuru work");
-    println!("  tupa-epistemic-verifier status [--json]              Unified 14-engine, Lean & Uirapuru status dashboard");
+    println!("  tupa-epistemic-verifier status [--json]              Unified 15-engine, Lean & Uirapuru status dashboard");
     println!("  tupa-epistemic-verifier audit-alphafold [model.cif|file.json] [--crop <D1|A:123-336>] [--write-cropped <out.cif>] [--input <fold_input.json>] [--summary <summary.json>] [--pae <pae.json>] [--kinome <kinome.json>] [--afdb <meta.json>] [--commercial] [--json]");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified] [--json]");
@@ -583,7 +591,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier prove-findings [--json]      Exact-i128 6-category Tupã Family proof suite with fail-closed negative controls");
     println!("  tupa-epistemic-verifier prove-humanity [--json]      Exact-i128 18-invariant Humanity & Environment proof suite + Lean 4.34.1 static audit");
     println!("  tupa-epistemic-verifier export-lean-humanity <file>  Export pure Lean 4.34.1 HumanityEnvironmentInvariants.lean (0 sorry, 0 axiom, zero Mathlib)");
-    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 14 verifier engines (273/273 mutants, S_Mayo=1.0000)");
+    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 15 verifier engines (287/287 mutants, S_Mayo=1.0000)");
     println!("  tupa-epistemic-verifier audit-physics-2026 [--json]  Exact-i128 2026 Universe, Biosphere, Health & Reasoning audit (6 pillars, 18/18 mutants)");
     println!("  tupa-epistemic-verifier audit-knowledge [--json]     27-discipline Zero-Out-Of-Scope atlas (PAD fake-drug, Contraponto/Euclidean music, CARE/Nagoya, History, Prereg; 20/20 traps)");
     println!("  tupa-epistemic-verifier audit-bioacoustics [file.wav] [--zone <id>] [--json]  Offline Uirapuru rainforest NDSI/H/ACI, 2-stroke chainsaw comb, wildfire 3f+1 BFT & zero-GPS-leak verifier (12/12 traps)");
@@ -3663,6 +3671,29 @@ fn main() {
         let summary = flag_value(&args, "--summary").unwrap_or("Verified scientific artifact bundle");
         let date_iso = flag_value(&args, "--date").unwrap_or("2026-12-01");
         let out_path = flag_value(&args, "--out");
+        let care_auth = flag_value(&args, "--care-authority").map(str::to_string);
+        let tk_label = flag_value(&args, "--tk-label").map(str::to_string);
+        let nagoya = flag_value(&args, "--nagoya-pic-mat").map(str::to_string);
+        let requires_indigenous = has_flag(&args, "--requires-indigenous-sovereignty")
+            || has_flag(&args, "--indigenous-dsi")
+            || has_flag(&args, "--care-provenance");
+        let cloud_harvest = has_flag(&args, "--extractive-cloud-harvest");
+        let care_spec = if requires_indigenous
+            || cloud_harvest
+            || care_auth.is_some()
+            || tk_label.is_some()
+            || nagoya.is_some()
+        {
+            Some(CareNagoyaProvenanceSpec {
+                involves_indigenous_tk_language_or_dsi: requires_indigenous,
+                care_indigenous_authority: care_auth,
+                local_contexts_tk_bc_label: tk_label,
+                nagoya_pic_mat_permit: nagoya,
+                cloud_extractive_harvesting_enabled: cloud_harvest,
+            })
+        } else {
+            None
+        };
         let bytes = match fs::read(path) {
             Ok(b) => b,
             Err(e) => {
@@ -3674,7 +3705,15 @@ fn main() {
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or(path);
-        match build_ro_crate_metadata_json(fname, &bytes, author, orcid, summary, date_iso) {
+        match build_ro_crate_with_care_nagoya_json(
+            fname,
+            &bytes,
+            author,
+            orcid,
+            summary,
+            date_iso,
+            care_spec.as_ref(),
+        ) {
             Ok(json) => {
                 if let Some(op) = out_path {
                     if let Err(e) = fs::write(op, &json) {
@@ -4703,7 +4742,7 @@ fn main() {
             let bar = report_progress_bar(meta.mutants_killed, meta.mutants_total, 18);
             print_report_top(
                 &format!("TUPÃ EPISTEMIC VERIFIER v{} · UNIFIED SYSTEM & SCIENCE STATUS", VERSION),
-                "Lx8 Labs (`tev status`) · 14 Engines · All Knowledge, Equity & Biosphere",
+                "Lx8 Labs (`tev status`) · 15 Engines · All Knowledge, Equity & Biosphere",
             );
             print_report_kv(
                 "System Health",
@@ -4734,8 +4773,8 @@ fn main() {
                 &format!("sha256:{} · {:.0} ms (100% offline)", &meta.meta_receipt_sha256[..16], elapsed_ms),
             );
             print_report_section("NEXT QUICK COMMANDS");
-            print_report_row("tev af3      AF3 v3.0.5 / Kinome / ipSAE2 | tev check    Full 14-engine scorecard");
-            print_report_row("tev forest   Uirapuru rainforest & saw    | tev bias     6-pillar scientific bias");
+            print_report_row("tev af3      AF3 v3.0.5 / Kinome / ipSAE2 | tev check    Full 15-engine scorecard");
+            print_report_row("tev dam      EW4All dam, flood & NRW H2O  | tev bias     6-pillar scientific bias");
             print_report_bottom();
         }
         if !all_ok {
@@ -4750,7 +4789,7 @@ fn main() {
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
         if json_out {
             println!(
-                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":34,\"lean4ZeroMathlibTheorems\":220,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Tupa Science discovers & routes via Pearl Causal-DAG + Josang (b,d,u,a) + Bayes-UCB\",\"2. tev attacks proofs, 3D molecules & all 27 disciplines offline with 273 planted cheats & 18 de-biasing traps\",\"3. Uirapuru enforces Biosphere Cert #144 & Wave DN claim-quality before human storytelling\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":37,\"lean4ZeroMathlibTheorems\":225,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Tupa Science discovers & routes via Pearl Causal-DAG + Josang (b,d,u,a) + Bayes-UCB\",\"2. tev attacks proofs, 3D molecules & all 27 disciplines offline with 287 planted cheats, de-biasing & EW4All guards\",\"3. Uirapuru enforces Biosphere Cert #144 & Wave DN claim-quality before human storytelling\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
                 meta.all_verifiers_ok,
                 VERSION,
                 meta.verifiers_passed,
@@ -4787,26 +4826,26 @@ fn main() {
                 &meta.meta_receipt_sha256[..12]
             ));
             print_report_wrapped(
-                "4. Zero Dependency Bloat — Built to Last Decades: `[dependencies]` is completely empty (100% pure Rust stdlib, 0 `unsafe`, 34 browser WebAssembly exports) — immune to npm/crate supply-chain attacks and bit-rot.",
+                "4. Zero Dependency Bloat — Built to Last Decades: `[dependencies]` is completely empty (100% pure Rust stdlib, 0 `unsafe`, 37 browser WebAssembly exports) — immune to npm/crate supply-chain attacks and bit-rot.",
             );
             print_report_wrapped(
-                "5. De-Biased, Beginner-Friendly & Strictly Peaceful: 6-pillar bias guard (skin-tone SpO2, Simpson's Paradox, file-drawer, WHO bRo5, tropical NDSI & non-Eurocentric music), 6-language offline PWA, and 220 Lean 4.34.1 theorems.",
+                "5. De-Biased, Life-Saving & Strictly Peaceful: 6-pillar bias guard, WMO EW4All 3f+1 dam/flood/water guard, 6-language offline PWA, CARE/Nagoya RO-Crate seals, and 225 Lean 4.34.1 theorems.",
             );
             print_report_section("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER");
             print_report_wrapped(
                 "* Stage 1 — Tupã Science (Discovery + Causal GPS): Models real human & planetary problems (76-card open-cures corpus, 141+ exact-i128 certs) guided by Uirapuru's Pearl Causal-DAG, Josang (b,d,u,a) uncertainty & Bayes-UCB.",
             );
             print_report_wrapped(
-                "* Stage 2 — `tev` (The Honest Referee): Tries to break every theorem, 3D/AlphaFold molecule, rainforest audio & 27-discipline claim with 273 cheats while locking humility (0/6 Millennium solved, 0/155 open-Q closed, 0.5/11 freeze).",
+                "* Stage 2 — `tev` (The Honest Referee): Tries to break every theorem, 3D/AlphaFold molecule, rainforest audio, dam/flood telemetry & 27-discipline claim with 287 cheats while locking humility (0/6 CMI, 0/155 open-Q, 0.5/11 freeze).",
             );
             print_report_wrapped(
                 "* Stage 3 — Uirapuru (Clear Storyteller & Claim Guard): Translates raw SHA-256 receipts into accessible Contraponto stories while enforcing Biosphere Cert #144, Wave DN claim-quality & `outbound=false` human sign-off.",
             );
             print_report_section("TRY 4 FUN 30-SECOND EXPERIMENTS RIGHT NOW");
-            print_report_row("tev check      Watch `tev` catch 273/273 planted cheats across 14 engines");
+            print_report_row("tev check      Watch `tev` catch 287/287 planted cheats across 15 engines");
             print_report_row("tev knowledge  Explore all 27 branches of knowledge (0 out-of-scope)");
             print_report_row("tev forest     Test Uirapuru rainforest chainsaw, rain & wildfire FFT");
-            print_report_row("tev ./lean     Scan 220 Lean 4.34.1 theorems for hidden AI shortcuts");
+            print_report_row("tev ./lean     Scan 225 Lean 4.34.1 theorems for hidden AI shortcuts");
             print_report_bottom();
         }
         if !meta.all_verifiers_ok {
@@ -6282,6 +6321,171 @@ fn main() {
         return;
     }
 
+    if args.len() >= 2 && args[1] == "audit-ew4all" {
+        let json_out = has_flag(&args, "--json");
+        let file_arg: Option<&str> = args
+            .iter()
+            .skip(2)
+            .find(|a| !a.starts_with('-'))
+            .map(String::as_str);
+
+        if let Some(telem_path) = file_arg {
+            let raw = match fs::read_to_string(telem_path) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("error: failed to read EW4All telemetry '{}': {}", telem_path, e);
+                    std::process::exit(1);
+                }
+            };
+            let spec = match Ew4AllEdgeTelemetry::from_json_str(&raw) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("error: invalid EW4All telemetry JSON '{}': {}", telem_path, e);
+                    std::process::exit(1);
+                }
+            };
+            let rep = audit_ew4all_dam_flood_and_water_grid(&spec);
+            let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+            if json_out {
+                let f_js: Vec<String> = rep
+                    .findings
+                    .iter()
+                    .map(|f| format!("\"{}\"", json_escape(f)))
+                    .collect();
+                println!(
+                    "{{\"ok\":{},\"schema\":\"TupaEw4AllEdgeReceiptV1\",\"siteId\":\"{}\",\"status\":\"{}\",\"passedSafeAndEquitable\":{},\"bftQuorumOk\":{},\"bftPorePressureKpa\":{:.2},\"mohrCoulombFs\":{:.4},\"slopeAndDamStabilityOk\":{},\"aciFinalAlpha\":{:.4},\"aciUpperFloodStageM\":{:.3},\"flashFloodFreeboardOk\":{},\"nonRevenueWaterPct\":{:.2},\"iwaLeakageIndexIli\":{:.3},\"municipalWaterGridOk\":{},\"inclusiveEvacuationEquityOk\":{},\"antiSuppressionAndPrivacyOk\":{},\"evacuationSirenTriggered\":{},\"findings\":[{}],\"elapsedMs\":{:.3}}}",
+                    rep.passed_safe_and_equitable,
+                    json_escape(&rep.site_id),
+                    json_escape(rep.status),
+                    rep.passed_safe_and_equitable,
+                    rep.bft_quorum_ok,
+                    rep.bft_pore_pressure_kpa,
+                    rep.mohr_coulomb_fs,
+                    rep.slope_and_dam_stability_ok,
+                    rep.aci_final_alpha,
+                    rep.aci_upper_flood_stage_m,
+                    rep.flash_flood_freeboard_ok,
+                    rep.non_revenue_water_pct,
+                    rep.iwa_leakage_index_ili,
+                    rep.municipal_water_grid_ok,
+                    rep.inclusive_evacuation_equity_ok,
+                    rep.anti_suppression_and_privacy_ok,
+                    rep.evacuation_siren_triggered,
+                    f_js.join(","),
+                    elapsed_ms
+                );
+            } else {
+                let badge = if rep.passed_safe_and_equitable { "PASS" } else { "ALERT" };
+                print_contraponto_banner("WMO EW4All · 3f+1 Dam, Landslide, ACI Flood & Water");
+                print_report_top(
+                    &format!("TUPÃ EPISTEMIC VERIFIER v{} · EW4ALL TELEMETRY AUDIT", VERSION),
+                    "Mohr-Coulomb 3f+1 Dam/Slope · Gibbs-Candes ACI Flood · NRW Water Grid",
+                );
+                print_report_kv("Monitored Site", &rep.site_id);
+                print_report_kv("Safety Verdict", &format!("[{}] {}", badge, rep.status));
+                print_report_kv(
+                    "Slope & Dam 3f+1",
+                    &format!(
+                        "u_w={:.1} kPa · FS={:.3} (min>=1.30) · siren={}",
+                        rep.bft_pore_pressure_kpa, rep.mohr_coulomb_fs, rep.evacuation_siren_triggered
+                    ),
+                );
+                print_report_kv(
+                    "ACI Flood & Water",
+                    &format!(
+                        "upper={:.2}m · NRW={:.1}% (ILI={:.2}) · equity_ok={}",
+                        rep.aci_upper_flood_stage_m,
+                        rep.non_revenue_water_pct,
+                        rep.iwa_leakage_index_ili,
+                        rep.inclusive_evacuation_equity_ok
+                    ),
+                );
+                print_report_bottom();
+            }
+            if !rep.passed_safe_and_equitable {
+                std::process::exit(2);
+            }
+            return;
+        }
+
+        let rep = run_ew4all_severe_testing_battery();
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+        if json_out {
+            let mut_js: Vec<String> = rep
+                .mutants
+                .iter()
+                .map(|m| {
+                    format!(
+                        "{{\"id\":\"{}\",\"description\":\"{}\",\"killed\":{}}}",
+                        json_escape(m.id),
+                        json_escape(m.description),
+                        m.killed
+                    )
+                })
+                .collect();
+            println!(
+                "{{\"ok\":{},\"schema\":\"TupaEw4AllBatteryReceiptV1\",\"allOk\":{},\"cleanMohrCoulombFs\":{:.4},\"cleanAciUpperFloodM\":{:.4},\"cleanNrwPct\":{:.2},\"bftSpoofIsolated\":{},\"aciShockWidenedOk\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.3},\"mutants\":[{}]}}",
+                rep.all_ok,
+                rep.all_ok,
+                rep.clean_fs,
+                rep.clean_aci_upper_m,
+                rep.clean_nrw_pct,
+                rep.bft_spoof_isolated,
+                rep.aci_shock_widened_ok,
+                rep.mutants_killed,
+                rep.mutants_total,
+                rep.mayo_severity,
+                rep.receipt_sha256,
+                elapsed_ms,
+                mut_js.join(",")
+            );
+        } else {
+            let badge = if rep.all_ok { "PASS" } else { "FAIL" };
+            let bar = report_progress_bar(rep.mutants_killed, rep.mutants_total, 12);
+            print_contraponto_banner("WMO EW4All · 3f+1 Dam, Landslide, ACI Flood & Water");
+            print_report_top(
+                &format!("TUPÃ EPISTEMIC VERIFIER v{} · WMO EW4ALL CIVIL & WATER GUARD", VERSION),
+                "3f+1 Mohr-Coulomb Dam/Slope · Gibbs-Candes ACI Flood · NRW & Elder Equity",
+            );
+            print_report_kv(
+                "EW4All Battery",
+                &format!(
+                    "[{}] {} {}/{} traps (S={:.4})",
+                    badge, bar, rep.mutants_killed, rep.mutants_total, rep.mayo_severity
+                ),
+            );
+            print_report_kv(
+                "Slope, Flood & Water",
+                &format!(
+                    "FS={:.2} (>=1.30) · ACI={:.2}m · NRW={:.1}% · BFT_spoof={}",
+                    rep.clean_fs, rep.clean_aci_upper_m, rep.clean_nrw_pct, rep.bft_spoof_isolated
+                ),
+            );
+            print_report_kv(
+                "Governance & Equity",
+                "Elder/disabled egress + LoRa mother-tongue + 0 siren override",
+            );
+            print_report_kv(
+                "Digital Seal & Speed",
+                &format!(
+                    "sha256:{} · {:.2} ms (100% offline)",
+                    &rep.receipt_sha256[..16],
+                    elapsed_ms
+                ),
+            );
+            print_report_section("14 POPPERIAN DAM, FLOOD, WATER-GRID & EVACUATION TRAPS");
+            for m in &rep.mutants {
+                let st = if m.killed { "[OK]" } else { "[!!]" };
+                print_report_row(&format!("{:<3} {:<73} {}", m.id, m.description, st));
+            }
+            print_report_bottom();
+        }
+        if !rep.all_ok {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "compress" {
         let path = &args[2];
         let bytes = match fs::read(path) {
@@ -6361,6 +6565,6 @@ fn main() {
     print_report_kv("Probability Scoring", &format!("CE {:.4} vs {:.4} bits · Tsallis {:.4} · JSD {:.4} · FR {:.4}", ce_cal, ce_raw, tsallis_out, jsd, fr));
     print_report_kv("Self-Check Latency", &format!("{:.2} µs (100% offline)", t0.elapsed().as_secs_f64() * 1e6));
     print_report_section("TIP FOR FULL REPORT");
-    print_report_wrapped("Run `tev check` for the full 14-engine, 273-cheat plain-English scorecard, `tev bias` for the 6-pillar de-biasing audit, `tev knowledge` for all 27 disciplines, or `tev why` for the tour.");
+    print_report_wrapped("Run `tev check` for the full 15-engine, 287-cheat plain-English scorecard, `tev dam` for WMO EW4All dam/flood/water safety, `tev bias` for de-biasing, or `tev why` for the tour.");
     print_report_bottom();
 }

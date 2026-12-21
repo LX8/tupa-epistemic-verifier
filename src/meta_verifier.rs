@@ -560,6 +560,25 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         ),
     };
 
+    // 15. WMO Early Warnings for All (`EW4All`) 3f+1 Dam, Landslide, ACI Flood & Water-Grid Verifier
+    let ew_rep = crate::run_ew4all_severe_testing_battery();
+    let e_ew4all = VerifierMetaAuditEntry {
+        verifier_id: "ew4all_dam_flood_water",
+        title: "WMO EW4All 3f+1 Tailings-Dam, Landslide, ACI Flood & Water-Grid Verifier",
+        positive_control_ok: ew_rep.all_ok && ew_rep.bft_spoof_isolated && ew_rep.aci_shock_widened_ok,
+        mutants_killed: ew_rep.mutants_killed,
+        mutants_total: ew_rep.mutants_total,
+        passed: ew_rep.all_ok && ew_rep.mutants_killed == ew_rep.mutants_total,
+        summary: format!(
+            "3f+1 Mohr-Coulomb FS={:.2} + Fukuzono creep, Gibbs-Candes ACI flood stage {:.2}m, IWA NRW {:.1}% (>=140 kPa) & elder/disabled evacuation equity; {}/{} traps killed.",
+            ew_rep.clean_fs,
+            ew_rep.clean_aci_upper_m,
+            ew_rep.clean_nrw_pct,
+            ew_rep.mutants_killed,
+            ew_rep.mutants_total
+        ),
+    };
+
     let verifiers = vec![
         e_cmi,
         e_struct,
@@ -575,6 +594,7 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         e_bioacoustics,
         e_pwa,
         e_bias,
+        e_ew4all,
     ];
     let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
     let verifiers_total = verifiers.len();
@@ -677,11 +697,11 @@ mod tests {
     #[test]
     fn test_meta_verifier_kills_all_adversarial_mutants() {
         let rep = run_verify_verifiers_meta_audit();
-        assert!(rep.all_verifiers_ok, "all 14 verifiers must pass meta-audit: {:?}", rep.verifiers);
-        assert_eq!(rep.verifiers_passed, 14);
-        assert_eq!(rep.verifiers_total, 14);
+        assert!(rep.all_verifiers_ok, "all 15 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 15);
+        assert_eq!(rep.verifiers_total, 15);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert_eq!(rep.mutants_total, 273, "expected 273 mutants, got {}", rep.mutants_total);
+        assert_eq!(rep.mutants_total, 287, "expected 287 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);

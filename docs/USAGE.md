@@ -1,19 +1,26 @@
 # Usage & API Guide (`tev` / `tupa-epistemic-verifier v0.20.0`)
 
-`tupa-epistemic-verifier` (short 3-letter binary: **`tev`**) builds cleanly with zero external crates (`[dependencies]` is empty, `0` `unsafe`) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (`26/26` stable `extern "C"` WebAssembly exports), ships a reusable GitHub Action ([`action.yml`](../action.yml)) and a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `200/200` kernel-checked theorems across `8` modules, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`). For a side-by-side comparison with Lean 4, see [TUPA_VS_LEAN4.md](./TUPA_VS_LEAN4.md).
+`tupa-epistemic-verifier` (short 3-letter binary: **`tev`**) builds cleanly with zero external crates (`[dependencies]` is empty, `0` `unsafe`) on Linux, macOS, Windows, and `wasm32-unknown-unknown` (`37/37` stable `extern "C"` WebAssembly exports), ships a reusable GitHub Action ([`action.yml`](../action.yml)), a 6-language offline Science & Mother-Tongue PWA (`tev pwa`), and a standalone zero-Mathlib Lean `4.34.1` Lake package (`lean/`, `225/225` kernel-checked theorems across `9` modules, `0 sorry`, `0` custom axioms), or installs on macOS/Linux via Homebrew (`brew tap LX8/tap && brew install tupa-epistemic-verifier`). For a side-by-side comparison with Lean 4, see [TUPA_VS_LEAN4.md](./TUPA_VS_LEAN4.md).
 
 ## 1. Everyday Short Commands (`tev`) & Full CLI Quickstart
 
 ```bash
-# Run full deterministic release test suite (63/63 unit + WASM + CLI + Lean Lake receipt tests)
+# Run full deterministic release test suite (72/72 unit + WASM + CLI + Lean Lake receipt tests)
 cargo test --release
 
 # Plain-English tour, Contraponto emblem & unified executive dashboard
 tev why                                         # why `tev` is trusted & how Tupã Science + Uirapuru work
-tev status --json                               # unified 10-engine, 200-theorem Lean & brief dashboard
+tev status --json                               # unified 15-engine, 225-theorem Lean & brief dashboard
 
-# Run the 10-engine adversarial meta-verifier (214/214 mutants killed, S_Mayo = 1.0000)
+# Run the 15-engine adversarial meta-verifier (287/287 mutants killed, S_Mayo = 1.0000)
 tev check --json                                # alias for `tupa-epistemic-verifier verify-verifiers --json`
+
+# All 27 Knowledge Disciplines (0 out-of-scope), 6-Pillar Scientific De-Biasing, EW4All, Bioacoustics & Offline PWA
+tev knowledge --json                            # 27/27 disciplines in-scope + PAD + Contraponto/Euclid + CARE
+tev bias --json                                 # 6-pillar de-biasing (Monk MST 1-10 SpO2, Simpson, bRo5, NDSI)
+tev dam [telemetry.json] --json                 # WMO EW4All 3f+1 dam/slope FS, ACI flash-flood & NRW water grid
+tev forest [recording.wav] --json               # Uirapuru chainsaw comb, wildfire 3f+1 & tropical NDSI guard
+tev pwa --export ./offline-school-pack          # 6-language (EN/PT/ES/YRL/FR/SW) offline PWA + 3D DNDi viewer
 
 # Audit AlphaFold 3 v3.0.5, AFDB v6, AlphaFold Kinome (Dec 2026), Dunbrack ipSAE2 & Boltz-2.1/OpenFold3
 tev af3                                         # 16/16 AlphaFold-Next severe-testing battery
@@ -33,7 +40,7 @@ tev ./my-proof -c ./my-proof/Challenge.lean -j  # locks solution signatures agai
 tev earth -j                                    # alias for `prove-humanity --json`
 cargo run --release -- export-lean-humanity lean/HumanityEnvironmentInvariants.lean
 
-# Machine-check all 200/200 zero-Mathlib Lean 4.34.1 theorems offline (< 15 s, zero Mathlib download)
+# Machine-check all 225/225 zero-Mathlib Lean 4.34.1 theorems offline (< 15 s, zero Mathlib download)
 (cd lean && lake build)
 
 # Run 6-category exact-i128 Tupã Family findings suite, K12 mesh & Uirapuru publicity gates
@@ -107,8 +114,9 @@ cargo run --release -- audit-allostery 6OIM.cif --chain A --source A:95 --target
 # Audit 3D Anisotropic Network Model (ANM / --pfanm), mode collectivity, Hinsen hinges & apo-holo conformational transition overlap
 cargo run --release -- audit-anm 4AKE.cif --chain A --target 1AKE.cif --target-chain A --min-co10 0.50 --ro-crate anm-ro-crate.json --json
 
-# Emit a fail-closed W3C RO-Crate 1.1 JSON-LD provenance manifest (FIPS 180-4 SHA-256 + ISO 7064 ORCID guard)
+# Emit a fail-closed W3C RO-Crate 1.1 JSON-LD provenance manifest (with optional CARE + Nagoya PIC/MAT seal)
 cargo run --release -- ro-crate pdb_00001urn.cif --out ro-crate-metadata.json
+cargo run --release -- ro-crate ethnobotany.json --indigenous-dsi --care-authority "Community Council" --tk-label "TK-Attribution" --nagoya-pic-mat "PIC-MAT-2026-01" --out ro-crate-metadata.json
 
 # Audit concatenated multi-entry mmCIF shards in parallel (protein chain mode OR zero-flag --assembly mode with auto RO-Crate)
 cargo run --release -- audit-shard models_shard.cif --ref refs_shard.cif --chain A --json
