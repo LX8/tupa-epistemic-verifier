@@ -45,6 +45,7 @@ pub mod ntd_resistance;
 pub mod ppi;
 pub mod pqc_civic_crypto;
 pub mod pwa_bundle;
+pub mod quantum_computing;
 pub mod stability;
 pub mod structural;
 pub use agro_crispr::*;
@@ -71,6 +72,7 @@ pub use ntd_resistance::*;
 pub use ppi::*;
 pub use pqc_civic_crypto::*;
 pub use pwa_bundle::*;
+pub use quantum_computing::*;
 pub use stability::*;
 pub use structural::*;
 
@@ -3792,6 +3794,36 @@ pub extern "C" fn wasm_faraday_capacity_mah_per_g(
     faraday_capacity_mah_per_g_scalar(electrons_n, molar_mass_g_mol)
 }
 
+/// 68th WebAssembly C-ABI export: runs the 16-mutant Fault-Tolerant Quantum Error Correction,
+/// Surface-Code Threshold, Bravyi–Kitaev 15-to-1 Magic-State Distillation, Bell–CHSH/Tsirelson,
+/// Holevo/BBBV & Lindblad/Landauer Qubit Thermodynamics severe-testing battery.
+/// Returns `16` (`S_Mayo = 1.0000`) on full pass, or `-1` fail-closed if sabotaged.
+#[no_mangle]
+pub extern "C" fn wasm_quantum_computing_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_quantum_computing_severe_testing_battery();
+    if !rep.all_ok || rep.mutants_killed != rep.mutants_total {
+        return -1;
+    }
+    rep.mutants_killed as i32
+}
+
+/// 69th WebAssembly C-ABI export: exact integer Quantum Singleton bound & single-qubit
+/// distance check for an `[[n, k, d]]` code (`1` pass, `0` fails Singleton/distance, `-1` invalid).
+#[no_mangle]
+pub extern "C" fn wasm_quantum_singleton_ok(n: i64, k: i64, d: i64) -> i32 {
+    quantum_singleton_bound_ok_i64(n, k, d)
+}
+
+/// 70th WebAssembly C-ABI export: exact Bravyi–Kitaev 15-to-1 magic-state distillation output
+/// error `35 * p_in^3`, or `NaN` fail-closed on invalid input.
+#[no_mangle]
+pub extern "C" fn wasm_bravyi_kitaev_15to1_p_out(p_in: f64) -> f64 {
+    bravyi_kitaev_15to1_p_out_scalar(p_in)
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4681,6 +4713,14 @@ mod physics_2026_tests {
         assert!(wasm_fusion_q_engineering(10.0, 1.15, 0.90, 0.45).is_nan());
         assert!((wasm_faraday_capacity_mah_per_g(1.0, 157.76) - 169.89).abs() < 0.05);
         assert!(wasm_faraday_capacity_mah_per_g(0.0, 157.76).is_nan());
+        assert_eq!(wasm_quantum_computing_selftest(0), 16);
+        assert_eq!(wasm_quantum_computing_selftest(1), -1);
+        assert_eq!(wasm_quantum_singleton_ok(144, 12, 12), 1);
+        assert_eq!(wasm_quantum_singleton_ok(7, 1, 3), 1);
+        assert_eq!(wasm_quantum_singleton_ok(5, 2, 3), 0);
+        assert_eq!(wasm_quantum_singleton_ok(0, 1, 3), -1);
+        assert!((wasm_bravyi_kitaev_15to1_p_out(0.01) - 3.5e-5).abs() < 1.0e-12);
+        assert!(wasm_bravyi_kitaev_15to1_p_out(0.0).is_nan());
 
         // Verify wasm32 compact stable sort matches std::slice::sort_by identically (including stability)
         let mut a: Vec<(i32, usize)> = (0..45).map(|i| ((i * 7) % 11, i as usize)).collect();

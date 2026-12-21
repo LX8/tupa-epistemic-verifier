@@ -1266,13 +1266,13 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let help_out = String::from_utf8_lossy(&help.stdout);
     assert!(help_out.contains("tev check"), "got: {}", help_out);
 
-    // 2. `tev check -j` == `verify-verifiers --json` (25/25 engines, 453/453 mutants)
+    // 2. `tev check -j` == `verify-verifiers --json` (26/26 engines, 469/469 mutants)
     let chk = Command::new(tev).args(["check", "-j"]).output().expect("tev check -j");
     assert!(chk.status.success(), "tev check -j failed: {}", String::from_utf8_lossy(&chk.stderr));
     let chk_out = String::from_utf8_lossy(&chk.stdout);
     assert!(chk_out.contains("\"allVerifiersOk\":true"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"verifiersPassed\":25"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"mutantsKilled\":453"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"verifiersPassed\":26"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"mutantsKilled\":469"), "got: {}", chk_out);
 
     // 3. `tev earth -j` == `prove-humanity --json`
     let earth = Command::new(tev).args(["earth", "-j"]).output().expect("tev earth -j");
@@ -1341,7 +1341,7 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let st = Command::new(tev).args(["status", "-j"]).output().expect("tev status -j");
     assert!(st.status.success(), "tev status -j failed: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("\"enginesPassed\":25") && st_out.contains("\"mutantsKilled\":453"), "got: {}", st_out);
+    assert!(st_out.contains("\"enginesPassed\":26") && st_out.contains("\"mutantsKilled\":469"), "got: {}", st_out);
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -1359,7 +1359,7 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(why_out.contains("▀█▄▄  ▄██▀▀"), "missing Contraponto central waist: {}", why_out);
     assert!(why_out.contains("5 REASONS PEOPLE TRUST & ENJOY USING `tev`"), "got: {}", why_out);
     assert!(why_out.contains("HOW OPEN DISCOVERY, ADVERSARIAL TESTING & PLAIN-ENGLISH PROOFS WORK"), "got: {}", why_out);
-    assert!(why_out.contains("453/453 Fake Cheats Caught"), "got: {}", why_out);
+    assert!(why_out.contains("469/469 Fake Cheats Caught"), "got: {}", why_out);
     assert!(!why_out.contains('…'), "unexpected truncation in tev why:\n{}", why_out);
 
     // 2. `--no-banner` suppresses the Contraponto ASCII emblem cleanly while keeping the report card
@@ -1379,10 +1379,10 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(wj_out.trim_start().starts_with('{'), "JSON polluted by banner: {}", wj_out);
     assert!(wj_out.contains("\"schema\":\"TupaWhyGoodAndSynergyV1\""), "got: {}", wj_out);
     assert!(wj_out.contains("\"brandEmblem\":\"Contraponto-180deg-Mobius\""), "got: {}", wj_out);
-    assert!(wj_out.contains("\"enginesPassed\":25"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"mutantsKilled\":453"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"wasmExports\":67"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"lean4ZeroMathlibTheorems\":275"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"enginesPassed\":26"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"mutantsKilled\":469"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"wasmExports\":70"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"lean4ZeroMathlibTheorems\":280"), "got: {}", wj_out);
     assert!(wj_out.contains("\"externalCrates\":0"), "got: {}", wj_out);
     assert!(wj_out.contains("\"peacefulOnly\":true"), "got: {}", wj_out);
 }
@@ -2182,6 +2182,33 @@ fn test_cli_bioacoustics_wav_autodetect_and_offline_6lang_pwa_export() {
             && mf_jout.contains("\"faradayCeilingMahPerG\":169.89"),
         "got: {}",
         mf_jout
+    );
+
+    // 16. Quantum Computing QEC Singleton, Surface Threshold, 15-to-1 Magic State, Bell-Tsirelson & Landauer (`tev quantum` / `tev audit-quantum -j`)
+    let qc_cmd = Command::new(tev)
+        .args(["quantum", "--no-color"])
+        .output()
+        .expect("tev quantum");
+    let qc_txt = String::from_utf8_lossy(&qc_cmd.stdout);
+    assert!(qc_cmd.status.success(), "tev quantum failed:\n{}", qc_txt);
+    assert!(
+        qc_txt.contains("16/16 traps") && !qc_txt.contains('…'),
+        "unexpected tev quantum output:\n{}",
+        qc_txt
+    );
+    let qc_json = Command::new(tev)
+        .args(["audit-quantum", "-j"])
+        .output()
+        .expect("tev audit-quantum -j");
+    assert!(qc_json.status.success());
+    let qc_jout = String::from_utf8_lossy(&qc_json.stdout);
+    assert!(
+        qc_jout.contains("\"ok\":true")
+            && qc_jout.contains("\"mutantsKilled\":16")
+            && qc_jout.contains("\"singletonOk\":true")
+            && qc_jout.contains("\"bellTsirelsonOk\":true"),
+        "got: {}",
+        qc_jout
     );
 
     let _ = fs::remove_dir_all(&dir);

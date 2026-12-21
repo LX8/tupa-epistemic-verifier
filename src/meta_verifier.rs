@@ -769,6 +769,25 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         ),
     };
 
+    // 26. Fault-Tolerant Quantum Error Correction, Bell-Tsirelson, Magic-State & Qubit Thermodynamics Falsifier
+    let qc_rep = crate::run_quantum_computing_severe_testing_battery();
+    let e_qc = VerifierMetaAuditEntry {
+        verifier_id: "quantum_computing_qec_bell_thermodynamics",
+        title: "Quantum Error Correction (Singleton/Surface/Magic), Bell-Tsirelson, Holevo/BBBV & Landauer",
+        positive_control_ok: qc_rep.all_ok && qc_rep.positive_control.passed,
+        mutants_killed: qc_rep.mutants_killed,
+        mutants_total: qc_rep.mutants_total,
+        passed: qc_rep.all_ok && qc_rep.mutants_killed == qc_rep.mutants_total,
+        summary: format!(
+            "Singleton [[144,12,12]], Lambda={:.2}, BK 15-to-1 ({:.1e}), CHSH<=2*sqrt(2), Holevo/BBBV, T2<=2T1 & Landauer ({:.2} zJ); {}/{} traps killed.",
+            qc_rep.positive_control.lambda_factor,
+            qc_rep.positive_control.bk_15to1_p_out,
+            qc_rep.positive_control.landauer_floor_zj,
+            qc_rep.mutants_killed,
+            qc_rep.mutants_total
+        ),
+    };
+
     let verifiers = vec![
         e_cmi,
         e_struct,
@@ -795,6 +814,7 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         e_dr,
         e_fm,
         e_mf,
+        e_qc,
     ];
     let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
     let verifiers_total = verifiers.len();
@@ -897,11 +917,11 @@ mod tests {
     #[test]
     fn test_meta_verifier_kills_all_adversarial_mutants() {
         let rep = run_verify_verifiers_meta_audit();
-        assert!(rep.all_verifiers_ok, "all 25 verifiers must pass meta-audit: {:?}", rep.verifiers);
-        assert_eq!(rep.verifiers_passed, 25);
-        assert_eq!(rep.verifiers_total, 25);
+        assert!(rep.all_verifiers_ok, "all 26 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 26);
+        assert_eq!(rep.verifiers_total, 26);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert_eq!(rep.mutants_total, 453, "expected 453 mutants, got {}", rep.mutants_total);
+        assert_eq!(rep.mutants_total, 469, "expected 469 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);
