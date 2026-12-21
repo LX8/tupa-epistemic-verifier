@@ -18,7 +18,8 @@ use tupa_epistemic_verifier::{
     audit_mmcif_assembly_shard_parallel, audit_mmcif_heavy_atom_clashscore,
     audit_mmcif_shard_stream_parallel, audit_ntd_resistance_and_crispr, audit_nucleic_backbone,
     audit_peptide_omega_and_bonds,
-    audit_posebusters_validity, audit_ppi_biophysics, audit_protein_allostery, audit_protein_anm,
+    audit_posebusters_validity, audit_pqc_civic_crypto, audit_ppi_biophysics, audit_protein_allostery,
+    audit_protein_anm,
     audit_protein_backbone, audit_protein_batch_parallel,
     audit_protein_electrostatics, audit_protein_stability,
     audit_protein_ligand_clashes_spatial, audit_protein_ligand_interactions,
@@ -50,7 +51,8 @@ use tupa_epistemic_verifier::{
     run_nucleic_acid_severe_testing_battery,
     run_offline_pwa_severe_testing_battery, run_parallel_stream_severe_testing_battery,
     run_pdb_and_ensemble_severe_testing_battery, run_peptide_omega_and_assembly_shard_battery,
-    run_plif_and_covalent_severe_testing_battery, run_ppi_biophysics_severe_testing_battery, run_protein_severe_testing_battery,
+    run_plif_and_covalent_severe_testing_battery, run_pqc_civic_crypto_severe_testing_battery,
+    run_ppi_biophysics_severe_testing_battery, run_protein_severe_testing_battery,
     run_scientific_debiasing_battery, run_spatial_hpc_severe_testing_battery, run_stability_severe_testing_battery,
     run_structure_quality_severe_testing_battery,
     run_symmetry_topology_severe_testing_battery, scan_lean4_solution_source, sha256_hex,
@@ -58,6 +60,7 @@ use tupa_epistemic_verifier::{
     validate_orcid_iso7064, vovk_ctw_compress_rate_bpb, AgroCrisprFieldSpec, BatchPairJob,
     BioacousticEdgeContext, CareNagoyaProvenanceSpec, CivicArchiveTutorSpec, Ew4AllEdgeTelemetry,
     JtmsJustification, LeanSourceStaticScan, NtdResistanceSpec, PadMedicineSample,
+    PqcCivicCryptoSpec,
     EMBEDDED_PWA_INDEX_HTML, EMBEDDED_PWA_MANIFEST_JSON, EMBEDDED_PWA_SW_JS,
 };
 
@@ -120,8 +123,8 @@ fn print_contraponto_banner(tagline: &str) {
         tagline.to_string(),
         "───────────────────────────────────────────────────────".to_string(),
         "[PASS] 100% Offline · 0 External Crates · Pure std Rust".to_string(),
-        "18/18 Self-Tested Engines · 334/334 Fake Cheats Caught".to_string(),
-        "240 Lean 4.34.1 Proofs · De-Biased & Peaceful Science".to_string(),
+        "19/19 Self-Tested Engines · 351/351 Fake Cheats Caught".to_string(),
+        "245 Lean 4.34.1 Proofs · De-Biased & Peaceful Science".to_string(),
     ];
     let bar = "═".repeat(REPORT_INNER_W + 2);
     print_box_frame_line(&format!("╔{}╗", bar));
@@ -430,6 +433,7 @@ fn is_known_canonical_command(cmd: &str) -> bool {
             | "audit-knowledge"
             | "audit-ntd"
             | "audit-physics-2026"
+            | "audit-pqc"
             | "audit-publicity-brief"
             | "audit-pwa"
             | "compress"
@@ -535,6 +539,7 @@ fn normalize_cli_args(raw: Vec<String>) -> Vec<String> {
         "civic" | "mes" | "budget" | "tutor" | "archive" | "archive-seal" | "creator"
         | "creator-seal" | "school" => Some("audit-civic"),
         "ntd" | "resist" | "resistance" | "dndi" | "tropical-kit" | "guide" => Some("audit-ntd"),
+        "pqc" | "mlkem" | "kyber" | "shamir" | "vault" | "fips203" => Some("audit-pqc"),
         "af3" | "alphafold" | "af" | "kinome" | "ipsae" | "cofold" | "explain" | "dossier" => {
             Some("audit-alphafold")
         }
@@ -572,8 +577,9 @@ fn print_help() {
     );
     print_report_section("1. EVERYDAY SHORT COMMANDS (`tev` — AUTO-DETECTS FILES & FOLDERS)");
     print_report_row("tev why [-j]                           Why this software is good + Tupã × Uirapuru");
-    print_report_row("tev status [-j]                        Unified 18-engine, Lean & brief dashboard");
-    print_report_row("tev check [-j]                         Full 18-engine, 334/334 self-test scorecard");
+    print_report_row("tev status [-j]                        Unified 19-engine, Lean & brief dashboard");
+    print_report_row("tev check [-j]                         Full 19-engine, 351/351 self-test scorecard");
+    print_report_row("tev pqc | shamir [vault.json] [-j]     FIPS 203 ML-KEM & Shamir M31 zero-escrow");
     print_report_row("tev ntd [assay.json | --export-kit d]  NTD ddG resistance, CRISPR guide & uni kit");
     print_report_row("tev civic|tutor|archive [file.json]    MES budget, archive/creator & SLM tutor");
     print_report_row("tev agro [field.json] [-j]             Cold-chain-free CRISPR, Aflatoxin & NH3");
@@ -599,7 +605,7 @@ fn print_help() {
     println!("Full Canonical Commands (both `tev` and `tupa-epistemic-verifier` work identically):");
     println!("  tupa-epistemic-verifier                              Run quick core epistemic health check");
     println!("  tupa-epistemic-verifier why [--json]                 Plain-English guide: why `tev` is good & how Tupã Science + Uirapuru work");
-    println!("  tupa-epistemic-verifier status [--json]              Unified 18-engine, Lean & Uirapuru status dashboard");
+    println!("  tupa-epistemic-verifier status [--json]              Unified 19-engine, Lean & Uirapuru status dashboard");
     println!("  tupa-epistemic-verifier audit-alphafold [model.cif|file.json] [--crop <D1|A:123-336>] [--write-cropped <out.cif>] [--input <fold_input.json>] [--summary <summary.json>] [--pae <pae.json>] [--kinome <kinome.json>] [--afdb <meta.json>] [--commercial] [--json]");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified] [--json]");
@@ -611,7 +617,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier prove-findings [--json]      Exact-i128 6-category Tupã Family proof suite with fail-closed negative controls");
     println!("  tupa-epistemic-verifier prove-humanity [--json]      Exact-i128 18-invariant Humanity & Environment proof suite + Lean 4.34.1 static audit");
     println!("  tupa-epistemic-verifier export-lean-humanity <file>  Export pure Lean 4.34.1 HumanityEnvironmentInvariants.lean (0 sorry, 0 axiom, zero Mathlib)");
-    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 18 verifier engines (334/334 mutants, S_Mayo=1.0000)");
+    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 19 verifier engines (351/351 mutants, S_Mayo=1.0000)");
     println!("  tupa-epistemic-verifier audit-physics-2026 [--json]  Exact-i128 2026 Universe, Biosphere, Health & Reasoning audit (6 pillars, 18/18 mutants)");
     println!("  tupa-epistemic-verifier audit-knowledge [pad.json] [--json]  27-discipline Zero-Out-Of-Scope atlas or local PAD medicine card verifier (20/20 traps)");
     println!("  tupa-epistemic-verifier audit-bioacoustics [file.wav] [--zone <id>] [--json]  Offline Uirapuru rainforest NDSI/H/ACI, 2-stroke chainsaw comb, wildfire 3f+1 BFT & zero-GPS-leak verifier (12/12 traps)");
@@ -621,6 +627,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier audit-agro [field.json] [--json]     Cold-chain-free CRISPR, Aflatoxin B1 grain storage & solar green NH3 verifier (14/14 traps)");
     println!("  tupa-epistemic-verifier audit-civic [record.json] [--json]   Civic MES participatory budgeting, archival/creator seal & UNESCO SLM-tutor verifier (16/16 traps)");
     println!("  tupa-epistemic-verifier audit-ntd [assay.json] [--export-kit <dir>] [--json]  Neglected-disease drug-resistance ddG, Global-South CRISPR guide & Open Tropical University Kit (15/15 traps)");
+    println!("  tupa-epistemic-verifier audit-pqc [vault.json] [--json]      Post-Quantum NIST FIPS 203 ML-KEM & Shamir M31 (t,n) zero-escrow civic cryptography verifier (16/16 traps)");
     println!("  tupa-epistemic-verifier audit-family-mesh [path] [--json]      Audit K12 Tupã Family mesh invariants, Vovk weights & zero-PII locks");
     println!("  tupa-epistemic-verifier audit-publicity-brief [path] [--json]  Audit Uirapuru publicity brief & campaigns for Lx8 Labs brand & epistemic locks");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
@@ -4767,7 +4774,7 @@ fn main() {
             let bar = report_progress_bar(meta.mutants_killed, meta.mutants_total, 18);
             print_report_top(
                 &format!("TUPÃ EPISTEMIC VERIFIER v{} · UNIFIED SYSTEM & SCIENCE STATUS", VERSION),
-                "Lx8 Labs (`tev status`) · 18 Engines · All Knowledge, NTDs & Biosphere",
+                "Lx8 Labs (`tev status`) · 19 Engines · All Knowledge, PQC, NTDs & Earth",
             );
             print_report_kv(
                 "System Health",
@@ -4798,8 +4805,8 @@ fn main() {
                 &format!("sha256:{} · {:.0} ms (100% offline)", &meta.meta_receipt_sha256[..16], elapsed_ms),
             );
             print_report_section("NEXT QUICK COMMANDS");
-            print_report_row("tev af3      AF3 v3.0.5 / Kinome / ipSAE2 | tev check    Full 18-engine scorecard");
-            print_report_row("tev ntd      NTD ddG resist & CRISPR guide| tev civic    MES budget, arch & tutor");
+            print_report_row("tev af3      AF3 v3.0.5 / Kinome / ipSAE2 | tev check    Full 19-engine scorecard");
+            print_report_row("tev pqc      FIPS 203 ML-KEM & Shamir M31 | tev ntd      NTD ddG & CRISPR guide");
             print_report_bottom();
         }
         if !all_ok {
@@ -4814,7 +4821,7 @@ fn main() {
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
         if json_out {
             println!(
-                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":46,\"lean4ZeroMathlibTheorems\":240,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Tupa Science discovers & routes via Pearl Causal-DAG + Josang (b,d,u,a) + Bayes-UCB\",\"2. tev attacks proofs, 3D molecules & all 27 disciplines offline with 334 planted cheats, NTD ddG/CRISPR, de-biasing, EW4All, Agro & Civic/Tutor guards\",\"3. Uirapuru enforces Biosphere Cert #144 & Wave DN claim-quality before human storytelling\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":49,\"lean4ZeroMathlibTheorems\":245,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Tupa Science discovers & routes via Pearl Causal-DAG + Josang (b,d,u,a) + Bayes-UCB\",\"2. tev attacks proofs, 3D molecules & all 27 disciplines offline with 351 planted cheats, PQC/Shamir, NTD ddG/CRISPR, de-biasing, EW4All, Agro & Civic/Tutor guards\",\"3. Uirapuru enforces Biosphere Cert #144 & Wave DN claim-quality before human storytelling\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
                 meta.all_verifiers_ok,
                 VERSION,
                 meta.verifiers_passed,
@@ -4851,26 +4858,26 @@ fn main() {
                 &meta.meta_receipt_sha256[..12]
             ));
             print_report_wrapped(
-                "4. Zero Dependency Bloat — Built to Last Decades: `[dependencies]` is completely empty (100% pure Rust stdlib, 0 `unsafe`, 46 browser WebAssembly exports, <400 KiB gzip WASM) — immune to crate/npm supply-chain attacks.",
+                "4. Zero Dependency Bloat — Built to Last Decades: `[dependencies]` is completely empty (100% pure Rust stdlib, 0 `unsafe`, 49 browser WebAssembly exports, <400 KiB gzip WASM) — immune to crate/npm supply-chain attacks.",
             );
             print_report_wrapped(
-                "5. De-Biased, Life-Saving & Strictly Peaceful: NTD drug-resistance ddG & Global-South CRISPR guide guard, 6-pillar bias guard, WMO EW4All 3f+1 dam/flood/water guard, Agro-CRISPR/NH3, Civic MES + SLM-tutor, 8-tab 6-language offline PWA, CARE/Nagoya RO-Crate seals, and 240 Lean 4.34.1 theorems.",
+                "5. De-Biased, Life-Saving & Strictly Peaceful: Post-quantum FIPS 203 ML-KEM + Shamir M31 zero-escrow vaults, NTD resistance ddG & Global-South CRISPR guides, 6-pillar de-biasing, WMO EW4All, Agro-CRISPR/NH3, Civic MES + SLM-tutor, 8-tab 6-language offline PWA, CARE/Nagoya RO-Crate seals, and 245 Lean 4.34.1 theorems.",
             );
             print_report_section("WHAT MADE TUPÃ SCIENCE + UIRAPURU SUCCEED TOGETHER");
             print_report_wrapped(
                 "* Stage 1 — Tupã Science (Discovery + Causal GPS): Models real human & planetary problems (76-card open-cures corpus, 141+ exact-i128 certs) guided by Uirapuru's Pearl Causal-DAG, Josang (b,d,u,a) uncertainty & Bayes-UCB.",
             );
             print_report_wrapped(
-                "* Stage 2 — `tev` (The Honest Referee): Tries to break every theorem, 3D/AlphaFold molecule, NTD resistance assay, rainforest audio, dam/flood telemetry, CRISPR/grain record, civic budget/tutor lesson & 27-discipline claim with 334 cheats while locking humility (0/6 CMI, 0/155 open-Q, 0.5/11 freeze).",
+                "* Stage 2 — `tev` (The Honest Referee): Tries to break every theorem, 3D/AlphaFold molecule, PQC/Shamir vault, NTD resistance assay, rainforest audio, dam/flood telemetry, CRISPR/grain record, civic budget/tutor lesson & 27-discipline claim with 351 cheats while locking humility (0/6 CMI, 0/155 open-Q, 0.5/11 freeze).",
             );
             print_report_wrapped(
                 "* Stage 3 — Uirapuru (Clear Storyteller & Claim Guard): Translates raw SHA-256 receipts into accessible Contraponto stories while enforcing Biosphere Cert #144, Wave DN claim-quality & `outbound=false` human sign-off.",
             );
             print_report_section("TRY 4 FUN 30-SECOND EXPERIMENTS RIGHT NOW");
-            print_report_row("tev check      Watch `tev` catch 334/334 planted cheats across 18 engines");
+            print_report_row("tev check      Watch `tev` catch 351/351 planted cheats across 19 engines");
+            print_report_row("tev pqc        Verify NIST FIPS 203 ML-KEM & Shamir 3-of-5 zero-escrow");
             print_report_row("tev ntd        Test DNDi Malaria S108N resistance ddG & CRISPR guide");
-            print_report_row("tev civic      Test MES minority budgeting, archive seal & SLM school tutor");
-            print_report_row("tev ./lean     Scan 240 Lean 4.34.1 theorems for hidden AI shortcuts");
+            print_report_row("tev ./lean     Scan 245 Lean 4.34.1 theorems for hidden AI shortcuts");
             print_report_bottom();
         }
         if !meta.all_verifiers_ok {
@@ -7106,6 +7113,143 @@ fn main() {
         return;
     }
 
+    if args.len() >= 2 && args[1] == "audit-pqc" {
+        let json_out = has_flag(&args, "--json");
+        let file_arg: Option<&str> = args
+            .iter()
+            .skip(2)
+            .find(|a| !a.starts_with('-'))
+            .map(String::as_str);
+
+        if let Some(vault_path) = file_arg {
+            let raw = match fs::read_to_string(vault_path) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("error: failed to read PQC/Shamir JSON '{}': {}", vault_path, e);
+                    std::process::exit(1);
+                }
+            };
+            let spec = match PqcCivicCryptoSpec::from_json_str(&raw) {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("error: invalid PQC/Shamir JSON '{}': {}", vault_path, e);
+                    std::process::exit(1);
+                }
+            };
+            let rep = audit_pqc_civic_crypto(&spec);
+            let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+            let digest = sha256_hex(raw.as_bytes());
+            if json_out {
+                let f_js: Vec<String> = rep.findings.iter().map(|f| format!("\"{}\"", json_escape(f))).collect();
+                let sec_js = match rep.recovered_secret_m31 {
+                    Some(v) => v.to_string(),
+                    None => "null".to_string(),
+                };
+                println!(
+                    "{{\"ok\":{},\"schema\":\"TupaPqcCivicVaultReceiptV1\",\"vaultLabel\":\"{}\",\"status\":\"{}\",\"passed\":{},\"fips203MlkemOk\":{},\"shamirThresholdOk\":{},\"recoveredSecretM31\":{},\"forgeryFreeConsistent\":{},\"zeroEscrowAndPeaceOk\":{},\"findings\":[{}],\"receiptSha256\":\"{}\",\"elapsedMs\":{:.3}}}",
+                    rep.passed,
+                    json_escape(&rep.vault_label),
+                    json_escape(rep.status),
+                    rep.passed,
+                    rep.fips203_mlkem_ok,
+                    rep.shamir_threshold_ok,
+                    sec_js,
+                    rep.forgery_free_consistent,
+                    rep.zero_escrow_and_peace_ok,
+                    f_js.join(","),
+                    digest,
+                    elapsed_ms
+                );
+            } else {
+                let badge = if rep.passed { "PASS" } else { "ALERT" };
+                print_contraponto_banner("Post-Quantum NIST FIPS 203 ML-KEM & Shamir M31 Vault");
+                print_report_top(
+                    &format!("TUPÃ EPISTEMIC VERIFIER v{} · POST-QUANTUM CIVIC VAULT AUDIT", VERSION),
+                    "FIPS 203 ML-KEM (q=3329, zeta=17) · Shamir GF(2^31-1) · Zero Key Escrow",
+                );
+                print_report_kv("Vault Label", &rep.vault_label);
+                print_report_kv("Audit Verdict", &format!("[{}] {}", badge, rep.status));
+                print_report_kv(
+                    "ML-KEM & Shamir",
+                    &format!("fips203_ok={} · shamir_ok={} · forgery_free={}", rep.fips203_mlkem_ok, rep.shamir_threshold_ok, rep.forgery_free_consistent),
+                );
+                print_report_kv(
+                    "Sovereignty Lock",
+                    &format!("zero_escrow_and_peace_ok={}", rep.zero_escrow_and_peace_ok),
+                );
+                print_report_bottom();
+            }
+            if !rep.passed {
+                std::process::exit(2);
+            }
+            return;
+        }
+
+        let rep = run_pqc_civic_crypto_severe_testing_battery();
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+        if json_out {
+            let mut_js: Vec<String> = rep
+                .mutants
+                .iter()
+                .map(|m| {
+                    format!(
+                        "{{\"id\":\"{}\",\"description\":\"{}\",\"killed\":{}}}",
+                        json_escape(m.id),
+                        json_escape(m.description),
+                        m.killed
+                    )
+                })
+                .collect();
+            println!(
+                "{{\"ok\":{},\"schema\":\"TupaPqcCivicCryptoBatteryReceiptV1\",\"allOk\":{},\"cleanRecoveredSecretM31\":{},\"fips203NttRootVerified\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.3},\"mutants\":[{}]}}",
+                rep.all_ok,
+                rep.all_ok,
+                rep.clean_recovered_secret_m31,
+                rep.fips203_ntt_root_verified,
+                rep.mutants_killed,
+                rep.mutants_total,
+                rep.mayo_severity,
+                rep.receipt_sha256,
+                elapsed_ms,
+                mut_js.join(",")
+            );
+        } else {
+            let badge = if rep.all_ok { "PASS" } else { "FAIL" };
+            let bar = report_progress_bar(rep.mutants_killed, rep.mutants_total, 12);
+            print_contraponto_banner("Post-Quantum NIST FIPS 203 ML-KEM & Shamir M31 Vault");
+            print_report_top(
+                &format!("TUPÃ EPISTEMIC VERIFIER v{} · POST-QUANTUM CIVIC CRYPTO", VERSION),
+                "NIST FIPS 203 ML-KEM-768 · Shamir GF(2^31-1) · Zero Central Key Escrow",
+            );
+            print_report_kv(
+                "PQC/Shamir Battery",
+                &format!("[{}] {} {}/{} traps (S={:.4})", badge, bar, rep.mutants_killed, rep.mutants_total, rep.mayo_severity),
+            );
+            print_report_kv(
+                "FIPS 203 & Shamir",
+                &format!("ntt_root_ok={} · recovered_m31={} (3-of-5 verified)", rep.fips203_ntt_root_verified, rep.clean_recovered_secret_m31),
+            );
+            print_report_kv(
+                "Sovereignty Lock",
+                "Zero central escrow · 0 cloud key egress · peaceful civic use",
+            );
+            print_report_kv(
+                "Digital Seal & Speed",
+                &format!("sha256:{} · {:.2} ms (100% offline)", &rep.receipt_sha256[..16], elapsed_ms),
+            );
+            print_report_section("16 POPPERIAN POST-QUANTUM ML-KEM, SHAMIR & ZERO-ESCROW TRAPS");
+            for m in &rep.mutants {
+                let st = if m.killed { "[OK]" } else { "[!!]" };
+                print_report_row(&format!("{:<3} {:<73} {}", m.id, m.description, st));
+            }
+            print_report_bottom();
+        }
+        if !rep.all_ok {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "compress" {
         let path = &args[2];
         let bytes = match fs::read(path) {
@@ -7185,6 +7329,6 @@ fn main() {
     print_report_kv("Probability Scoring", &format!("CE {:.4} vs {:.4} bits · Tsallis {:.4} · JSD {:.4} · FR {:.4}", ce_cal, ce_raw, tsallis_out, jsd, fr));
     print_report_kv("Self-Check Latency", &format!("{:.2} µs (100% offline)", t0.elapsed().as_secs_f64() * 1e6));
     print_report_section("TIP FOR FULL REPORT");
-    print_report_wrapped("Run `tev check` for the full 18-engine, 334-cheat plain-English scorecard, `tev ntd` for NTD ddG/CRISPR, `tev civic` for MES/Archive/Tutor, `tev agro` for Aflatoxin/NH3, `tev dam` for EW4All, or `tev why` for the tour.");
+    print_report_wrapped("Run `tev check` for the full 19-engine, 351-cheat plain-English scorecard, `tev pqc` for ML-KEM/Shamir, `tev ntd` for NTD ddG/CRISPR, `tev civic` for MES/Tutor, `tev agro` for Aflatoxin/NH3, or `tev why` for the tour.");
     print_report_bottom();
 }

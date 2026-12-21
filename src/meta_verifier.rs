@@ -634,6 +634,23 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         ),
     };
 
+    // 19. Post-Quantum Civic Cryptography (NIST FIPS 203 ML-KEM + Shamir M31 Threshold Vault)
+    let pqc_rep = crate::run_pqc_civic_crypto_severe_testing_battery();
+    let e_pqc = VerifierMetaAuditEntry {
+        verifier_id: "pqc_civic_mlkem_shamir",
+        title: "Post-Quantum Civic Cryptography (NIST FIPS 203 ML-KEM + Shamir M31) Verifier",
+        positive_control_ok: pqc_rep.all_ok && pqc_rep.fips203_ntt_root_verified,
+        mutants_killed: pqc_rep.mutants_killed,
+        mutants_total: pqc_rep.mutants_total,
+        passed: pqc_rep.all_ok && pqc_rep.mutants_killed == pqc_rep.mutants_total,
+        summary: format!(
+            "FIPS 203 ML-KEM-768 (q=3329, zeta=17, |e|<832), GF(2^31-1) Shamir 3-of-5 recovery (secret={}) + forgery detection, zero key escrow & zero cloud egress; {}/{} traps killed.",
+            pqc_rep.clean_recovered_secret_m31,
+            pqc_rep.mutants_killed,
+            pqc_rep.mutants_total
+        ),
+    };
+
     let verifiers = vec![
         e_cmi,
         e_struct,
@@ -653,6 +670,7 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         e_agro,
         e_civic,
         e_ntd,
+        e_pqc,
     ];
     let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
     let verifiers_total = verifiers.len();
@@ -755,11 +773,11 @@ mod tests {
     #[test]
     fn test_meta_verifier_kills_all_adversarial_mutants() {
         let rep = run_verify_verifiers_meta_audit();
-        assert!(rep.all_verifiers_ok, "all 18 verifiers must pass meta-audit: {:?}", rep.verifiers);
-        assert_eq!(rep.verifiers_passed, 18);
-        assert_eq!(rep.verifiers_total, 18);
+        assert!(rep.all_verifiers_ok, "all 19 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 19);
+        assert_eq!(rep.verifiers_total, 19);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert_eq!(rep.mutants_total, 334, "expected 334 mutants, got {}", rep.mutants_total);
+        assert_eq!(rep.mutants_total, 351, "expected 351 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);

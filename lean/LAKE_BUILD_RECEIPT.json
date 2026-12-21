@@ -13,8 +13,8 @@
   "sorry_warnings": 0,
   "custom_axioms": [],
   "total_modules": 9,
-  "total_declarations": 240,
-  "zero_axiom_declarations": 50,
+  "total_declarations": 245,
+  "zero_axiom_declarations": 52,
   "files": {
     "lakefile.toml": "e53ff3415d2eadc884e2290edf21e5b1a82c8c5bb1b9a8c82e626414f611bc05",
     "lean-toolchain": "d5edba4e4b8faad9c1baeadb265716d20d03be4d1a2647dc5e35b0c0325bea7b",
@@ -26,7 +26,7 @@
     "OnlineLearningStatisticalBounds.lean": "4f59dce7076c92e390669f7395a6b29efd0744f6d125e24f7b7db7428a6a1654",
     "SovereignSystemsContainment.lean": "4ffcb6a0e42fc113c4e2a57334797e3c46e270816e15b127ee17e6c57699a063",
     "AlphaFoldCofoldingInvariants.lean": "ea86b83f3bad4789d8d55c838f5e135cdd0a7812bc8303583d7d2254b0da5bd2",
-    "UniversalKnowledgeAndHumanity.lean": "f97480e7545fd67a3d26d471ee01c806684d40247f6b782b87c669b591134136"
+    "UniversalKnowledgeAndHumanity.lean": "4019796c96213d78c08eeb96766b84b1be1a964c311a7ab7e470526fe67520da"
   },
   "declarations": {
     "HumanityEnvironmentInvariants.lean": [
@@ -285,10 +285,15 @@
       "ntd_compensatory_suppressor_restores_enzyme_viability",
       "crispr_diagnostic_guide_seed_and_offtarget_safety_gate",
       "crispr_global_south_lineage_conservation_blocks_weird_blindspot",
-      "ntd_resistance_clinical_demarcation_and_peaceful_lock"
+      "ntd_resistance_clinical_demarcation_and_peaceful_lock",
+      "mlkem_fips203_ntt_primitive_root_and_q_prime_witness",
+      "mlkem_lwe_decryption_quarter_q_noise_margin",
+      "shamir_threshold_quorum_prevents_single_point_and_allows_recovery",
+      "shamir_m31_forged_share_strictly_changes_lagrange_recovery",
+      "civic_pqc_zero_escrow_and_peaceful_privacy_firewall"
     ]
   },
-  "built_at": "2026-12-21T14:26:00Z",
-  "scope": "Real `lake build` (zero Mathlib, 0 errors, 0 warnings, 0 sorry, 0 custom axioms) over 240 declarations across 9 standalone modules published by Lx8 Labs (50 depend on zero axioms at all; all others use standard Lean 4.34.1 core axioms only). Open Clay Millennium Problems remain 0/6 solved; 0/155 catalogued All-Sciences Open Questions closed (0 disciplines OUT-OF-SCOPE across all 27 sub-disciplines); 0.5/11 Bipartite SPECULATION freeze intact.",
-  "verified_at_utc": "2026-12-21T14:26:00Z"
+  "built_at": "2026-12-21T14:52:00Z",
+  "scope": "Real `lake build` (zero Mathlib, 0 errors, 0 warnings, 0 sorry, 0 custom axioms) over 245 declarations across 9 standalone modules published by Lx8 Labs (52 depend on zero axioms at all; all others use standard Lean 4.34.1 core axioms only). Open Clay Millennium Problems remain 0/6 solved; 0/155 catalogued All-Sciences Open Questions closed (0 disciplines OUT-OF-SCOPE across all 27 sub-disciplines); 0.5/11 Bipartite SPECULATION freeze intact.",
+  "verified_at_utc": "2026-12-21T14:52:00Z"
 }

@@ -37,6 +37,7 @@ pub mod membrane;
 pub mod meta_verifier;
 pub mod ntd_resistance;
 pub mod ppi;
+pub mod pqc_civic_crypto;
 pub mod pwa_bundle;
 pub mod stability;
 pub mod structural;
@@ -56,6 +57,7 @@ pub use membrane::*;
 pub use meta_verifier::*;
 pub use ntd_resistance::*;
 pub use ppi::*;
+pub use pqc_civic_crypto::*;
 pub use pwa_bundle::*;
 pub use stability::*;
 pub use structural::*;
@@ -3450,6 +3452,43 @@ pub extern "C" fn wasm_crispr_guide_gc_and_seed_ok(
     )
 }
 
+/// 47th WebAssembly C-ABI export: runs the 16-mutant Post-Quantum Civic Cryptography
+/// (`NIST FIPS 203 ML-KEM` + `Shamir M31 (t, n)` threshold) severe-testing battery.
+/// Returns `16` (`S_Mayo = 1.0000`) on clean pass, or `-1` fail-closed if sabotaged.
+#[no_mangle]
+pub extern "C" fn wasm_pqc_civic_crypto_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_pqc_civic_crypto_severe_testing_battery();
+    if !rep.all_ok || rep.mutants_killed != rep.mutants_total {
+        return -1;
+    }
+    rep.mutants_killed as i32
+}
+
+/// 48th WebAssembly C-ABI export: exact NIST FIPS 203 `ML-KEM` modulus (`q=3329`), NTT root
+/// (`zeta^128 ≡ -1 mod q`), module rank (`k in {2,3,4}`), and Module-LWE decryption margin (`|e| < 832`)
+/// verifier (`1` = valid FIPS 203 margin, `0` = invalid/unsafe).
+#[no_mangle]
+pub extern "C" fn wasm_mlkem_lwe_margin_ok(q: i32, zeta: i32, noise_abs: i32, param_k: i32) -> i32 {
+    mlkem_lwe_margin_ok_scalar(q, zeta, noise_abs, param_k)
+}
+
+/// 49th WebAssembly C-ABI export: exact `GF(2^31 - 1)` 3-of-5 Shamir Lagrange secret recovery
+/// returning recovered secret `s = f(0) >= 0`, or `-1` fail-closed on duplicate/zero/out-of-field shares.
+#[no_mangle]
+pub extern "C" fn wasm_shamir_m31_recover_3of5(
+    x1: i32,
+    y1: i32,
+    x2: i32,
+    y2: i32,
+    x3: i32,
+    y3: i32,
+) -> i32 {
+    shamir_m31_recover_3of5_scalar(x1, y1, x2, y2, x3, y3)
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4293,5 +4332,12 @@ mod physics_2026_tests {
         assert_eq!(wasm_crispr_guide_gc_and_seed_ok(50.0, 1, 4, 0), 0);
         assert_eq!(wasm_crispr_guide_gc_and_seed_ok(50.0, 0, 1, 0), 0);
         assert_eq!(wasm_crispr_guide_gc_and_seed_ok(150.0, 0, 4, 0), -1);
+        assert_eq!(wasm_pqc_civic_crypto_selftest(0), 16);
+        assert_eq!(wasm_pqc_civic_crypto_selftest(1), -1);
+        assert_eq!(wasm_mlkem_lwe_margin_ok(3329, 17, 215, 3), 1);
+        assert_eq!(wasm_mlkem_lwe_margin_ok(3329, 17, 900, 3), 0);
+        assert_eq!(wasm_mlkem_lwe_margin_ok(3328, 17, 215, 3), 0);
+        assert_eq!(wasm_shamir_m31_recover_3of5(1, 424_264, 2, 424_296, 3, 424_338), 424_242);
+        assert_eq!(wasm_shamir_m31_recover_3of5(1, 424_264, 1, 424_264, 3, 424_338), -1);
     }
 }

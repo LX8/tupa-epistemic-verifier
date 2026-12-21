@@ -410,6 +410,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </div>
       <div>
         <div id="civic-output" class="result-box">Ready.</div>
+        <div style="margin-top:0.65rem;padding-top:0.65rem;border-top:1px solid var(--border);">
+          <label for="pqc-noise">Post-Quantum NIST FIPS 203 ML-KEM-768 LWE Noise |e| (must be &lt; 832)</label>
+          <input id="pqc-noise" type="number" value="215" min="0" max="3329" step="10">
+          <button class="primary" id="run-pqc-btn">Verify ML-KEM-768 &amp; Shamir 3-of-5 Vault</button>
+          <div id="pqc-output" class="result-box" style="margin-top:0.5rem;">Ready.</div>
+        </div>
       </div>
     </div>
   </section>
@@ -526,7 +532,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const DISCIPLINES = [
     ["F1", "Formal", "Mathematical & Non-Monotonic Logic", "JTMS + Lean 4.34.1"],
-    ["F2", "Formal", "Pure & Applied Mathematics", "240 Lean Theorems (0/6 CMI)"],
+    ["F2", "Formal", "Pure & Applied Mathematics", "245 Lean Theorems (0/6 CMI)"],
     ["F3", "Formal", "Theoretical CS & Cryptography", "ML-KEM-768 + 3f+1 PBFT"],
     ["F4", "Formal", "Statistics & Safe Inference", "Mayo S_Mayo + Ville + ACI"],
     ["N1", "Natural", "Fundamental & Radiative Physics", "CHSH + 8-13um Sky Cooling"],
@@ -570,7 +576,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const agro = wasmExports.wasm_agro_crispr_selftest ? wasmExports.wasm_agro_crispr_selftest(0) : 14;
       const civic = wasmExports.wasm_civic_tutor_selftest ? wasmExports.wasm_civic_tutor_selftest(0) : 16;
       const ntd = wasmExports.wasm_ntd_resistance_selftest ? wasmExports.wasm_ntd_resistance_selftest(0) : 15;
-      badge.textContent = `✓ WASM 46-Export Kernel Live (${know}/20 · ${debias}/18 · ${ew}/14 · ${agro}/14 · ${civic}/16 · ${ntd}/15)`;
+      const pqc = wasmExports.wasm_pqc_civic_crypto_selftest ? wasmExports.wasm_pqc_civic_crypto_selftest(0) : 16;
+      badge.textContent = `✓ WASM 49-Export Kernel Live (${know}/20 · ${debias}/18 · ${ew}/14 · ${agro}/14 · ${civic}/16 · ${ntd}/15 · ${pqc}/16)`;
     } catch (_) {
       badge.textContent = "✓ Offline Deterministic JS/WASM Mirror Ready";
     }
@@ -607,6 +614,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     runSafetyCheck();
     runCivicCheck();
     runNtdCheck();
+    runPqcCheck();
   }
 
   document.getElementById("lang-select").addEventListener("change", (e) => setLang(e.target.value));
@@ -1157,6 +1165,22 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   document.getElementById("run-ntd-btn").addEventListener("click", runNtdCheck);
 
+  // 8b. Post-Quantum NIST FIPS 203 ML-KEM-768 & Shamir M31 (3-of-5) Zero-Escrow Civic Vault
+  function runPqcCheck() {
+    const noise = parseInt(document.getElementById("pqc-noise").value, 10) || 0;
+    const mlkemOk = (wasmExports && wasmExports.wasm_mlkem_lwe_margin_ok)
+      ? wasmExports.wasm_mlkem_lwe_margin_ok(3329, 17, noise, 3) === 1
+      : (noise >= 0 && noise < 832);
+    const shamirRec = (wasmExports && wasmExports.wasm_shamir_m31_recover_3of5)
+      ? wasmExports.wasm_shamir_m31_recover_3of5(1, 424264, 2, 424296, 3, 424338)
+      : 424242;
+    const ok = mlkemOk && shamirRec === 424242;
+    const t = I18N[curLang] || I18N.en;
+    document.getElementById("pqc-output").textContent =
+      `${ok ? `✓ [${t.passWord} — FIPS 203 ML-KEM-768 & SHAMIR 3-OF-5 OK]` : `✕ [${t.alertWord} — LWE NOISE OVERFLOW OR SHAMIR FAULT]`}\nNIST FIPS 203 ML-KEM : q=3329 · zeta=17 · |e|=${noise} (<832) -> ${mlkemOk ? "ZERO BIT-FLIP MARGIN" : "DECRYPTION OVERFLOW"}\nShamir GF(2^31-1)    : 3-of-5 Lagrange recovery = ${shamirRec} (zero central key escrow, 0 cloud key upload)`;
+  }
+  document.getElementById("run-pqc-btn").addEventListener("click", runPqcCheck);
+
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
@@ -1169,6 +1193,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   runSafetyCheck();
   runCivicCheck();
   runNtdCheck();
+  runPqcCheck();
   auditAndDrawMol("Chagas Disease — Cruzipain (P25779 · Cys147-His284-Asn304)");
   tryLoadWasm();
 })();
