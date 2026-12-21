@@ -3,27 +3,27 @@ SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@g
 SPDX-License-Identifier: CC-BY-SA-4.0
 -->
 
-# Human-Readable Guide to All 280 Universal Proofs (`lean/`)
+# Human-Readable Guide to All 285 Universal Proofs (`lean/`)
 
 **What is this document?**  
-Formal mathematical proofs written in Lean 4 are rock-solid for computers, yet hard for most people to read. This plain-English guide explains **every family of universal solutions and proofs** in our public, zero-Mathlib Lean `4.34.1` library (**`280/280` machine-checked theorems**, **`59` depending on zero axioms at all**, **`0` `sorry`**, **`0` custom axioms**) — **what each law proves, why it matters for people and science, and what dangerous or fake claim it catches**.
+Formal mathematical proofs written in Lean 4 are rock-solid for computers, yet hard for most people to read. This plain-English guide explains **every family of universal solutions and proofs** in our public, zero-Mathlib Lean `4.34.1` library (**`285/285` machine-checked theorems**, **`60` depending on zero axioms at all**, **`0` `sorry`**, **`0` custom axioms**) — **what each law proves, why it matters for people and science, and what dangerous or fake claim it catches**.
 
 > **Public-Good IP Covenant:** This repository publishes **only universal scientific laws, open safety checks, and human-readable mathematical proofs** — never proprietary company software IP or private operational internals.  
 > **Strict Honesty Lock:** **`0/6` open Clay Millennium Prize Problems solved** · **`0/155` catalogued All-Sciences Open Questions closed** · **`0.5/11` Bipartite speculation freeze intact**. Software verification never substitutes for clinical judgment, certified physical engineering, or laboratory experiments.
 
 ---
 
-## How Anyone Can Verify All 280 Proofs Offline in `< 15 Seconds`
+## How Anyone Can Verify All 285 Proofs Offline in `< 15 Seconds`
 
 You do not need an account, cloud server, GPU, or multi-gigabyte Mathlib download:
 
 ```bash
 cd lean
-lake build                          # Official Lean 4.34.1 kernel checks all 280 proofs
+lake build                          # Official Lean 4.34.1 kernel checks all 285 proofs
 ! grep -rnE "\b(sorry|admit|axiom)\b" *.lean   # Confirms zero shortcuts or hidden axioms
 ```
 
-And to watch the companion Rust verifier (`tev`) catch **`469/469` planted cheats across `26/26` engines**:
+And to watch the companion Rust verifier (`tev`) catch **`485/485` planted cheats across `27/27` engines**:
 
 ```bash
 cargo run --release --bin tev -- check
@@ -106,16 +106,17 @@ cargo run --release --bin tev -- check
 
 ---
 
-## 8. Honest Statistics, Safe Online Learning & Fail-Closed Systems (`42` Proofs)
+## 8. Honest Statistics, Clinical-Trial Reproducibility, Safe Online Learning & Fail-Closed Systems (`47` Proofs)
 
 | Plain-English Law | What It Proves (No Jargon) | What Fake or Unsafe Claim It Catches | Lean Module & Key Proofs |
 | :--- | :--- | :--- | :--- |
+| **GRIM Granularity, Bayes Base-Rate PPV, Bonferroni, Power & CONSORT/ITT** | Integer count/Likert studies of size $N \le 99$ must satisfy the exact GRIM granularity condition $2 \cdot \mathrm{dist}(N\bar{x}_{100} \bmod 100) \le N$; when false positives outnumber true positives ($tp < fp$), exact Bayes diagnostic PPV is strictly below `50%` (catching the classic `0.1%` prevalence, `99%` Se/Sp $\implies <10\%$ PPV fallacy); Bonferroni requires $m \cdot p \le \alpha$; 80% two-arm power requires $n_{\text{arm}} d_{\text{milli}}^2 \ge 15{,}680{,}000$; CONSORT requires $N_A + N_B = N_{\text{rand}}$, $N_{\text{an}} + N_{\text{lost}} = N_{\text{arm}}$, and attrition $\le 20\%$; primary endpoints cannot be secretly switched (`HARKing`). | Fabricated/impossible reported means (`3.45` with $N=12$), base-rate screening blunders, uncorrected multiple-testing p-hacking, severely underpowered Winner's-Curse studies, vanishing trial patients, relative-risk NNT obfuscation, and ghostwriting. | `UniversalKnowledgeAndHumanity.lean` (`grim_and_bonferroni_multiple_testing_gate`, `bayes_base_rate_ppv_and_power_floor_gate`, `consort_allocation_conservation_and_itt_attrition_gate`, `clinical_stats_grim_bayes_bonferroni_zero_axiom_witness`, `clinical_stats_preregistration_and_peaceful_firewall`) |
 | **Proper Scoring, Simpson's Paradox & Safe Testing** | Brier & Tsallis-$q$ scores are strictly minimized only when you report your true probability; Simpson's Paradox can reverse aggregate trends vs. every subgroup; anytime-valid Ville e-value martingales bound false alarms under optional stopping; Adaptive Conformal Inference (`ACI`) telescopes coverage error deterministically; Fixed-Share switching escapes zero-weight lock-in when regimes flip. | P-hacking, gaming confidence scores, hiding subgroup reversals, or static forecasts that crash after a climate/market regime shift. | `TupaEpistemicCoreInvariants.lean` (`brier_strict_properness_exact_int`, `tsallis_q2_strict_properness_exact_int`, `mayo_severity_strict_monotone`, `jtms_monotone_retraction_sound`, `vovk_weight_simplex_bounds`, `brier_jensen_refinement_convexity`), `OnlineLearningStatisticalBounds.lean` (`krogh_vedelsby_ensemble_diversity_exact`, `calibrated_abstention_beats_hallucination`, `regime_sign_flip_degrades_trained_shrinkage`, `fixed_share_k_expert_floor_and_lockin_escape`, `anytime_evalue_null_martingale_exact`, `aci_exact_telescoping_conservation`, `ville_boosted_aci_faster_shock_recovery`), `UniversalKnowledgeAndHumanity.lean` (`simpsons_paradox_exact_reversal_witness`, `bernoulli_ville_supermartingale_null_bound`) |
 | **Byzantine Consensus & Fail-Closed Local Systems** | With $n \ge 3f + 1$ nodes, any two quorums of size $n - f$ overlap in at least one honest node; trimmed medians on 4 sensors isolate any single spoofed sensor; RFC 1918/3927 zero-egress SSRF bounds, RFC 2104 HMAC replay windows, Gram PSD, Reciprocal Rank Fusion monotonicity, Lyapunov stability contraction, and non-self-modifying anti-wireheading locks enforce fail-closed local operation. | Split-brain sensor networks, spoofed telemetry alarms, hidden cloud telemetry, replay attacks, or AI systems grading/promoting their own homework. | `HumanityEnvironmentInvariants.lean` (`bft_disaster_quorum_honest_overlap`), `TupaFamilyCoreInvariants.lean` (`bft_quorum_overlap_exact`, `k12_directed_mesh_edges`), `UniversalKnowledgeAndHumanity.lean` (`bft_4sensor_trimmed_median_isolates_arbitrary_spoof`), `SovereignSystemsContainment.lean` (all `18` theorems including `general_pbft_quorum_safety`, `anti_self_promotion_external_evidence_lock`, `rsi_containment_non_self_modifying_fail_closed`, `lyapunov_basin_strict_contraction`, `gateway_hmac_replay_window_equivalence`) |
 
 ---
 
-## Complete Module Summary (`280` Theorems · `59` Zero-Axiom · `0` `sorry`)
+## Complete Module Summary (`285` Theorems · `60` Zero-Axiom · `0` `sorry`)
 
 | # | Lean Module | Proofs | Zero-Axiom | Plain-English Focus |
 |---:|---|---:|---:|---|
@@ -127,5 +128,5 @@ cargo run --release --bin tev -- check
 | 6 | [`OnlineLearningStatisticalBounds.lean`](./OnlineLearningStatisticalBounds.lean) | 28 | 1 | Safe testing, conformal prediction, fair aid & secret sharing |
 | 7 | [`SovereignSystemsContainment.lean`](./SovereignSystemsContainment.lean) | 18 | 0 | Consensus safety, local memory/inference bounds & anti-wireheading |
 | 8 | [`AlphaFoldCofoldingInvariants.lean`](./AlphaFoldCofoldingInvariants.lean) | 8 | 1 | AlphaFold 3, `ipSAE2`, AFDB `v6` & AlphaFold Kinome integrity |
-| 9 | [`UniversalKnowledgeAndHumanity.lean`](./UniversalKnowledgeAndHumanity.lean) | 80 | 15 | Health equity, disasters, maternal/pediatric, clean grids, PQC, math certifier, materials/fusion & quantum QEC/Bell |
-| | **Total (`cd lean && lake build`)** | **280** | **59** | **Zero Mathlib · `0` `sorry` · `0` custom axioms · Zero proprietary IP** |
+| 9 | [`UniversalKnowledgeAndHumanity.lean`](./UniversalKnowledgeAndHumanity.lean) | 85 | 16 | Health equity, disasters, maternal/pediatric, clean grids, PQC, math certifier, materials/fusion, quantum QEC/Bell & clinical biostats (GRIM/Bayes/CONSORT) |
+| | **Total (`cd lean && lake build`)** | **285** | **60** | **Zero Mathlib · `0` `sorry` · `0` custom axioms · Zero proprietary IP** |

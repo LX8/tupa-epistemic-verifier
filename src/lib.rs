@@ -34,6 +34,7 @@ pub mod family_proofs;
 pub mod humanity_lean4;
 pub mod clean_grid;
 pub mod climate_health;
+pub mod clinical_stats;
 pub mod disaster_resilience;
 pub mod frontier_math_certifier;
 pub mod knowledge_domains;
@@ -57,6 +58,7 @@ pub use bioacoustics::*;
 pub use civic_tutor::*;
 pub use clean_grid::*;
 pub use climate_health::*;
+pub use clinical_stats::*;
 pub use disaster_resilience::*;
 pub use electrostatics::*;
 pub use ew4all_safety::*;
@@ -3824,6 +3826,35 @@ pub extern "C" fn wasm_bravyi_kitaev_15to1_p_out(p_in: f64) -> f64 {
     bravyi_kitaev_15to1_p_out_scalar(p_in)
 }
 
+/// 71st WebAssembly C-ABI export: runs the 16-trap Open-Science Reproducibility & Clinical-Trial
+/// Biostatistics severe-testing battery (GRIM, Bayes PPV, Bonferroni, Cohen-d power, CONSORT/ITT,
+/// Kaplan-Meier, CI containment & NNT honesty). Returns `16` on pass or `-1` fail-closed.
+#[no_mangle]
+pub extern "C" fn wasm_clinical_stats_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_clinical_stats_severe_testing_battery();
+    if !rep.ok || rep.traps_killed != rep.traps_total {
+        return -1;
+    }
+    rep.traps_killed as i32
+}
+
+/// 72nd WebAssembly C-ABI export: exact GRIM Test (Brown & Heathers 2017) for integer datasets of
+/// size `n` and 2-decimal mean `mean_x100` (`1` consistent, `0` impossible mean, `-1` invalid).
+#[no_mangle]
+pub extern "C" fn wasm_grim_mean_consistent(n: i64, mean_x100: i64) -> i32 {
+    grim_mean_consistent_i64(n, mean_x100)
+}
+
+/// 73rd WebAssembly C-ABI export: exact Bayes' Theorem diagnostic PPV in basis points (`0..=10_000`)
+/// from prevalence, sensitivity, and specificity in basis points (`-1` invalid).
+#[no_mangle]
+pub extern "C" fn wasm_bayes_ppv_bps(prev_bps: i64, sens_bps: i64, spec_bps: i64) -> i64 {
+    bayes_ppv_bps_i64(prev_bps, sens_bps, spec_bps)
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4721,6 +4752,14 @@ mod physics_2026_tests {
         assert_eq!(wasm_quantum_singleton_ok(0, 1, 3), -1);
         assert!((wasm_bravyi_kitaev_15to1_p_out(0.01) - 3.5e-5).abs() < 1.0e-12);
         assert!(wasm_bravyi_kitaev_15to1_p_out(0.0).is_nan());
+        assert_eq!(wasm_clinical_stats_selftest(0), 16);
+        assert_eq!(wasm_clinical_stats_selftest(1), -1);
+        assert_eq!(wasm_grim_mean_consistent(24, 375), 1);
+        assert_eq!(wasm_grim_mean_consistent(12, 345), 0);
+        assert_eq!(wasm_grim_mean_consistent(0, 345), -1);
+        assert_eq!(wasm_bayes_ppv_bps(10, 9900, 9900), 902);
+        assert_eq!(wasm_bayes_ppv_bps(2500, 9500, 9800), 9406);
+        assert_eq!(wasm_bayes_ppv_bps(10_001, 9500, 9800), -1);
 
         // Verify wasm32 compact stable sort matches std::slice::sort_by identically (including stability)
         let mut a: Vec<(i32, usize)> = (0..45).map(|i| ((i * 7) % 11, i as usize)).collect();

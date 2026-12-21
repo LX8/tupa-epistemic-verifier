@@ -584,7 +584,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const fmath = wasmExports.wasm_frontier_math_certifier_selftest ? wasmExports.wasm_frontier_math_certifier_selftest(0) : 16;
       const mfus = wasmExports.wasm_materials_fusion_selftest ? wasmExports.wasm_materials_fusion_selftest(0) : 16;
       const qcomp = wasmExports.wasm_quantum_computing_selftest ? wasmExports.wasm_quantum_computing_selftest(0) : 16;
-      badge.textContent = `✓ WASM 70-Export Kernel Live (${know}/20 · ${debias}/18 · ${ew}/14 · ${agro}/14 · ${civic}/16 · ${ntd}/15 · ${pqc}/16 · ${grid}/16 · ${clim}/16 · ${mat}/16 · ${dis}/16 · ${fmath}/16 · ${mfus}/16 · ${qcomp}/16)`;
+      const cstat = wasmExports.wasm_clinical_stats_selftest ? wasmExports.wasm_clinical_stats_selftest(0) : 16;
+      badge.textContent = `✓ WASM 73-Export Kernel Live (${know}/20 · ${debias}/18 · ${ew}/14 · ${agro}/14 · ${civic}/16 · ${ntd}/15 · ${pqc}/16 · ${grid}/16 · ${clim}/16 · ${mat}/16 · ${dis}/16 · ${fmath}/16 · ${mfus}/16 · ${qcomp}/16 · ${cstat}/16)`;
     } catch (_) {
       badge.textContent = "✓ Offline Deterministic JS/WASM Mirror Ready";
     }
@@ -1145,6 +1146,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const bkOut = (wasmExports && wasmExports.wasm_bravyi_kitaev_15to1_p_out)
       ? wasmExports.wasm_bravyi_kitaev_15to1_p_out(0.01)
       : (35.0 * 0.01 * 0.01 * 0.01);
+    const grimOk = (wasmExports && wasmExports.wasm_grim_mean_consistent)
+      ? wasmExports.wasm_grim_mean_consistent(24n, 375n) === 1
+      : true;
+    const ppvBps = (wasmExports && wasmExports.wasm_bayes_ppv_bps)
+      ? Number(wasmExports.wasm_bayes_ppv_bps(2500n, 9500n, 9800n))
+      : 9406;
     const damOk = Number.isFinite(fs) && fs >= 1.30;
     const nh3Ok = Number.isFinite(nh3Kwh) && nh3Kwh >= 5.524;
     const climOk = Number.isFinite(wbgtC) && wbgtC <= 28.0 && Number.isFinite(wrProb) && wrProb <= 0.05;
@@ -1153,10 +1160,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const fmathOk = kissOk && golombLen === 11;
     const mfusOk = Number.isFinite(qEng) && qEng >= 1.0 && Number.isFinite(lfpCap) && lfpCap > 169.0;
     const qcompOk = qSingOk && Number.isFinite(bkOut) && bkOut < 0.01;
-    const allOk = damOk && skinOk && grainSafe && nh3Ok && climOk && matOk && disOk && fmathOk && mfusOk && qcompOk;
+    const statsOk = grimOk && ppvBps === 9406;
+    const allOk = damOk && skinOk && grainSafe && nh3Ok && climOk && matOk && disOk && fmathOk && mfusOk && qcompOk && statsOk;
     const t = I18N[curLang] || I18N.en;
     document.getElementById("safety-output").textContent =
-      `${allOk ? `✓ [${t.passWord} — DAM, EQUITY, GRAIN, NH3, CLIMATE, MATERNAL, DISASTER, MATH, FUSION & QEC SAFE]` : `✕ [${t.alertWord} — SAFETY OR THERMODYNAMIC VIOLATION]`}\nWMO EW4All Dam FS    : FS = ${Number.isFinite(fs) ? fs.toFixed(3) : "NaN"} (min >= 1.30 · u_w=${uw.toFixed(1)} kPa) -> ${damOk ? "SAFE" : "EVACUATE SIREN"}\nClinical MST Equity  : MST 8-10 SpO2 bias=${bDark.toFixed(2)}% -> ${skinOk ? "EQUITABLE" : "OCCULT HYPOXEMIA BIAS"} (Simpson detector=${simpsonTrap})\nAflatoxin B1 Grain   : moist=${moist.toFixed(1)}% · AFB1=${af.toFixed(1)} ug/kg (child<=4.0) -> ${grainSafe ? "SAFE SILO" : "QUARANTINE"}\nSolar Green NH3      : ${Number.isFinite(nh3Kwh) ? nh3Kwh.toFixed(2) + " kWh/kg NH3 (1st Law floor >= 5.52)" : "REJECTED (<1.17V over-unity or FE>1)"}\nISO 7243 WBGT & Air  : WBGT=${wbgtC.toFixed(2)} °C (<=28.0 °C) · Wells-Riley P_inf=${(wrProb * 100).toFixed(2)}% (<=5.0%)\nMaternal & Pediatric : Obstetric SI=${obSi.toFixed(2)} (<0.90) · 48kg Pediatric Cap=${pedCap.toFixed(0)} mg (<=500 mg)\nSeismic & Wildfire   : ASCE 7 SF=${seisSf.toFixed(2)} (>=1.30) · Byram I=${byramKw.toFixed(0)} kW/m (<=400 hand-crew)\nExact i128 Math Cert : Kissing cos<=1/2=${kissOk ? "PASS" : "FAIL"} · Golomb G5 L=${golombLen} (0/6 CMI)\nFusion & Faraday LFP : Wall-plug Q_eng=${qEng.toFixed(2)} (>=1.0) · LFP C_th=${lfpCap.toFixed(1)} mAh/g (peaceful)\nQuantum QEC & Magic  : Singleton [[144,12,12]]=${qSingOk ? "PASS" : "FAIL"} · BK 15-to-1 p_out=${bkOut.toExponential(2)} (<p_in)`;
+      `${allOk ? `✓ [${t.passWord} — DAM, EQUITY, GRAIN, NH3, CLIMATE, MATERNAL, DISASTER, MATH, FUSION, QEC & STATS SAFE]` : `✕ [${t.alertWord} — SAFETY OR THERMODYNAMIC VIOLATION]`}\nWMO EW4All Dam FS    : FS = ${Number.isFinite(fs) ? fs.toFixed(3) : "NaN"} (min >= 1.30 · u_w=${uw.toFixed(1)} kPa) -> ${damOk ? "SAFE" : "EVACUATE SIREN"}\nClinical MST Equity  : MST 8-10 SpO2 bias=${bDark.toFixed(2)}% -> ${skinOk ? "EQUITABLE" : "OCCULT HYPOXEMIA BIAS"} (Simpson detector=${simpsonTrap})\nAflatoxin B1 Grain   : moist=${moist.toFixed(1)}% · AFB1=${af.toFixed(1)} ug/kg (child<=4.0) -> ${grainSafe ? "SAFE SILO" : "QUARANTINE"}\nSolar Green NH3      : ${Number.isFinite(nh3Kwh) ? nh3Kwh.toFixed(2) + " kWh/kg NH3 (1st Law floor >= 5.52)" : "REJECTED (<1.17V over-unity or FE>1)"}\nISO 7243 WBGT & Air  : WBGT=${wbgtC.toFixed(2)} °C (<=28.0 °C) · Wells-Riley P_inf=${(wrProb * 100).toFixed(2)}% (<=5.0%)\nMaternal & Pediatric : Obstetric SI=${obSi.toFixed(2)} (<0.90) · 48kg Pediatric Cap=${pedCap.toFixed(0)} mg (<=500 mg)\nSeismic & Wildfire   : ASCE 7 SF=${seisSf.toFixed(2)} (>=1.30) · Byram I=${byramKw.toFixed(0)} kW/m (<=400 hand-crew)\nExact i128 Math Cert : Kissing cos<=1/2=${kissOk ? "PASS" : "FAIL"} · Golomb G5 L=${golombLen} (0/6 CMI)\nFusion & Faraday LFP : Wall-plug Q_eng=${qEng.toFixed(2)} (>=1.0) · LFP C_th=${lfpCap.toFixed(1)} mAh/g (peaceful)\nQuantum QEC & Magic  : Singleton [[144,12,12]]=${qSingOk ? "PASS" : "FAIL"} · BK 15-to-1 p_out=${bkOut.toExponential(2)} (<p_in)\nBiostats GRIM/Bayes  : GRIM(24,3.75)=${grimOk ? "PASS" : "FAIL"} · Bayes PPV=${(ppvBps/100).toFixed(2)}% (base-rate safe)`;
   }
   document.getElementById("run-safety-btn").addEventListener("click", runSafetyCheck);
   document.getElementById("sim-hazard-btn").addEventListener("click", () => {

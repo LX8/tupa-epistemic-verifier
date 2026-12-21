@@ -45,14 +45,14 @@ use tupa_epistemic_verifier::{
     run_assembly_severe_testing_battery, run_binding_pocket_severe_testing_battery,
     run_bioacoustics_severe_testing_battery, run_casp16_posebusters_severe_testing_battery,
     clean_grid_audit_to_json, clean_grid_battery_to_json, climate_health_audit_to_json,
-    climate_health_battery_to_json, disaster_resilience_audit_to_json,
+    climate_health_battery_to_json, clinical_stats_report_to_json, disaster_resilience_audit_to_json,
     disaster_resilience_battery_to_json, frontier_math_certifier_report_to_json,
     materials_fusion_report_to_json, maternal_pediatric_audit_to_json,
     maternal_pediatric_battery_to_json, parse_clean_grid_json, parse_climate_health_json,
     parse_disaster_resilience_json, parse_maternal_pediatric_json,
     quantum_computing_report_to_json,
     run_civic_tutor_severe_testing_battery, run_clean_grid_severe_testing_battery,
-    run_climate_health_severe_testing_battery, run_cmi_fidelity_severe_testing_battery,
+    run_climate_health_severe_testing_battery, run_clinical_stats_severe_testing_battery, run_cmi_fidelity_severe_testing_battery,
     run_disaster_resilience_severe_testing_battery, run_electrostatics_severe_testing_battery,
     run_ew4all_severe_testing_battery, run_frontier_math_certifier_battery,
     run_gnm_dynamics_severe_testing_battery, run_hbond_and_sasa_severe_testing_battery,
@@ -136,8 +136,8 @@ fn print_contraponto_banner(tagline: &str) {
         tagline.to_string(),
         "───────────────────────────────────────────────────────".to_string(),
         "[PASS] 100% Offline · 0 External Crates · Pure std Rust".to_string(),
-        "26/26 Self-Tested Engines · 469/469 Fake Cheats Caught".to_string(),
-        "280 Lean 4.34.1 Proofs · De-Biased & Peaceful Science".to_string(),
+        "27/27 Self-Tested Engines · 485/485 Fake Cheats Caught".to_string(),
+        "285 Lean 4.34.1 Proofs · De-Biased & Peaceful Science".to_string(),
     ];
     let bar = "═".repeat(REPORT_INNER_W + 2);
     print_box_frame_line(&format!("╔{}╗", bar));
@@ -468,6 +468,7 @@ fn is_known_canonical_command(cmd: &str) -> bool {
             | "audit-math"
             | "audit-materials"
             | "audit-quantum"
+            | "audit-stats"
             | "audit-publicity-brief"
             | "audit-pwa"
             | "compress"
@@ -593,6 +594,9 @@ fn normalize_cli_args(raw: Vec<String>) -> Vec<String> {
         "quantum" | "qec" | "bell" | "qubit" | "tsirelson" | "landauer" | "holevo" => {
             Some("audit-quantum")
         }
+        "stats" | "grim" | "bayes" | "bonferroni" | "consort" | "repro" | "biostats" => {
+            Some("audit-stats")
+        }
         "af3" | "alphafold" | "af" | "kinome" | "ipsae" | "cofold" | "explain" | "dossier" => {
             Some("audit-alphafold")
         }
@@ -630,8 +634,9 @@ fn print_help() {
     );
     print_report_section("1. EVERYDAY SHORT COMMANDS (`tev` — AUTO-DETECTS FILES & FOLDERS)");
     print_report_row("tev why [-j]                           Why this open verifier exists & how it works");
-    print_report_row("tev status [-j]                        Unified 26-engine & 280-proof dashboard");
-    print_report_row("tev check [-j]                         Full 26-engine, 469/469 self-test scorecard");
+    print_report_row("tev status [-j]                        Unified 27-engine & 285-proof dashboard");
+    print_report_row("tev check [-j]                         Full 27-engine, 485/485 self-test scorecard");
+    print_report_row("tev stats|grim|bayes|consort [-j]      GRIM, Bayes PPV, Bonferroni, Power & CONSORT");
     print_report_row("tev quantum|qec|bell [-j]              QEC Singleton, Surface, Magic, Bell & Landauer");
     print_report_row("tev fusion|supercond|dft [-j]          BCS/Meissner, DFT hull, D-T fusion & LFP");
     print_report_row("tev kissing|hadamard|golomb|ramsey     Exact i128 math & solution certifier (16/16)");
@@ -665,7 +670,7 @@ fn print_help() {
     println!("Full Canonical Commands (both `tev` and `tupa-epistemic-verifier` work identically):");
     println!("  tupa-epistemic-verifier                              Run quick core epistemic health check");
     println!("  tupa-epistemic-verifier why [--json]                 Plain-English guide: universal open-science verification & human-readable proofs");
-    println!("  tupa-epistemic-verifier status [--json]              Unified 26-engine & 280-proof Lean 4.34.1 status dashboard");
+    println!("  tupa-epistemic-verifier status [--json]              Unified 27-engine & 285-proof Lean 4.34.1 status dashboard");
     println!("  tupa-epistemic-verifier audit-alphafold [model.cif|file.json] [--crop <D1|A:123-336>] [--write-cropped <out.cif>] [--input <fold_input.json>] [--summary <summary.json>] [--pae <pae.json>] [--kinome <kinome.json>] [--afdb <meta.json>] [--commercial] [--json]");
     println!("  tupa-epistemic-verifier riemann-audit                Offline Lean 4 / Riemann benchmark audit");
     println!("  tupa-epistemic-verifier audit-lean <file.lean> [--statement <Statement.lean>] [--toolchain <tc>] [--comparator-verified] [--nanoda-verified] [--json]");
@@ -677,7 +682,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier prove-findings [--json]      Exact-i128 6-category Tupã Family proof suite with fail-closed negative controls");
     println!("  tupa-epistemic-verifier prove-humanity [--json]      Exact-i128 18-invariant Humanity & Environment proof suite + Lean 4.34.1 static audit");
     println!("  tupa-epistemic-verifier export-lean-humanity <file>  Export pure Lean 4.34.1 HumanityEnvironmentInvariants.lean (0 sorry, 0 axiom, zero Mathlib)");
-    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 26 verifier engines (469/469 mutants, S_Mayo=1.0000)");
+    println!("  tupa-epistemic-verifier verify-verifiers [--json]    Adversarial meta-verifier auditing all 27 verifier engines (485/485 mutants, S_Mayo=1.0000)");
     println!("  tupa-epistemic-verifier audit-physics-2026 [--json]  Exact-i128 2026 Universe, Biosphere, Health & Reasoning audit (6 pillars, 18/18 mutants)");
     println!("  tupa-epistemic-verifier audit-knowledge [pad.json] [--json]  27-discipline Zero-Out-Of-Scope atlas or local PAD medicine card verifier (20/20 traps)");
     println!("  tupa-epistemic-verifier audit-bioacoustics [file.wav] [--zone <id>] [--json]  Offline rainforest NDSI/H/ACI, 2-stroke chainsaw comb, wildfire 3f+1 BFT & zero-GPS-leak verifier (12/12 traps)");
@@ -695,6 +700,7 @@ fn print_help() {
     println!("  tupa-epistemic-verifier audit-math [--json]                  Exact-i128 Frontier Math & Solution Certifier: D4/D5/E8 kissing, Paley Hadamard, BB(6) Antihydra macro, Golomb G8 & Ramsey (16/16 traps)");
     println!("  tupa-epistemic-verifier audit-materials [--json]             Quantum Materials, BCS/Meissner Superconductivity (LK-99), DFT Hull/Phonon/Perovskite, Civilian D-T Fusion & Faraday Battery (16/16 traps)");
     println!("  tupa-epistemic-verifier audit-quantum [--json]               Quantum Computing QEC Singleton, Below-Threshold Surface Code, 15-to-1 Magic State, Bell-Tsirelson, Holevo/BBBV & Landauer (16/16 traps)");
+    println!("  tupa-epistemic-verifier audit-stats [--json]                 Open-Science Biostatistics & Reproducibility: GRIM, Bayes PPV, Bonferroni, Power, CONSORT/ITT, KM, CI & NNT (16/16 traps)");
     println!("  tupa-epistemic-verifier audit-family-mesh [path] [--json]      Audit distributed mesh invariants, Vovk weights & zero-PII locks");
     println!("  tupa-epistemic-verifier audit-publicity-brief [path] [--json]  Audit public science brief & campaigns for canonical brand & epistemic locks");
     println!("  tupa-epistemic-verifier bench-spatial [--residues N] Reproducible O(N^2) vs 3D spatial voxel SoA lDDT-Ca benchmark (default N=1863)");
@@ -4888,7 +4894,7 @@ fn main() {
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
         if json_out {
             println!(
-                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":70,\"lean4ZeroMathlibTheorems\":280,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Open Scientific Discovery formulates testable mathematical, quantum, biophysical, climate, energy & humanitarian hypotheses\",\"2. tev attacks proofs, quantum QEC/Bell claims, 3D molecules & all 27 disciplines offline with 469 planted cheats, Quantum QEC/Bell/Landauer, Materials/BCS/DFT/Fusion Falsifier, Exact-i128 Frontier Math Certifier, Disaster-Resilience, Maternal/Pediatric, Climate-Health, Clean-Grid, PQC/Shamir, NTD ddG/CRISPR, de-biasing, EW4All, Agro & Civic/Tutor guards\",\"3. Human-Readable Proof Reporting translates SHA-256 receipts & 280 Lean 4.34.1 theorems into clear plain-language explanations with zero proprietary IP and mandatory human review\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
+                "{{\"ok\":{},\"schema\":\"TupaWhyGoodAndSynergyV1\",\"version\":\"{}\",\"brandEmblem\":\"Contraponto-180deg-Mobius\",\"externalCrates\":0,\"unsafeBlocks\":0,\"wasmExports\":73,\"lean4ZeroMathlibTheorems\":285,\"enginesPassed\":{},\"enginesTotal\":{},\"mutantsKilled\":{},\"mutantsTotal\":{},\"mayoSeverity\":{:.4},\"synergyLoop\":[\"1. Open Scientific Discovery formulates testable mathematical, quantum, clinical-biostats, biophysical, climate, energy & humanitarian hypotheses\",\"2. tev attacks proofs, clinical-trial stats (GRIM/Bayes/Bonferroni/CONSORT), quantum QEC/Bell claims, 3D molecules & all 27 disciplines offline with 485 planted cheats\",\"3. Human-Readable Proof Reporting translates SHA-256 receipts & 285 Lean 4.34.1 theorems into clear plain-language explanations with zero proprietary IP and mandatory human review\"],\"peacefulOnly\":true,\"openCmiSolvedByLx8\":{},\"receiptSha256\":\"{}\",\"elapsedMs\":{:.2}}}",
                 meta.all_verifiers_ok,
                 VERSION,
                 meta.verifiers_passed,
@@ -4925,23 +4931,24 @@ fn main() {
                 &meta.meta_receipt_sha256[..12]
             ));
             print_report_wrapped(
-                "4. Zero Dependency Bloat — Built to Last Decades: `[dependencies]` is completely empty (100% pure Rust stdlib, 0 `unsafe`, 70 browser WebAssembly exports, <420 KiB gzip WASM) — immune to crate/npm supply-chain attacks.",
+                "4. Zero Dependency Bloat — Built to Last Decades: `[dependencies]` is completely empty (100% pure Rust stdlib, 0 `unsafe`, 73 browser WebAssembly exports, <420 KiB gzip WASM) — immune to crate/npm supply-chain attacks.",
             );
             print_report_wrapped(
-                "5. De-Biased, Life-Saving & Strictly Peaceful: Fault-Tolerant Quantum QEC/Bell/Landauer falsifier, Quantum Materials/BCS/DFT/D-T Fusion/Battery falsifier, Exact-i128 Frontier Math Certifier (kissing/Hadamard/BB6/Ramsey), Seismic/Wildfire/Tsunami/Levee guards, Maternal/Neonatal PPH/NICU/Pediatric dosing guards, WHO air/water & ISO 7243 WBGT heat-stress guards, clean-energy 48V LiFePO4/Carnot microgrids, FIPS 203 ML-KEM + Shamir zero-escrow vaults, NTD resistance ddG & CRISPR guides, 6-pillar de-biasing, WMO EW4All, Agro-CRISPR/NH3, Civic MES + SLM-tutor, 8-tab 6-language offline PWA, CARE/Nagoya RO-Crate seals, and 280 Lean 4.34.1 theorems.",
+                "5. De-Biased, Life-Saving & Strictly Peaceful: Open-Science Biostatistics & Reproducibility (GRIM/Bayes PPV/Bonferroni/Power/CONSORT/KM/NNT), Fault-Tolerant Quantum QEC/Bell/Landauer falsifier, Quantum Materials/BCS/DFT/D-T Fusion/Battery falsifier, Exact-i128 Frontier Math Certifier (kissing/Hadamard/BB6/Ramsey), Seismic/Wildfire/Tsunami/Levee guards, Maternal/Neonatal PPH/NICU/Pediatric dosing guards, WHO air/water & ISO 7243 WBGT heat-stress guards, clean-energy 48V LiFePO4/Carnot microgrids, FIPS 203 ML-KEM + Shamir zero-escrow vaults, NTD resistance ddG & CRISPR guides, 6-pillar de-biasing, WMO EW4All, Agro-CRISPR/NH3, Civic MES + SLM-tutor, 8-tab 6-language offline PWA, CARE/Nagoya RO-Crate seals, and 285 Lean 4.34.1 theorems.",
             );
             print_report_section("HOW OPEN DISCOVERY, ADVERSARIAL TESTING & PLAIN-ENGLISH PROOFS WORK");
             print_report_wrapped(
-                "* Stage 1 — Open Scientific Discovery: Formulates falsifiable mathematical, quantum, biophysical, climate, clean-energy, and humanitarian hypotheses anchored to primary peer-reviewed literature.",
+                "* Stage 1 — Open Scientific Discovery: Formulates falsifiable mathematical, quantum, clinical-biostats, biophysical, climate, clean-energy, and humanitarian hypotheses anchored to primary peer-reviewed literature.",
             );
             print_report_wrapped(
-                "* Stage 2 — `tev` (The Honest Referee): Tries to break every theorem, quantum QEC/Bell/Landauer claim, superconductor/DFT/fusion/battery claim, exact-i128 kissing/Hadamard/BB(6)/Ramsey certificate, 3D/AlphaFold molecule, seismic/wildfire/tsunami plan, maternal/pediatric triage case, climate-health record, 48V microgrid, PQC/Shamir vault, NTD resistance assay, rainforest audio, dam/flood telemetry, CRISPR/grain record, civic budget/tutor lesson & 27-discipline claim with 469 cheats while locking humility (0/6 CMI, 0/155 open-Q, 0.5/11 freeze).",
+                "* Stage 2 — `tev` (The Honest Referee): Tries to break every theorem, clinical-trial stats/GRIM/Bayes/CONSORT report, quantum QEC/Bell/Landauer claim, superconductor/DFT/fusion/battery claim, exact-i128 kissing/Hadamard/BB(6)/Ramsey certificate, 3D/AlphaFold molecule, seismic/wildfire/tsunami plan, maternal/pediatric triage case, climate-health record, 48V microgrid, PQC/Shamir vault, NTD resistance assay, rainforest audio, dam/flood telemetry, CRISPR/grain record, civic budget/tutor lesson & 27-discipline claim with 485 cheats while locking humility (0/6 CMI, 0/155 open-Q, 0.5/11 freeze).",
             );
             print_report_wrapped(
-                "* Stage 3 — Human-Readable Proof Reporting: Translates raw SHA-256 receipts and all 280 zero-Mathlib Lean 4.34.1 theorems (`lean/HUMAN_READABLE_PROOFS.md`) into clear plain-language explanations with zero proprietary IP and mandatory human review.",
+                "* Stage 3 — Human-Readable Proof Reporting: Translates raw SHA-256 receipts and all 285 zero-Mathlib Lean 4.34.1 theorems (`lean/HUMAN_READABLE_PROOFS.md`) into clear plain-language explanations with zero proprietary IP and mandatory human review.",
             );
             print_report_section("TRY 4 FUN 30-SECOND EXPERIMENTS RIGHT NOW");
-            print_report_row("tev check      Watch `tev` catch 469/469 planted cheats across 26 engines");
+            print_report_row("tev check      Watch `tev` catch 485/485 planted cheats across 27 engines");
+            print_report_row("tev stats      Verify GRIM means, Bayes PPV, Bonferroni, Power & CONSORT");
             print_report_row("tev quantum    Verify QEC Singleton, Surface, Magic-State, Bell & Landauer");
             print_report_row("tev fusion     Verify BCS/Meissner, DFT hull/phonon, D-T Q_eng & LFP");
             print_report_row("tev kissing    Verify exact i128 D4/D5/E8, Paley, BB(6), Golomb & Ramsey");
@@ -4949,7 +4956,7 @@ fn main() {
             print_report_row("tev maternal   Verify PPH Shock Index, NICU ROP, pediatric cap & ABO/Rh");
             print_report_row("tev climate    Verify WHO air/water, ISO 7243 WBGT heat & ocean pH");
             print_report_row("tev grid       Verify 48V LiFePO4, Shockley-Queisser PV, Carnot & N-1 grid");
-            print_report_row("tev ./lean     Scan 280 Lean 4.34.1 theorems for hidden AI shortcuts");
+            print_report_row("tev ./lean     Scan 285 Lean 4.34.1 theorems for hidden AI shortcuts");
             print_report_bottom();
         }
         if !meta.all_verifiers_ok {
@@ -7951,6 +7958,59 @@ fn main() {
         return;
     }
 
+    if args.len() >= 2 && args[1] == "audit-stats" {
+        let json_out = has_flag(&args, "--json");
+        let rep = run_clinical_stats_severe_testing_battery();
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+        if json_out {
+            println!("{}", clinical_stats_report_to_json(&rep));
+        } else {
+            let badge = if rep.ok { "PASS" } else { "FAIL" };
+            let bar = report_progress_bar(rep.traps_killed, rep.traps_total, 12);
+            print_contraponto_banner("Open-Science Biostatistics: GRIM, Bayes PPV & CONSORT");
+            print_report_top(
+                &format!("TUPÃ EPISTEMIC VERIFIER v{} · BIOSTATISTICS & REPRO FALSIFIER", VERSION),
+                "GRIM Means · Bayes Base-Rate PPV · Bonferroni · Power · CONSORT · NNT",
+            );
+            print_report_kv(
+                "Falsifier Battery",
+                &format!("[{}] {} {}/{} traps (S={:.4})", badge, bar, rep.traps_killed, rep.traps_total, rep.mayo_severity),
+            );
+            print_report_kv(
+                "GRIM & Bayes PPV",
+                &format!(
+                    "GRIM(24,3.75)=OK · Exact Bayes PPV={:.2}% · Base-Rate Fallacy Guard=OK",
+                    rep.exact_ppv_bps_clean as f64 / 100.0
+                ),
+            );
+            print_report_kv(
+                "FWER, Power & ITT",
+                "Bonferroni m*p<=a=OK · 80% Power Floor=OK · CONSORT & Attrition<=20%=OK",
+            );
+            print_report_kv(
+                "Survival & NNT",
+                &format!(
+                    "Kaplan-Meier Monotone=OK · CI Containment=OK · Exact NNT={} (ARR=5%)",
+                    rep.exact_nnt_clean
+                ),
+            );
+            print_report_kv(
+                "Digital Seal & Speed",
+                &format!("sha256:{} · {:.2} ms (100% offline)", &rep.receipt_sha256[..16], elapsed_ms),
+            );
+            print_report_section("16 OPEN-SCIENCE BIOSTATISTICS & REPRODUCIBILITY TRAPS");
+            for t in &rep.trap_results {
+                let st = if t.killed { "[OK]" } else { "[!!]" };
+                print_report_row(&format!("{:<4} {:<72} {}", t.trap_id, t.description, st));
+            }
+            print_report_bottom();
+        }
+        if !rep.ok {
+            std::process::exit(2);
+        }
+        return;
+    }
+
     if args.len() >= 3 && args[1] == "compress" {
         let path = &args[2];
         let bytes = match fs::read(path) {
@@ -8030,6 +8090,6 @@ fn main() {
     print_report_kv("Probability Scoring", &format!("CE {:.4} vs {:.4} bits · Tsallis {:.4} · JSD {:.4} · FR {:.4}", ce_cal, ce_raw, tsallis_out, jsd, fr));
     print_report_kv("Self-Check Latency", &format!("{:.2} µs (100% offline)", t0.elapsed().as_secs_f64() * 1e6));
     print_report_section("TIP FOR FULL REPORT");
-    print_report_wrapped("Run `tev check` for the full 26-engine, 469-cheat plain-English scorecard, `tev quantum` for QEC/Bell/Landauer, `tev fusion` for BCS/DFT/D-T Fusion/Battery, `tev kissing` for Exact-i128 Math Certifier, `tev quake` for Seismic/Wildfire/Tsunami, `tev maternal` for PPH/NICU/Pediatric triage, or `tev why` for the tour.");
+    print_report_wrapped("Run `tev check` for the full 27-engine, 485-cheat plain-English scorecard, `tev stats` for GRIM/Bayes/Bonferroni/CONSORT, `tev quantum` for QEC/Bell/Landauer, `tev fusion` for BCS/DFT/D-T Fusion/Battery, `tev kissing` for Exact-i128 Math Certifier, `tev quake` for Seismic/Wildfire/Tsunami, `tev maternal` for PPH/NICU/Pediatric triage, or `tev why` for the tour.");
     print_report_bottom();
 }

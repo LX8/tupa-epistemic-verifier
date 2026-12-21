@@ -3,14 +3,14 @@ SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@g
 SPDX-License-Identifier: CC-BY-SA-4.0
 -->
 
-# Lx8 Labs — Zero-Mathlib Lean `4.34.1` Formal Verification Package (`280/280` Theorems)
+# Lx8 Labs — Zero-Mathlib Lean `4.34.1` Formal Verification Package (`285/285` Theorems)
 
 **Publisher:** [Lx8 Labs](https://lx8labs.com) (`github.com/LX8`, Brazil · Berlin)  
 **Author:** Alexei Lemos Cavalcante Ferreira ([ORCID 0009-0009-0139-3700](https://orcid.org/0009-0009-0139-3700))
 
-> **New to Lean 4 or formal proofs?** Start with **[`HUMAN_READABLE_PROOFS.md`](./HUMAN_READABLE_PROOFS.md)** for a plain-English explanation of all **280 universal proofs** — what each law proves, why it matters for people and science, and what fake or dangerous claim it catches (**zero proprietary company IP**).
+> **New to Lean 4 or formal proofs?** Start with **[`HUMAN_READABLE_PROOFS.md`](./HUMAN_READABLE_PROOFS.md)** for a plain-English explanation of all **285 universal proofs** — what each law proves, why it matters for people and science, and what fake or dangerous claim it catches (**zero proprietary company IP**).
 
-A self-contained, **zero-Mathlib** Lean `4.34.1` Lake package constructively machine-checking **280/280** exact algebraic, combinatorial, physical, statistical, biomolecular, humanitarian-safety, materials/fusion, and quantum QEC/Bell theorems across **9 standalone modules** (`0` errors, `0` warnings, `0` `sorry`, `0` custom axioms; **`59/280` depend on zero axioms at all**).
+A self-contained, **zero-Mathlib** Lean `4.34.1` Lake package constructively machine-checking **285/285** exact algebraic, combinatorial, physical, statistical, clinical-biostats, biomolecular, humanitarian-safety, materials/fusion, and quantum QEC/Bell theorems across **9 standalone modules** (`0` errors, `0` warnings, `0` `sorry`, `0` custom axioms; **`60/285` depend on zero axioms at all**).
 
 | Module | Declarations | Zero-Axiom | Axioms | SHA-256 | Receipt |
 | :--- | ---: | ---: | :--- | :--- | :--- |
@@ -22,15 +22,15 @@ A self-contained, **zero-Mathlib** Lean `4.34.1` Lake package constructively mac
 | [`OnlineLearningStatisticalBounds.lean`](./OnlineLearningStatisticalBounds.lean) | 28 | 1 | 0 custom (Lean `4.34.1` core only) | `4f59dce7076c92e3…` | [`ONLINE_LEARNING_KERNEL_RECEIPT.json`](./ONLINE_LEARNING_KERNEL_RECEIPT.json) |
 | [`SovereignSystemsContainment.lean`](./SovereignSystemsContainment.lean) | 18 | 0 | 0 custom (Lean `4.34.1` core only) | `4ffcb6a0e42fc113…` | [`SOVEREIGN_SYSTEMS_KERNEL_RECEIPT.json`](./SOVEREIGN_SYSTEMS_KERNEL_RECEIPT.json) |
 | [`AlphaFoldCofoldingInvariants.lean`](./AlphaFoldCofoldingInvariants.lean) | 8 | 1 | 0 custom (Lean `4.34.1` core only) | `ea86b83f3bad4789…` | [`ALPHAFOLD_COFOLDING_KERNEL_RECEIPT.json`](./ALPHAFOLD_COFOLDING_KERNEL_RECEIPT.json) |
-| [`UniversalKnowledgeAndHumanity.lean`](./UniversalKnowledgeAndHumanity.lean) | 80 | 15 | 0 custom (Lean `4.34.1` core only) | `d7f7db5fc096f7b7…` | [`UNIVERSAL_KNOWLEDGE_KERNEL_RECEIPT.json`](./UNIVERSAL_KNOWLEDGE_KERNEL_RECEIPT.json) |
-| **Package Total (`lake build`)** | **280** | **59** | **0 `sorry`, 0 custom axioms** | — | [`LAKE_BUILD_RECEIPT.json`](./LAKE_BUILD_RECEIPT.json) |
+| [`UniversalKnowledgeAndHumanity.lean`](./UniversalKnowledgeAndHumanity.lean) | 85 | 16 | 0 custom (Lean `4.34.1` core only) | `57282c9f48625ee9…` | [`UNIVERSAL_KNOWLEDGE_KERNEL_RECEIPT.json`](./UNIVERSAL_KNOWLEDGE_KERNEL_RECEIPT.json) |
+| **Package Total (`lake build`)** | **285** | **60** | **0 `sorry`, 0 custom axioms** | — | [`LAKE_BUILD_RECEIPT.json`](./LAKE_BUILD_RECEIPT.json) |
 
-Together with the 34 Mathlib `v4.34.1` declarations recorded in the companion physics corpus (`BipartiteTheorems.lean` + `Lx8Equilibrium.lean`), the combined corpus carries **314** Lean `4.34.1` kernel-checked declarations (`280` zero-Mathlib Lake + `34` Mathlib).
+Together with the 34 Mathlib `v4.34.1` declarations recorded in the companion physics corpus (`BipartiteTheorems.lean` + `Lx8Equilibrium.lean`), the combined corpus carries **319** Lean `4.34.1` kernel-checked declarations (`285` zero-Mathlib Lake + `34` Mathlib).
 
 ## Human-Readable Guide, Catalog, Attributions & Upstream Contributions
 
-- **[`HUMAN_READABLE_PROOFS.md`](./HUMAN_READABLE_PROOFS.md)** — Plain-English explanation of all `280` universal theorems grouped by real-world impact (climate, health, clean energy, disasters, quantum computing & physics, pure math, civic privacy, and safe statistics) — zero proprietary company IP.
-- **[`OPEN_QUESTIONS_AND_SOLUTIONS_CATALOG.md`](./OPEN_QUESTIONS_AND_SOLUTIONS_CATALOG.md)** — Complete map of all `280` zero-Mathlib Lean theorems, all `6` Clay Millennium frontier sub-lemmas (`0/6` open solved), all `155` catalogued All-Sciences Open Questions (`0/155` closed), and explicitly proved no-go theorems & refutations (including transparent self-falsifications).
+- **[`HUMAN_READABLE_PROOFS.md`](./HUMAN_READABLE_PROOFS.md)** — Plain-English explanation of all `285` universal theorems grouped by real-world impact (climate, health, clean energy, disasters, quantum computing & physics, pure math, civic privacy, and safe statistics/clinical biostats) — zero proprietary company IP.
+- **[`OPEN_QUESTIONS_AND_SOLUTIONS_CATALOG.md`](./OPEN_QUESTIONS_AND_SOLUTIONS_CATALOG.md)** — Complete map of all `285` zero-Mathlib Lean theorems, all `6` Clay Millennium frontier sub-lemmas (`0/6` open solved), all `155` catalogued All-Sciences Open Questions (`0/155` closed), and explicitly proved no-go theorems & refutations (including transparent self-falsifications).
 - **[`RESEARCH_ATTRIBUTIONS.md`](./RESEARCH_ATTRIBUTIONS.md)** & **[`research_attributions.bib`](./research_attributions.bib)** — Full verified author, researcher, and scientific-collaboration attribution registry crediting every mathematician, physicist, computer scientist, statistician, biologist, and experimental group whose theorems, barriers, equations, or datasets were formalized or audited.
 - **[`UPSTREAM_ECOSYSTEM_CONTRIBUTION_GUIDE.md`](./UPSTREAM_ECOSYSTEM_CONTRIBUTION_GUIDE.md)** — IP-safe upstream collaboration blueprint for [`github.com/leanprover`](https://github.com/leanprover) (`lean4`, `comparator`/`lake check`, `physlib`, `mathlib4`, `nanoda`, `SafeVerify`) and vetted public-interest open-science peer provers.
 
