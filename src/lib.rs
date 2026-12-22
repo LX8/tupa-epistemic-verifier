@@ -2365,7 +2365,7 @@ theorem target_eq (x : Nat := 0) :
 
     #[test]
     fn test_wasm_c_abi_exports_positive_and_fail_closed() {
-        assert_eq!(wasm_verifier_version_hex(), 0x0015_0000);
+        assert_eq!(wasm_verifier_version_hex(), 0x0015_0001);
         assert_eq!(wasm_lean4_trust_boundary_selftest(0), 12);
         assert!(wasm_lean4_trust_boundary_selftest(1) < 0);
         assert_eq!(wasm_structural_severe_testing_selftest(0), 115);
@@ -2783,10 +2783,10 @@ pub fn build_ro_crate_metadata_json(
 // WebAssembly / C-ABI Stable Exports (`wasm32-unknown-unknown` & FFI)
 // =============================================================================
 
-/// Packed semantic version (`0x00MM_mmpp` -> `0x0015_0000` for `v0.21.0`).
+/// Packed semantic version (`0x00MM_mmpp` -> `0x0015_0001` for `v0.21.1`).
 #[no_mangle]
 pub extern "C" fn wasm_verifier_version_hex() -> u32 {
-    0x0015_0000
+    0x0015_0001
 }
 
 /// Runs the 12-mutant Lean 4 anti-"leanslop" trust-boundary & challenge-lock severe-testing

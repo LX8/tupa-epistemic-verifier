@@ -1,6 +1,6 @@
 [package]
 name = "tupa-epistemic-verifier"
-version = "0.21.0"
+version = "0.21.1"
 edition = "2021"
 default-run = "tupa-epistemic-verifier"
 license = "GPL-3.0-or-later"
