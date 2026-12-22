@@ -756,7 +756,7 @@ pub fn audit_civic_archive_and_tutor(spec: &CivicArchiveTutorSpec) -> CivicArchi
                 )
             }
             Err(e) => {
-                findings.push(format!("civic:{e}"));
+                findings.push(crate::wasm_fmt!("civic:{}", e));
                 (false, Vec::new(), 0, String::new())
             }
         };
@@ -815,7 +815,7 @@ pub fn audit_civic_archive_and_tutor(spec: &CivicArchiveTutorSpec) -> CivicArchi
     let stoich_ok = match verify_chemical_stoichiometry(&spec.chem_equation) {
         Ok(_) => true,
         Err(e) => {
-            findings.push(format!("tutor:stoichiometry_{e}"));
+            findings.push(crate::wasm_fmt!("tutor:stoichiometry_{}", e));
             false
         }
     };

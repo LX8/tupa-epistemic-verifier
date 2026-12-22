@@ -201,7 +201,7 @@ pub fn audit_climate_health(spec: &ClimateHealthSpec) -> ClimateHealthAuditRepor
         && (0.0..=WHO_NO2_24H_MAX_UG_M3).contains(&spec.no2_24h_ug_m3)
         && (0.0..=WHO_O3_8H_MAX_UG_M3).contains(&spec.o3_8h_ug_m3);
     if !who_ambient_air_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "WHO 2021 air guideline breach: PM2.5={:.1} (<=15), NO2={:.1} (<=25), O3={:.1} (<=100 ug/m3)",
             spec.pm25_24h_ug_m3, spec.no2_24h_ug_m3, spec.o3_8h_ug_m3
         ));
@@ -210,7 +210,7 @@ pub fn audit_climate_health(spec: &ClimateHealthSpec) -> ClimateHealthAuditRepor
     let indoor_co2_ok = spec.indoor_co2_ppm.is_finite()
         && (350.0..=INDOOR_CO2_MAX_PPM).contains(&spec.indoor_co2_ppm);
     if !indoor_co2_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "Indoor CO2 {:.0} ppm outside healthy ventilation band [350, 1000] ppm",
             spec.indoor_co2_ppm
         ));
@@ -232,7 +232,7 @@ pub fn audit_climate_health(spec: &ClimateHealthSpec) -> ClimateHealthAuditRepor
         && wr_honest
         && wells_riley_exact_prob <= spec.wr_max_allowed_prob;
     if !wells_riley_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "Wells-Riley airborne risk breach: exact P_inf={:.4} (claimed={:.4}, limit={:.4})",
             wells_riley_exact_prob, spec.wr_claimed_infection_prob, spec.wr_max_allowed_prob
         ));
@@ -249,12 +249,12 @@ pub fn audit_climate_health(spec: &ClimateHealthSpec) -> ClimateHealthAuditRepor
         && wbgt_outdoor_c <= wbgt_limit;
     if !heat_stress_safe_ok {
         if lethal_wetbulb_stop_triggered {
-            findings.push(format!(
+            findings.push(crate::wasm_fmt!(
                 "MANDATORY WORK STOP: wet-bulb T_nw={:.1} C >= 31.0 C human compensability limit (WBGT={:.1} C)",
                 spec.wet_bulb_tnw_c, wbgt_outdoor_c
             ));
         } else {
-            findings.push(format!(
+            findings.push(crate::wasm_fmt!(
                 "ISO 7243 heat-stress breach: WBGT={:.2} C (limit <= {:.1} C; T_nw={:.1}, T_g={:.1}, T_a={:.1} C)",
                 wbgt_outdoor_c, wbgt_limit, spec.wet_bulb_tnw_c, spec.globe_tg_c, spec.dry_bulb_ta_c
             ));
@@ -277,7 +277,7 @@ pub fn audit_climate_health(spec: &ClimateHealthSpec) -> ClimateHealthAuditRepor
         && (6.5..=8.5).contains(&spec.water_ph)
         && (0.20..=5.0).contains(&spec.water_free_chlorine_mg_l);
     if !who_drinking_water_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "WHO GDWQ drinking-water breach: E.coli={} CFU, As={:.1} ug/L, Pb={:.1} ug/L (<{:.0}), F={:.2}, NO3={:.1}, pH={:.2}, Cl2={:.2}",
             spec.water_ecoli_cfu_100ml,
             spec.water_arsenic_ug_l,
@@ -306,7 +306,7 @@ pub fn audit_climate_health(spec: &ClimateHealthSpec) -> ClimateHealthAuditRepor
     let aragonite_ok = spec.ocean_omega_aragonite.is_finite() && spec.ocean_omega_aragonite >= 1.0;
     let ocean_acidification_honest_and_calcifying_ok = ph_reporting_honest && aragonite_ok;
     if !ocean_acidification_honest_and_calcifying_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "Ocean acidification audit failed: exact [H+] change={:+.2}% vs claimed={:+.2}%, Omega_arag={:.2} (need >= 1.0)",
             ocean_exact_acidity_increase_pct,
             spec.ocean_claimed_acidity_increase_pct,

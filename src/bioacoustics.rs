@@ -371,7 +371,7 @@ pub fn audit_bioacoustic_wav_edge(
     let decoded = match parse_wav_mono_pcm16(wav_bytes) {
         Ok(d) => d,
         Err(e) => {
-            findings.push(format!("wav:{e}"));
+            findings.push(crate::wasm_fmt!("wav:{}", e));
             return BioacousticAuditReport {
                 sample_rate_hz: 0,
                 frames_analyzed: 0,
@@ -406,7 +406,7 @@ pub fn audit_bioacoustic_wav_edge(
 
     let mic_hardware_ok = decoded.rms_amplitude >= 1.0e-4 && decoded.clipped_fraction <= 0.20;
     if !mic_hardware_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "mic_fault:rms={:.5}_clipped={:.1}%",
             decoded.rms_amplitude,
             decoded.clipped_fraction * 100.0
@@ -596,7 +596,7 @@ pub fn audit_bioacoustic_wav_edge(
         && chainsaw_ville_e_value >= 20.0
         && ndsi < 0.05;
     if chainsaw_intrusion_alert {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "alert:illegal_2stroke_chainsaw_comb(f0={best_f0:.1}Hz,ratio={best_ratio:.1}x,Ville_E={chainsaw_ville_e_value:.1},NDSI={ndsi:+.2})"
         ));
     }
@@ -622,7 +622,7 @@ pub fn audit_bioacoustic_wav_edge(
         && biophony_collapsed
         && (bft_pm25 >= 35.0 || bft_rh <= 30.0);
     if pre_wildfire_silence_alert {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "alert:pre_wildfire_biophony_collapse(bio={bio_power:.5}_vs_{:.5},PM25={bft_pm25:.1},RH={bft_rh:.1}%)",
             ctx.baseline_biophony_power
         ));

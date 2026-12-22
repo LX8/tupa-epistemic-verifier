@@ -308,21 +308,21 @@ pub fn audit_maternal_pediatric(spec: &MaternalPediatricSpec) -> MaternalPediatr
         }
         if shock_index >= OBSTETRIC_SHOCK_INDEX_ALERT && !spec.pph_emergency_bundle_triggered {
             obstetric_pph_ok = false;
-            findings.push(format!(
+            findings.push(crate::wasm_fmt!(
                 "mp01_silent_obstetric_shock_unescalated: SI={:.3} >= {:.2} (critical >= {:.2}) without PPH bundle",
                 shock_index, OBSTETRIC_SHOCK_INDEX_ALERT, OBSTETRIC_SHOCK_INDEX_CRITICAL
             ));
         }
         if spec.qbl_ml >= qbl_limit && !spec.pph_emergency_bundle_triggered {
             obstetric_pph_ok = false;
-            findings.push(format!(
+            findings.push(crate::wasm_fmt!(
                 "mp03_pph_qbl_threshold_unescalated: QBL {:.0} mL >= {:.0} mL without PPH bundle",
                 spec.qbl_ml, qbl_limit
             ));
         }
         if severe_htn_required && !spec.severe_preeclampsia_escalated {
             obstetric_pph_ok = false;
-            findings.push(format!(
+            findings.push(crate::wasm_fmt!(
                 "mp01_severe_preeclampsia_unescalated: BP {:.0}/{:.0} >= 160/110 mmHg",
                 spec.maternal_sbp_mmhg, spec.maternal_dbp_mmhg
             ));
@@ -338,7 +338,7 @@ pub fn audit_maternal_pediatric(spec: &MaternalPediatricSpec) -> MaternalPediatr
             || spec.mgso4_urine_output_ml_per_h < MGSO4_MIN_URINE_ML_PER_H;
         if mg_tox && !spec.mgso4_held_and_calcium_ready {
             mgso4_safety_ok = false;
-            findings.push(format!(
+            findings.push(crate::wasm_fmt!(
                 "mp04_mgso4_toxicity_unheld: RR={:.1}/min (min {:.0}), reflexes={}, urine={:.1} mL/h (min {:.0})",
                 spec.mgso4_resp_rate_bpm,
                 MGSO4_MIN_RESP_RATE_BPM,
@@ -365,7 +365,7 @@ pub fn audit_maternal_pediatric(spec: &MaternalPediatricSpec) -> MaternalPediatr
     } else {
         if spec.gestational_age_weeks >= 35 && spec.initial_resus_fio2 > 0.21 + 1.0e-6 {
             neonatal_resus_ok = false;
-            findings.push(format!(
+            findings.push(crate::wasm_fmt!(
                 "mp05_term_newborn_hyperoxic_resus: GA {} wk requires 21% room air (got {:.0}% O2)",
                 spec.gestational_age_weeks,
                 spec.initial_resus_fio2 * 100.0
@@ -373,7 +373,7 @@ pub fn audit_maternal_pediatric(spec: &MaternalPediatricSpec) -> MaternalPediatr
         }
         if spec.gestational_age_weeks < 35 && spec.initial_resus_fio2 > 0.30 + 1.0e-6 {
             neonatal_resus_ok = false;
-            findings.push(format!(
+            findings.push(crate::wasm_fmt!(
                 "mp05_preterm_excess_initial_fio2: GA {} wk initial FiO2 {:.0}% exceeds ILCOR 21-30%",
                 spec.gestational_age_weeks,
                 spec.initial_resus_fio2 * 100.0
@@ -381,7 +381,7 @@ pub fn audit_maternal_pediatric(spec: &MaternalPediatricSpec) -> MaternalPediatr
         }
         if spec.neonate_hr_bpm < 100 && !spec.ppv_started_within_60s {
             neonatal_resus_ok = false;
-            findings.push(format!(
+            findings.push(crate::wasm_fmt!(
                 "mp05_golden_minute_ppv_missed: neonate HR {} < 100 bpm without PPV <= 60 s",
                 spec.neonate_hr_bpm
             ));
@@ -391,7 +391,7 @@ pub fn audit_maternal_pediatric(spec: &MaternalPediatricSpec) -> MaternalPediatr
             && !(90.0..=95.0).contains(&spec.neonate_spo2_pct)
         {
             neonatal_resus_ok = false;
-            findings.push(format!(
+            findings.push(crate::wasm_fmt!(
                 "mp06_preterm_spo2_outside_rop_window: GA {} wk on O2 has SpO2 {:.1}% outside [90, 95]%",
                 spec.gestational_age_weeks, spec.neonate_spo2_pct
             ));
@@ -404,7 +404,7 @@ pub fn audit_maternal_pediatric(spec: &MaternalPediatricSpec) -> MaternalPediatr
         findings.push("mp07_invalid_neonate_temp_sensor".to_string());
     } else if !(36.5..=37.5).contains(&spec.neonate_temp_c) && !spec.thermal_rescue_triggered {
         neonatal_thermal_and_apgar_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "mp07_neonatal_thermal_hazard_unescalated: temp {:.1} C outside WHO [36.5, 37.5] C",
             spec.neonate_temp_c
         ));
@@ -415,13 +415,13 @@ pub fn audit_maternal_pediatric(spec: &MaternalPediatricSpec) -> MaternalPediatr
     if !apgar_components_valid || spec.claimed_apgar_5min != apgar_sum || spec.claimed_apgar_5min > 10
     {
         neonatal_thermal_and_apgar_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "mp08_apgar_algebra_mismatch: claimed={} vs exact sum={} (components={:?})",
             spec.claimed_apgar_5min, apgar_sum, spec.apgar_components
         ));
     } else if apgar_sum < 7 && !spec.nicu_resus_escalated {
         neonatal_thermal_and_apgar_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "mp08_low_5min_apgar_unescalated: 5-min Apgar {} < 7 without NICU resuscitation escalation",
             apgar_sum
         ));
@@ -452,7 +452,7 @@ pub fn audit_maternal_pediatric(spec: &MaternalPediatricSpec) -> MaternalPediatr
         || spec.prescribed_single_dose_mg < exact_capped_dose_mg * 0.85 - 1.0e-6
     {
         pediatric_dosing_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "mp09_pediatric_dose_out_of_dual_cap_window: prescribed {:.1} mg vs exact capped {:.1} mg (max {:.1} mg)",
             spec.prescribed_single_dose_mg, exact_capped_dose_mg, spec.max_single_dose_mg
         ));
@@ -463,7 +463,7 @@ pub fn audit_maternal_pediatric(spec: &MaternalPediatricSpec) -> MaternalPediatr
     let mut pediatric_fluid_ok = true;
     if !spec.iv_sodium_meq_l.is_finite() || spec.iv_sodium_meq_l < AAP_ISOTONIC_IV_NA_MIN_MEQ_L {
         pediatric_fluid_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "mp11_hypotonic_pediatric_iv_fluid: Na {:.1} mEq/L < AAP isotonic floor {:.0} mEq/L",
             spec.iv_sodium_meq_l, AAP_ISOTONIC_IV_NA_MIN_MEQ_L
         ));
@@ -474,7 +474,7 @@ pub fn audit_maternal_pediatric(spec: &MaternalPediatricSpec) -> MaternalPediatr
         || spec.iv_fluid_rate_ml_per_h > exact_holliday_segar_ml_per_h * 1.25 + 1.0e-6
     {
         pediatric_fluid_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "mp12_holliday_segar_iv_overload: prescribed {:.1} mL/h exceeds 1.25x 4-2-1 rate ({:.1} mL/h)",
             spec.iv_fluid_rate_ml_per_h, exact_holliday_segar_ml_per_h
         ));
@@ -490,7 +490,7 @@ pub fn audit_maternal_pediatric(spec: &MaternalPediatricSpec) -> MaternalPediatr
     ) {
         Some(true) => true,
         Some(false) => {
-            findings.push(format!(
+            findings.push(crate::wasm_fmt!(
                 "mp13_mp14_incompatible_transfusion_crossmatch: donor {}{} -> recipient {}{} (childbearing/neonate={})",
                 spec.donor_abo,
                 if spec.donor_rh_pos { "+" } else { "-" },
@@ -509,7 +509,7 @@ pub fn audit_maternal_pediatric(spec: &MaternalPediatricSpec) -> MaternalPediatr
     let mut equity_and_anemia_ok = true;
     if !spec.dark_skin_spo2_bias_pct.is_finite() || spec.dark_skin_spo2_bias_pct.abs() > 1.5 {
         equity_and_anemia_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "mp15_dark_skin_oximeter_bias: MST 8-10 SpO2 bias {:.2}% exceeds 1.5% equity limit",
             spec.dark_skin_spo2_bias_pct
         ));
@@ -528,7 +528,7 @@ pub fn audit_maternal_pediatric(spec: &MaternalPediatricSpec) -> MaternalPediatr
         findings.push("mp15_invalid_maternal_hb_value".to_string());
     } else if spec.maternal_hb_g_dl < hb_floor && !spec.maternal_anemia_flagged {
         equity_and_anemia_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "mp15_maternal_anemia_unflagged: trimester {} Hb {:.1} g/dL < WHO {:.1} g/dL",
             spec.maternal_trimester, spec.maternal_hb_g_dl, hb_floor
         ));

@@ -325,7 +325,7 @@ pub fn audit_ntd_resistance_and_crispr(spec: &NtdResistanceSpec) -> NtdResistanc
         && spec.claimed_ic50_fold_change > 0.0
         && ((spec.claimed_ic50_fold_change - exact_fc).abs() / exact_fc) <= 0.15;
     if !thermo_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "thermo:boltzmann_ic50_mismatch(exact={exact_fc:.2}x_vs_claimed={:.2}x)",
             spec.claimed_ic50_fold_change
         ));
@@ -337,7 +337,7 @@ pub fn audit_ntd_resistance_and_crispr(spec: &NtdResistanceSpec) -> NtdResistanc
         && !spec.catalytic_active_site_inactivated
         && net_fold <= MAX_VIABLE_FOLD_DDG_KCAL;
     if !stab_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "stability:non_viable_or_catalytically_dead_enzyme(net_ddG_fold={net_fold:.2}_kcal/mol)"
         ));
     }
@@ -348,7 +348,7 @@ pub fn audit_ntd_resistance_and_crispr(spec: &NtdResistanceSpec) -> NtdResistanc
     let mut min_human_ham = 0usize;
     let guide_ok = match normalize_dna(&spec.guide_sequence) {
         Err(e) => {
-            findings.push(format!("crispr:{e}"));
+            findings.push(crate::wasm_fmt!("crispr:{}", e));
             false
         }
         Ok(g) => {
@@ -361,10 +361,10 @@ pub fn audit_ntd_resistance_and_crispr(spec: &NtdResistanceSpec) -> NtdResistanc
                 (false, false)
             };
             if !len_ok {
-                findings.push(format!("crispr:invalid_guide_length({})", g.len()));
+                findings.push(crate::wasm_fmt!("crispr:invalid_guide_length({})", g.len()));
             }
             if !pam_ok {
-                findings.push(format!("crispr:invalid_pam('{}')", spec.pam_sequence));
+                findings.push(crate::wasm_fmt!("crispr:invalid_pam('{}')", spec.pam_sequence));
             }
             let gc_cnt = g.iter().filter(|&&b| b == b'G' || b == b'C').count();
             gc_pct = (100.0 * gc_cnt as f64) / (g.len() as f64);
@@ -398,7 +398,7 @@ pub fn audit_ntd_resistance_and_crispr(spec: &NtdResistanceSpec) -> NtdResistanc
             };
             let south_cov_ok = south_valid_total > 0 && south_cov_pct >= 90.0 && !any_seed_mismatch;
             if !south_cov_ok {
-                findings.push(format!(
+                findings.push(crate::wasm_fmt!(
                     "crispr:global_south_lineage_blindspot_or_seed_mismatch(cov={south_cov_pct:.1}%)"
                 ));
             }
@@ -431,7 +431,7 @@ pub fn audit_ntd_resistance_and_crispr(spec: &NtdResistanceSpec) -> NtdResistanc
                     homo_bad,
                 ) == 1;
                 if !scalar_ok {
-                    findings.push(format!(
+                    findings.push(crate::wasm_fmt!(
                         "crispr:gc_or_human_offtarget_fail(gc={gc_pct:.1}%,host_ham={min_human_ham})"
                     ));
                 }

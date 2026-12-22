@@ -256,7 +256,7 @@ pub fn audit_agro_crispr_and_green_nh3(spec: &AgroCrisprFieldSpec) -> AgroCrispr
     let mean_tc = if n > 0 && valid_fid { tc_sum / (n as f64) } else { 0.0 };
     let crispr_control_ok = valid_fid && mean_ctrl >= spec.min_valid_control_norm;
     if !crispr_control_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "crispr:degraded_lyophilized_control_line(norm={mean_ctrl:.1}_lt_{:.1})",
             spec.min_valid_control_norm
         ));
@@ -279,7 +279,7 @@ pub fn audit_agro_crispr_and_green_nh3(spec: &AgroCrisprFieldSpec) -> AgroCrispr
         spec.infant_or_child_staple,
     );
     if !grain_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "aflatoxin:unsafe_grain_storage(moist={:.1}%,aw={:.2},temp={:.1}C,O2={:.1}%,AFB1={:.1}ug/kg)",
             spec.grain_moisture_pct,
             spec.water_activity_aw,
@@ -300,7 +300,7 @@ pub fn audit_agro_crispr_and_green_nh3(spec: &AgroCrisprFieldSpec) -> AgroCrispr
         && spec.claimed_nh3_kwh_per_kg >= exact_kwh * 0.98
         && spec.powered_by_renewable_solar;
     if !nh3_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "nh3:thermodynamic_overclaim_or_non_solar(exact={exact_kwh:.2}_vs_claimed={:.2}_kWh/kg)",
             spec.claimed_nh3_kwh_per_kg
         ));

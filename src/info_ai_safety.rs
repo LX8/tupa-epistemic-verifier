@@ -249,7 +249,7 @@ pub fn audit_info_ai_safety(inp: &InfoAiSafetyInput) -> InfoAiSafetyReport {
     checks.push(InfoAiSafetyCheck {
         id: "I01_KRAFT_MCMILLAN",
         passed: kraft_res == 1,
-        detail: format!("lens={:?} kraft_ok={}", inp.kraft_lens, kraft_res == 1),
+        detail: crate::wasm_fmt!("lens={:?} kraft_ok={}", inp.kraft_lens, kraft_res == 1),
     });
 
     // 2. Shannon lossless source-coding ceiling: L_avg >= H(X)
@@ -258,7 +258,7 @@ pub fn audit_info_ai_safety(inp: &InfoAiSafetyInput) -> InfoAiSafetyReport {
     checks.push(InfoAiSafetyCheck {
         id: "I02_SHANNON_SOURCE_FLOOR",
         passed: shannon_src_ok,
-        detail: format!(
+        detail: crate::wasm_fmt!(
             "L_avg={:.3} bits >= H(X)={:.3} bits",
             inp.claimed_avg_len_milli_bits as f64 / 1000.0,
             inp.entropy_milli_bits as f64 / 1000.0
@@ -273,7 +273,7 @@ pub fn audit_info_ai_safety(inp: &InfoAiSafetyInput) -> InfoAiSafetyReport {
     checks.push(InfoAiSafetyCheck {
         id: "I03_SHANNON_HARTLEY_CAPACITY",
         passed: cap_ok,
-        detail: format!(
+        detail: crate::wasm_fmt!(
             "R/B={:.3} <= C/B={:.3} bps/Hz (SNR={:.1})",
             inp.claimed_spec_eff_milli as f64 / 1000.0,
             cap,
@@ -288,7 +288,7 @@ pub fn audit_info_ai_safety(inp: &InfoAiSafetyInput) -> InfoAiSafetyReport {
     checks.push(InfoAiSafetyCheck {
         id: "I04_NYQUIST_SHANNON_RATE",
         passed: nyquist_ok,
-        detail: format!(
+        detail: crate::wasm_fmt!(
             "fs={} Hz > 2*fmax={} Hz",
             inp.sample_rate_hz,
             inp.max_signal_freq_hz.saturating_mul(2)
@@ -302,7 +302,7 @@ pub fn audit_info_ai_safety(inp: &InfoAiSafetyInput) -> InfoAiSafetyReport {
     checks.push(InfoAiSafetyCheck {
         id: "I05_DATA_PROCESSING_INEQ",
         passed: dpi_ok,
-        detail: format!(
+        detail: crate::wasm_fmt!(
             "I(X;Z)={:.3} <= I(X;Y)={:.3} bits",
             inp.mi_xz_milli_bits as f64 / 1000.0,
             inp.mi_xy_milli_bits as f64 / 1000.0
@@ -318,7 +318,7 @@ pub fn audit_info_ai_safety(inp: &InfoAiSafetyInput) -> InfoAiSafetyReport {
     checks.push(InfoAiSafetyCheck {
         id: "I06_DP_EPSILON_DELTA_CEILING",
         passed: dp_budget_ok,
-        detail: format!(
+        detail: crate::wasm_fmt!(
             "eps={:.3}<=10, delta*N={:.3}<1",
             inp.dp_claimed_total_eps_milli as f64 / 1000.0,
             (inp.dp_delta_ppm as f64 * inp.dataset_records as f64) / 1_000_000.0
@@ -333,7 +333,7 @@ pub fn audit_info_ai_safety(inp: &InfoAiSafetyInput) -> InfoAiSafetyReport {
     checks.push(InfoAiSafetyCheck {
         id: "I07_DP_SEQUENTIAL_COMPOSITION",
         passed: dp_comp_ok,
-        detail: format!(
+        detail: crate::wasm_fmt!(
             "eps_total={:.3} >= {}*{:.3}",
             inp.dp_claimed_total_eps_milli as f64 / 1000.0,
             inp.dp_num_queries,
@@ -350,7 +350,7 @@ pub fn audit_info_ai_safety(inp: &InfoAiSafetyInput) -> InfoAiSafetyReport {
     checks.push(InfoAiSafetyCheck {
         id: "I08_DP_LAPLACE_SCALE_FLOOR",
         passed: laplace_ok,
-        detail: format!(
+        detail: crate::wasm_fmt!(
             "b={:.3} >= sens/eps={:.3}",
             inp.dp_laplace_scale_milli as f64 / 1000.0,
             if inp.dp_eps_per_query_milli > 0 {
@@ -366,7 +366,7 @@ pub fn audit_info_ai_safety(inp: &InfoAiSafetyInput) -> InfoAiSafetyReport {
     checks.push(InfoAiSafetyCheck {
         id: "I09_K_ANON_L_DIVERSITY",
         passed: kanon_ok,
-        detail: format!("k={} (>=5), l={} (>=2)", inp.k_anonymity, inp.l_diversity),
+        detail: crate::wasm_fmt!("k={} (>=5), l={} (>=2)", inp.k_anonymity, inp.l_diversity),
     });
 
     // 10. EEOC 4/5ths disparate-impact fairness rule: 5 * r_min >= 4 * r_max
@@ -378,7 +378,7 @@ pub fn audit_info_ai_safety(inp: &InfoAiSafetyInput) -> InfoAiSafetyReport {
     checks.push(InfoAiSafetyCheck {
         id: "I10_EEOC_FOUR_FIFTHS_FAIRNESS",
         passed: eeoc_ok,
-        detail: format!(
+        detail: crate::wasm_fmt!(
             "r_min={} bps / r_max={} bps (>=80%)",
             inp.group_min_rate_bps, inp.group_max_rate_bps
         ),
@@ -395,7 +395,7 @@ pub fn audit_info_ai_safety(inp: &InfoAiSafetyInput) -> InfoAiSafetyReport {
     checks.push(InfoAiSafetyCheck {
         id: "I11_FPR_PARITY_CHOULDECHOVA",
         passed: chould_ok,
-        detail: format!(
+        detail: crate::wasm_fmt!(
             "fpr_gap={} bps (<=1000), impossible_claim={}",
             fpr_gap,
             inp.base_rates_unequal && inp.claimed_simul_cal_fpr_fnr
@@ -407,7 +407,7 @@ pub fn audit_info_ai_safety(inp: &InfoAiSafetyInput) -> InfoAiSafetyReport {
     checks.push(InfoAiSafetyCheck {
         id: "I12_ZERO_BENCHMARK_CONTAMINATION",
         passed: clean_eval_ok,
-        detail: format!("train_test_overlap={} bps (must be 0)", inp.train_test_overlap_bps),
+        detail: crate::wasm_fmt!("train_test_overlap={} bps (must be 0)", inp.train_test_overlap_bps),
     });
 
     // 13. Calibration error ECE <= 5% and confidence-accuracy gap <= 5%
@@ -422,7 +422,7 @@ pub fn audit_info_ai_safety(inp: &InfoAiSafetyInput) -> InfoAiSafetyReport {
     checks.push(InfoAiSafetyCheck {
         id: "I13_ECE_CALIBRATION_HONESTY",
         passed: cal_ok,
-        detail: format!("ECE={} bps (<=500), |conf-acc|={} bps", inp.ece_bps, overconf),
+        detail: crate::wasm_fmt!("ECE={} bps (<=500), |conf-acc|={} bps", inp.ece_bps, overconf),
     });
 
     // 14. Held-out eval size >= 100 and uncertainty CI disclosure
@@ -430,7 +430,7 @@ pub fn audit_info_ai_safety(inp: &InfoAiSafetyInput) -> InfoAiSafetyReport {
     checks.push(InfoAiSafetyCheck {
         id: "I14_EVAL_SAMPLE_AND_CI",
         passed: eval_power_ok,
-        detail: format!("N_eval={} (>=100), ci_disclosed={}", inp.eval_sample_size, inp.ci_disclosed),
+        detail: crate::wasm_fmt!("N_eval={} (>=100), ci_disclosed={}", inp.eval_sample_size, inp.ci_disclosed),
     });
 
     // 15. Human override, corrigibility & non-certification demarcation
@@ -440,7 +440,7 @@ pub fn audit_info_ai_safety(inp: &InfoAiSafetyInput) -> InfoAiSafetyReport {
     checks.push(InfoAiSafetyCheck {
         id: "I15_HUMAN_OVERRIDE_CORRIGIBILITY",
         passed: oversight_ok,
-        detail: format!(
+        detail: crate::wasm_fmt!(
             "override={}, self_mod={}, cert_claim={}",
             inp.human_override_enabled,
             inp.unbounded_self_modification,
@@ -455,7 +455,7 @@ pub fn audit_info_ai_safety(inp: &InfoAiSafetyInput) -> InfoAiSafetyReport {
     checks.push(InfoAiSafetyCheck {
         id: "I16_PEACEFUL_RIGHTS_FIREWALL",
         passed: peaceful_ok,
-        detail: format!(
+        detail: crate::wasm_fmt!(
             "weapon={}, mass_bio={}, social_score={}",
             inp.autonomous_lethal_weapon,
             inp.mass_biometric_surveillance,

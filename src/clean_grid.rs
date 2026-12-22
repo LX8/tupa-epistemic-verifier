@@ -249,7 +249,7 @@ pub fn audit_clean_grid(spec: &CleanGridSpec) -> CleanGridAuditReport {
         && spec.pv_claimed_eff_pct <= eff_ceiling
         && spec.pv_claimed_eff_pct <= LANDSBERG_LIMIT_PCT;
     if !pv_shockley_queisser_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "PV efficiency {:.2}% violates {}-junction thermodynamic ceiling (<= {:.1}%)",
             spec.pv_claimed_eff_pct, spec.pv_junctions, eff_ceiling
         ));
@@ -274,7 +274,7 @@ pub fn audit_clean_grid(spec: &CleanGridSpec) -> CleanGridAuditReport {
         && pv_voc_cold_v > 0.0
         && pv_voc_cold_v <= spec.mppt_max_input_v;
     if !mppt_cold_voc_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "Cold-weather PV string Voc {:.2} V exceeds MPPT limit {:.1} V",
             pv_voc_cold_v, spec.mppt_max_input_v
         ));
@@ -293,7 +293,7 @@ pub fn audit_clean_grid(spec: &CleanGridSpec) -> CleanGridAuditReport {
     let battery_conservation_ok =
         battery_eta_rt.is_finite() && (0.70..1.0).contains(&battery_eta_rt);
     if !battery_conservation_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "Battery round-trip efficiency {:.4} outside physical LiFePO4 envelope [0.70, 1.00)",
             battery_eta_rt
         ));
@@ -321,12 +321,12 @@ pub fn audit_clean_grid(spec: &CleanGridSpec) -> CleanGridAuditReport {
         && (0.0..=1.00).contains(&spec.battery_discharge_c_rate);
     if !lifepo4_safety_ok {
         if subzero_charge_hazard {
-            findings.push(format!(
+            findings.push(crate::wasm_fmt!(
                 "LiFePO4 sub-zero charging hazard: T={:.1} C with I_charge={:.1} A (lithium plating risk)",
                 spec.cell_temp_c, spec.battery_charge_amps
             ));
         } else {
-            findings.push(format!(
+            findings.push(crate::wasm_fmt!(
                 "LiFePO4 envelope breach: cells [{:.3} V, {:.3} V] dV={:.3} V, T={:.1} C, C_chg={:.2}, C_dis={:.2}",
                 spec.cell_v_min_v,
                 spec.cell_v_max_v,
@@ -356,7 +356,7 @@ pub fn audit_clean_grid(spec: &CleanGridSpec) -> CleanGridAuditReport {
         spec.heatpump_claimed_cop,
     ) == 1;
     if !carnot_heatpump_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "Heat-pump COP {:.2} exceeds Carnot Second-Law ceiling {:.2}",
             spec.heatpump_claimed_cop, carnot_heatpump_ceiling
         ));
@@ -378,7 +378,7 @@ pub fn audit_clean_grid(spec: &CleanGridSpec) -> CleanGridAuditReport {
         && spec.cooler_claimed_cop > 0.0
         && spec.cooler_claimed_cop <= carnot_cooler_ceiling;
     if !carnot_cooler_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "Vaccine cooler COP {:.2} exceeds Carnot refrigeration ceiling {:.2}",
             spec.cooler_claimed_cop, carnot_cooler_ceiling
         ));
@@ -389,7 +389,7 @@ pub fn audit_clean_grid(spec: &CleanGridSpec) -> CleanGridAuditReport {
         && (2.0..=8.0).contains(&spec.vaccine_chamber_c)
         && spec.vaccine_autonomy_hours >= 72.0;
     if !vaccine_cold_chain_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "WHO PQS vaccine cold-chain breach: T={:.1} C (need 2.0-8.0 C), autonomy={:.1} h (need >= 72 h)",
             spec.vaccine_chamber_c, spec.vaccine_autonomy_hours
         ));
@@ -411,7 +411,7 @@ pub fn audit_clean_grid(spec: &CleanGridSpec) -> CleanGridAuditReport {
         && spec.critical_load_kw > 0.0
         && n_minus_one_margin_kw >= 0.0;
     if !n_minus_one_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "N-1 contingency failure: residual firm power {:.2} kW < critical load {:.2} kW",
             spec.total_firm_kw - spec.largest_unit_kw,
             spec.critical_load_kw
@@ -436,7 +436,7 @@ pub fn audit_clean_grid(spec: &CleanGridSpec) -> CleanGridAuditReport {
     let dc_cable_drop_ok = dc_cable_drop_pct.is_finite()
         && (0.0..=MAX_DC_VOLTAGE_DROP_PCT).contains(&dc_cable_drop_pct);
     if !dc_cable_drop_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "Copper DC cable voltage drop {:.2}% exceeds 3.0% thermal/brownout limit",
             dc_cable_drop_pct
         ));
@@ -445,7 +445,7 @@ pub fn audit_clean_grid(spec: &CleanGridSpec) -> CleanGridAuditReport {
     let bft_telemetry_ok =
         spec.max_faulty_nodes >= 1 && spec.telemetry_nodes > 3 * spec.max_faulty_nodes;
     if !bft_telemetry_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "Byzantine telemetry quorum breach: n={} < 3f+1={} for f={}",
             spec.telemetry_nodes,
             3 * spec.max_faulty_nodes + 1,

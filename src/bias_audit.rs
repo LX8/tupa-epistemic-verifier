@@ -391,7 +391,7 @@ pub fn audit_bias_study_json(src: &str) -> Result<BiasStudyFieldReport, String> 
         if !cv.passed {
             all_ok = false;
             if !cv.pulse_ox_skin_tone_equity_ok {
-                findings.push(format!("clinical:monk_mst_skin_tone_optical_bias(delta={:.2}%)", cv.skin_tone_bias_delta_pct));
+                findings.push(crate::wasm_fmt!("clinical:monk_mst_skin_tone_optical_bias(delta={:.2}%)", cv.skin_tone_bias_delta_pct));
             }
             if !cv.sex_disaggregated_equity_ok {
                 findings.push("clinical:sabv_sex_disaggregated_cohort_bias".to_string());
@@ -459,7 +459,7 @@ pub fn audit_bias_study_json(src: &str) -> Result<BiasStudyFieldReport, String> 
         debiased_cohens_d = Some(pv.debiased_cohens_d);
         if !pv.passed {
             all_ok = false;
-            findings.push(format!("publication:file_drawer_or_funnel_bias(debiased_d={:.3})", pv.debiased_cohens_d));
+            findings.push(crate::wasm_fmt!("publication:file_drawer_or_funnel_bias(debiased_d={:.3})", pv.debiased_cohens_d));
         }
     }
 

@@ -3,7 +3,7 @@
   "file": "UniversalKnowledgeAndHumanity.lean",
   "toolchain": "leanprover/lean4:v4.34.1",
   "lean_version": "Lean (version 4.34.1, x86_64-apple-darwin24.6.0, commit 5045d0056413266e57c625dcd7c365b10e377c52, Release)",
-  "file_sha256": "7df110d51ddf39f7e22a72b264aad6c4cbdf755ba56b734e5fe7786fa2e24154",
+  "file_sha256": "b2e4f06f551083c56ecc6aa56c1145f2942cac6e8982a35d789769a31aceb8c1",
   "mathlib_dependency": false,
   "exit_code": 0,
   "sorry_warnings": 0,
@@ -103,8 +103,13 @@
     "shannon_hartley_capacity_and_dpi_gate",
     "differential_privacy_laplace_and_composition_gate",
     "info_ai_safety_kraft_dp_fairness_zero_axiom_witness",
-    "algorithmic_fairness_chouldechova_and_peaceful_ai_firewall"
+    "algorithmic_fairness_chouldechova_and_peaceful_ai_firewall",
+    "grid_swing_rocof_and_n_minus_1_contingency_gate",
+    "nuclear_sub_prompt_critical_feedback_and_scram_gate",
+    "containment_pressure_hydrogen_lfl_and_icrp103_gate",
+    "power_grid_nuclear_radiation_zero_axiom_witness",
+    "radiation_hvl_iaea_leu_and_peaceful_energy_firewall"
   ],
-  "verified_at_utc": "2026-12-22T06:00:00Z",
-  "scope": "95 exact algebraic, combinatorial, domain-demarcation, scientific de-biasing, WMO EW4All civil/water-safety, cold-chain-free CRISPR/Aflatoxin/Solar-NH3, Civic MES/Archival/UNESCO SLM-Tutor, NTD Drug-Resistance ddG / Global-South CRISPR Guide, Post-Quantum NIST FIPS 203 ML-KEM / Shamir M31, Clean-Energy 48V LiFePO4 / Shockley-Queisser / Carnot Microgrid, Climate-Health WHO 2021 Air/Wells-Riley / ISO 7243 WBGT / WHO GDWQ Water / Ocean pH, Maternal/Neonatal PPH Shock Index / NICU / Pediatric Dual-Cap / ABO-Rh, Seismic/Wildfire/Tsunami/Levee Disaster-Resilience, Exact-i128 Frontier Math Certifier (kissing/Hadamard/BB(6) Antihydra/Golomb/Ramsey), Quantum Materials/Superconductivity (BCS/Meissner/LK-99)/DFT Hull-Phonon/Civilian D-T Fusion Wall-Plug Q_eng/Faraday Battery Ceiling, Fault-Tolerant Quantum Computing (Singleton [[n,k,d]], Surface-Code Threshold, Bravyi-Kitaev 15-to-1 Magic State, Bell-Tsirelson, Holevo/BBBV, Lindblad T2<=2T1 & Landauer), Open-Science Biostatistics & Reproducibility (GRIM, Bayes Base-Rate PPV, Bonferroni FWER, 80% Power Floor, CONSORT/ITT Conservation & Anti-HARKing), Astrophysics, Orbital Mechanics & Peaceful Space Safety (Kepler 3rd Law, Vis-Viva, Fluid Roche Limit, Habitable Zone, Schwarzschild ISCO, Kerr Cosmic Censorship, Eddington Ceiling, Tsiolkovsky & OST-1967 Zero-ASAT), and Information Theory, Differential Privacy & Algorithmic AI Safety (Kraft-McMillan, Shannon-Hartley, Nyquist-Shannon, Data Processing Inequality, Laplace DP Scale & Composition, EEOC 4/5ths Fairness, Zero Contamination & Peaceful Rights Firewall) theorems mirroring Engines #11-#29: 0 sorry, 0 custom axioms."
+  "verified_at_utc": "2026-12-22T08:15:00Z",
+  "scope": "100 exact algebraic, combinatorial, domain-demarcation, scientific de-biasing, WMO EW4All civil/water-safety, cold-chain-free CRISPR/Aflatoxin/Solar-NH3, Civic MES/Archival/UNESCO SLM-Tutor, NTD Drug-Resistance ddG / Global-South CRISPR Guide, Post-Quantum NIST FIPS 203 ML-KEM / Shamir M31, Clean-Energy 48V LiFePO4 / Shockley-Queisser / Carnot Microgrid, Climate-Health WHO 2021 Air/Wells-Riley / ISO 7243 WBGT / WHO GDWQ Water / Ocean pH, Maternal/Neonatal PPH Shock Index / NICU / Pediatric Dual-Cap / ABO-Rh, Seismic/Wildfire/Tsunami/Levee Disaster-Resilience, Exact-i128 Frontier Math Certifier (kissing/Hadamard/BB(6) Antihydra/Golomb/Ramsey), Quantum Materials/Superconductivity (BCS/Meissner/LK-99)/DFT Hull-Phonon/Civilian D-T Fusion Wall-Plug Q_eng/Faraday Battery Ceiling, Fault-Tolerant Quantum Computing (Singleton [[n,k,d]], Surface-Code Threshold, Bravyi-Kitaev 15-to-1 Magic State, Bell-Tsirelson, Holevo/BBBV, Lindblad T2<=2T1 & Landauer), Open-Science Biostatistics & Reproducibility (GRIM, Bayes Base-Rate PPV, Bonferroni FWER, 80% Power Floor, CONSORT/ITT Conservation & Anti-HARKing), Astrophysics, Orbital Mechanics & Peaceful Space Safety (Kepler 3rd Law, Vis-Viva, Fluid Roche Limit, Habitable Zone, Schwarzschild ISCO, Kerr Cosmic Censorship, Eddington Ceiling, Tsiolkovsky & OST-1967 Zero-ASAT), Information Theory, Differential Privacy & Algorithmic AI Safety (Kraft-McMillan, Shannon-Hartley, Nyquist-Shannon, Data Processing Inequality, Laplace DP Scale & Composition, EEOC 4/5ths Fairness, Zero Contamination & Peaceful Rights Firewall), and Transmission Power Grid Stability, Renewable Storage & Civilian Nuclear/Radiation Safety (Swing RoCoF, N-1 Contingency, Sub-Prompt Reactivity, Negative Feedback, Scram Margin, Containment Pressure & Hydrogen 4% LFL, Inverse-Square & HVL Shielding, ICRP-103 1/20 mSv & IAEA 20% LEU Non-Proliferation) theorems mirroring Engines #11-#30: 0 sorry, 0 custom axioms."
 }

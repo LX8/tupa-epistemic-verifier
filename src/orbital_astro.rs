@@ -229,7 +229,7 @@ pub fn audit_orbital_astro(inp: &OrbitalAstroInput) -> OrbitalAstroAudit {
     let k_code = kepler_third_law_ok_i64(inp.a_milli_au, inp.t_milli_yr, inp.m_milli_msun);
     if k_code != 1 {
         kepler_visviva_ok = false;
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "KEPLER_THIRD_LAW_BREACH: a={}mAU, T={}myr, M={}mMsun (code={})",
             inp.a_milli_au, inp.t_milli_yr, inp.m_milli_msun, k_code
         ));
@@ -246,7 +246,7 @@ pub fn audit_orbital_astro(inp: &OrbitalAstroInput) -> OrbitalAstroAudit {
         let is_bound = inp.v_orbit_m_s * inp.v_orbit_m_s < v_esc_sq;
         if inp.claimed_bound_orbit && !is_bound {
             kepler_visviva_ok = false;
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "VISVIVA_ESCAPE_UNBOUND: v={:.1} m/s >= v_esc={:.1} m/s cannot be a bound orbit",
                 inp.v_orbit_m_s,
                 v_esc_sq.sqrt()
@@ -263,7 +263,7 @@ pub fn audit_orbital_astro(inp: &OrbitalAstroInput) -> OrbitalAstroAudit {
     );
     let roche_ok = roche_code == 1;
     if !roche_ok {
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "ROCHE_TIDAL_DISRUPTION: sat_orbit={} km violates fluid Roche limit (code={})",
             inp.sat_orbit_km, roche_code
         ));
@@ -278,7 +278,7 @@ pub fn audit_orbital_astro(inp: &OrbitalAstroInput) -> OrbitalAstroAudit {
         || inp.insolation_s_earth <= 0.0
     {
         radiative_hz_ok = false;
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "RADIATIVE_INVALID_ALBEDO_OR_FLUX: A={:.3}, S={:.3}",
             inp.bond_albedo, inp.insolation_s_earth
         ));
@@ -288,7 +288,7 @@ pub fn audit_orbital_astro(inp: &OrbitalAstroInput) -> OrbitalAstroAudit {
         let t_eq = 278.54 * (inp.insolation_s_earth * (1.0 - inp.bond_albedo)).powf(0.25);
         if !inp.claimed_t_eq_k.is_finite() || (inp.claimed_t_eq_k - t_eq).abs() > 8.0 {
             radiative_hz_ok = false;
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "RADIATIVE_TEQ_MISMATCH: claimed T_eq={:.1} K vs exact {:.1} K",
                 inp.claimed_t_eq_k, t_eq
             ));
@@ -297,7 +297,7 @@ pub fn audit_orbital_astro(inp: &OrbitalAstroInput) -> OrbitalAstroAudit {
             && !(0.35..=1.11).contains(&inp.insolation_s_earth)
         {
             radiative_hz_ok = false;
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "HABITABLE_ZONE_OUT_OF_BOUNDS: S={:.2} S_earth outside conservative [0.35, 1.11]",
                 inp.insolation_s_earth
             ));
@@ -312,14 +312,14 @@ pub fn audit_orbital_astro(inp: &OrbitalAstroInput) -> OrbitalAstroAudit {
         violations.push("BH_INSIDE_EVENT_HORIZON".to_string());
     } else if inp.claimed_stable_schwarzschild_orbit && inp.orbit_r_over_rs < 3.0 {
         relativistic_bh_ok = false;
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "SCHWARZSCHILD_INSIDE_ISCO: r={:.2}*r_s < 3.0*r_s cannot host stable circular orbit",
             inp.orbit_r_over_rs
         ));
     }
     if !inp.kerr_spin_a_star.is_finite() || inp.kerr_spin_a_star.abs() >= 1.0 {
         relativistic_bh_ok = false;
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "KERR_COSMIC_CENSORSHIP_BREACH: |a*|={:.3} >= 1.0 (naked singularity)",
             inp.kerr_spin_a_star.abs()
         ));
@@ -329,7 +329,7 @@ pub fn audit_orbital_astro(inp: &OrbitalAstroInput) -> OrbitalAstroAudit {
         || (inp.claimed_steady_spherical_accretion && inp.lum_over_l_edd > 1.0)
     {
         relativistic_bh_ok = false;
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "EDDINGTON_CEILING_EXCEEDED: L/L_Edd={:.2} > 1.0 for steady spherical accretion",
             inp.lum_over_l_edd
         ));
@@ -346,7 +346,7 @@ pub fn audit_orbital_astro(inp: &OrbitalAstroInput) -> OrbitalAstroAudit {
         violations.push("TSIOLKOVSKY_INVALID_MASS_OR_VE".to_string());
     } else if inp.claimed_delta_v_m_s > exact_delta_v_m_s + 25.0 {
         rocket_kessler_ok = false;
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "TSIOLKOVSKY_REACTIONLESS_OVERCLAIM: claimed dv={:.1} m/s > exact {:.1} m/s",
             inp.claimed_delta_v_m_s, exact_delta_v_m_s
         ));
@@ -356,7 +356,7 @@ pub fn audit_orbital_astro(inp: &OrbitalAstroInput) -> OrbitalAstroAudit {
         || inp.leo_deorbit_years > 5.0
     {
         rocket_kessler_ok = false;
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "KESSLER_LEO_DEORBIT_EXCEEDS_5YR: {:.1} yr > 5.0 yr FCC/ESA disposal ceiling",
             inp.leo_deorbit_years
         ));
@@ -366,7 +366,7 @@ pub fn audit_orbital_astro(inp: &OrbitalAstroInput) -> OrbitalAstroAudit {
         || (inp.conjunction_miss_km < 1.0 && !inp.avoidance_maneuver_planned)
     {
         rocket_kessler_ok = false;
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "KESSLER_UNMITIGATED_CONJUNCTION: miss={:.2} km < 1.0 km without avoidance burn",
             inp.conjunction_miss_km
         ));

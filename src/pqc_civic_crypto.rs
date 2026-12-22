@@ -319,7 +319,7 @@ pub fn audit_pqc_civic_crypto(spec: &PqcCivicCryptoSpec) -> PqcCivicCryptoAudit 
     };
     let mlkem_ok = math_ok && sizes_ok;
     if !mlkem_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "fips203:invalid_mlkem_params_ntt_sizes_or_lwe_noise(k={},q={},noise={})",
             spec.mlkem_param_k, spec.mlkem_q, spec.lwe_noise_abs
         ));
@@ -330,7 +330,7 @@ pub fn audit_pqc_civic_crypto(spec: &PqcCivicCryptoSpec) -> PqcCivicCryptoAudit 
         && spec.threshold_t <= spec.total_custodians_n
         && spec.submitted_shares.len() >= spec.threshold_t;
     if !quorum_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "shamir:invalid_quorum_or_insufficient_shares(t={},n={},got={})",
             spec.threshold_t,
             spec.total_custodians_n,
@@ -359,7 +359,7 @@ pub fn audit_pqc_civic_crypto(spec: &PqcCivicCryptoSpec) -> PqcCivicCryptoAudit 
         // First t shares recover candidate secret; any extra shares MUST yield identical secret!
         match shamir_m31_recover_secret(&spec.submitted_shares[..spec.threshold_t]) {
             Err(e) => {
-                findings.push(format!("shamir:{e}"));
+                findings.push(crate::wasm_fmt!("shamir:{}", e));
                 false
             }
             Ok(s0) => {

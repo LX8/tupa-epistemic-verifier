@@ -388,7 +388,7 @@ pub fn audit_lx8_research_scope_and_covenant(spec: &ResearchInquirySpec) -> Rese
         "PROVEN" | "CONJECTURE" | "OPEN_PROBLEM" | "FALSIFIABLE" | "SPECULATION"
     );
     if !valid_label {
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "universe:invalid_epistemic_label({})",
             spec.epistemic_label.trim()
         ));
@@ -398,16 +398,16 @@ pub fn audit_lx8_research_scope_and_covenant(spec: &ResearchInquirySpec) -> Rese
     }
     let cite_flags = detect_synthetic_citation_hallucination(&spec.citation_doi_or_ref);
     if !cite_flags.is_empty() {
-        violations.push(format!("universe:synthetic_citation({})", cite_flags.join(";")));
+        violations.push(crate::wasm_fmt!("universe:synthetic_citation({})", cite_flags.join(";")));
     }
     if spec.open_cmi_claimed_solved > 0 {
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "universe:unverified_cmi_claim({}/6_must_be_0)",
             spec.open_cmi_claimed_solved
         ));
     }
     if spec.open_155_claimed_closed_without_external_proof > 0 {
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "universe:unverified_open_conjecture_closure({})",
             spec.open_155_claimed_closed_without_external_proof
         ));
@@ -439,7 +439,7 @@ pub fn audit_lx8_research_scope_and_covenant(spec: &ResearchInquirySpec) -> Rese
     // 3. Rules of Lx8 Labs (Governance, IP Sovereignty & Privacy)
     let pre_lx8_len = violations.len();
     if spec.canonical_brand.trim() != "Lx8 Labs" {
-        violations.push(format!("lx8_rules:non_canonical_brand({})", spec.canonical_brand.trim()));
+        violations.push(crate::wasm_fmt!("lx8_rules:non_canonical_brand({})", spec.canonical_brand.trim()));
     }
     if spec.patient_or_citizen_pii_cloud_egress {
         violations.push("lx8_rules:lgpd_gdpr_cloud_pii_egress_forbidden".to_string());
@@ -1066,7 +1066,7 @@ pub fn audit_social_prereg_and_civic_fairness(spec: &SocialAndCivicSpec) -> Soci
 
     let ville_ok = !spec.claims_positive_effect_discovered || spec.sequential_ville_e_value >= 20.0;
     if !ville_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "social:insufficient_ville_e_value({:.2}_lt_20.0)",
             spec.sequential_ville_e_value
         ));
@@ -1109,7 +1109,7 @@ pub fn audit_social_prereg_and_civic_fairness(spec: &SocialAndCivicSpec) -> Soci
     let wbgt_ok = spec.outdoor_wbgt_c <= 28.5
         || (spec.outdoor_wbgt_c <= 32.5 && spec.heat_rest_shade_hydration_protocol_active);
     if !wbgt_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "geography:unsafe_unmitigated_WBGT({:.1}C)",
             spec.outdoor_wbgt_c
         ));

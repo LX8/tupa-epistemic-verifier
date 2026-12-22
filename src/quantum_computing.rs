@@ -179,7 +179,7 @@ pub fn audit_quantum_computing(inp: &QuantumComputingInput) -> QuantumComputingA
     let sing = quantum_singleton_bound_ok_i64(inp.code_n, inp.code_k, inp.code_d);
     let singleton_ok = sing == 1;
     if !singleton_ok {
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "qec_singleton_or_distance_fail: [[{},{},{}]] fails n-k>=2(d-1) or d>=3",
             inp.code_n, inp.code_k, inp.code_d
         ));
@@ -205,13 +205,13 @@ pub fn audit_quantum_computing(inp: &QuantumComputingInput) -> QuantumComputingA
         let strict_decay =
             inp.logical_err_d5 < inp.logical_err_d3 && inp.logical_err_d7 < inp.logical_err_d5;
         if !below_th {
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "surface_code_above_threshold: p_phys={:.4} >= p_th={:.4}",
                 inp.p_phys, inp.p_threshold
             ));
         }
         if !strict_decay {
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "surface_code_scaling_inversion: d3={:.5}, d5={:.5}, d7={:.5}",
                 inp.logical_err_d3, inp.logical_err_d5, inp.logical_err_d7
             ));
@@ -231,13 +231,13 @@ pub fn audit_quantum_computing(inp: &QuantumComputingInput) -> QuantumComputingA
         let below_distill_th = bk_15to1_p_out < inp.magic_p_in;
         let respects_floor = inp.magic_claimed_p_out >= 0.90 * bk_15to1_p_out;
         if !below_distill_th {
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "magic_state_above_threshold: 35*p^3={:.5} >= p_in={:.5}",
                 bk_15to1_p_out, inp.magic_p_in
             ));
         }
         if !respects_floor {
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "magic_state_below_15to1_floor: claimed={:.6e} < 35*p^3={:.6e}",
                 inp.magic_claimed_p_out, bk_15to1_p_out
             ));
@@ -253,13 +253,13 @@ pub fn audit_quantum_computing(inp: &QuantumComputingInput) -> QuantumComputingA
         let exceeds_classical = inp.chsh_s_abs > 2.0;
         let within_tsirelson = inp.chsh_s_abs <= TSIRELSON_CHSH_BOUND + 1.0e-12;
         if !exceeds_classical {
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "chsh_no_bell_violation: |S|={:.4} <= 2.0 (classical LHV)",
                 inp.chsh_s_abs
             ));
         }
         if !within_tsirelson {
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "chsh_exceeds_tsirelson_bound: |S|={:.4} > 2*sqrt(2)={:.4}",
                 inp.chsh_s_abs, TSIRELSON_CHSH_BOUND
             ));
@@ -276,7 +276,7 @@ pub fn audit_quantum_computing(inp: &QuantumComputingInput) -> QuantumComputingA
         let cap = (inp.holevo_qubits_sent as i128) * mult;
         let ok = (inp.holevo_classical_bits_claimed as i128) <= cap;
         if !ok {
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "holevo_bound_violated: {} bits > {} capacity",
                 inp.holevo_classical_bits_claimed, cap
             ));
@@ -294,7 +294,7 @@ pub fn audit_quantum_computing(inp: &QuantumComputingInput) -> QuantumComputingA
             .saturating_mul(16);
         let ok = lhs >= inp.bbbv_database_n;
         if !ok {
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "bbbv_grover_lower_bound_violated: 16*T^2={} < N={}",
                 lhs, inp.bbbv_database_n
             ));
@@ -314,7 +314,7 @@ pub fn audit_quantum_computing(inp: &QuantumComputingInput) -> QuantumComputingA
         && inp.qubit_t2_us > 0.0
         && inp.qubit_t2_us <= 2.0 * inp.qubit_t1_us;
     if !coherence_ok {
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "lindblad_coherence_violated: T2={:.2}us > 2*T1={:.2}us",
             inp.qubit_t2_us,
             2.0 * inp.qubit_t1_us
@@ -324,7 +324,7 @@ pub fn audit_quantum_computing(inp: &QuantumComputingInput) -> QuantumComputingA
         && inp.erasure_energy_zj.is_finite()
         && inp.erasure_energy_zj >= landauer_floor_zj;
     if !landauer_ok {
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "landauer_erasure_violated: E={:.4}zJ < kT*ln2={:.4}zJ",
             inp.erasure_energy_zj, landauer_floor_zj
         ));

@@ -283,7 +283,7 @@ pub fn audit_ew4all_dam_flood_and_water_grid(spec: &Ew4AllEdgeTelemetry) -> Ew4A
         spec.surface_creep_mm_per_day >= 5.0 || spec.creep_acceleration_mm_per_day2 >= 0.50;
     let slope_ok = fs.is_finite() && fs >= 1.30 && !fukuzono_accelerating;
     if !slope_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "geotech:dam_or_slope_hazard(FS={fs:.3}_min_1.30,creep={:.2}mm/d,acc={:.2}mm/d2)",
             spec.surface_creep_mm_per_day, spec.creep_acceleration_mm_per_day2
         ));
@@ -316,7 +316,7 @@ pub fn audit_ew4all_dam_flood_and_water_grid(spec: &Ew4AllEdgeTelemetry) -> Ew4A
         && alpha_t.is_finite()
         && max_upper_stage_m + 0.50 <= spec.levee_crest_stage_m;
     if !flood_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "flood:aci_upper_stage({max_upper_stage_m:.2}m)+0.50m_breaches_crest({:.2}m)",
             spec.levee_crest_stage_m
         ));
@@ -340,7 +340,7 @@ pub fn audit_ew4all_dam_flood_and_water_grid(spec: &Ew4AllEdgeTelemetry) -> Ew4A
         && ili <= 4.0
         && spec.min_residual_mains_pressure_kpa >= 140.0;
     if !water_grid_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "water_grid:NRW={nrw_pct:.1}%_ILI={ili:.2}_minP={:.0}kPa",
             spec.min_residual_mains_pressure_kpa
         ));
@@ -353,7 +353,7 @@ pub fn audit_ew4all_dam_flood_and_water_grid(spec: &Ew4AllEdgeTelemetry) -> Ew4A
         && spec.forecast_lead_time_min >= required_lead_min
         && spec.mother_tongue_and_offline_lora_siren_active;
     if !evac_equity_ok {
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "equity:lead_time({:.1}m)_lt_elder_disabled_egress({required_lead_min:.1}m)_or_missing_mother_tongue_siren",
             spec.forecast_lead_time_min
         ));

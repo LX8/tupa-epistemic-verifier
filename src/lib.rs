@@ -46,6 +46,7 @@ pub mod meta_verifier;
 pub mod ntd_resistance;
 pub mod orbital_astro;
 pub mod ppi;
+pub mod power_nuclear_safety;
 pub mod pqc_civic_crypto;
 pub mod pwa_bundle;
 pub mod quantum_computing;
@@ -76,6 +77,7 @@ pub use meta_verifier::*;
 pub use ntd_resistance::*;
 pub use orbital_astro::*;
 pub use ppi::*;
+pub use power_nuclear_safety::*;
 pub use pqc_civic_crypto::*;
 pub use pwa_bundle::*;
 pub use quantum_computing::*;
@@ -105,6 +107,35 @@ pub(crate) fn compact_sort_by<T, F: FnMut(&T, &T) -> std::cmp::Ordering>(
 #[inline]
 pub(crate) fn compact_sort<T: Ord>(slice: &mut [T]) {
     compact_sort_by(slice, Ord::cmp);
+}
+
+/// Format diagnostic prose strings on native targets while avoiding `core::fmt`
+/// monomorphization and `.rodata` prose bloat on `wasm32` C-ABI builds (where
+/// exports return scalar codes/counts and never serialize human diagnostic prose).
+/// Preserves exact `Vec::len()` / `is_empty()` / boolean verdict parity on `wasm32`.
+#[macro_export]
+macro_rules! wasm_fmt {
+    ($fmt:expr $(, $arg:expr)* $(,)?) => {{
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            format!($fmt $(, $arg)*)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = ($(&$arg,)*);
+            String::new()
+        }
+    }};
+    ($($arg:tt)*) => {{
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            format!($($arg)*)
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            String::new()
+        }
+    }};
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
@@ -1797,7 +1828,7 @@ pub fn audit_lean4_project_dir(
     let mut raw_paths = Vec::new();
     collect_lean_files_recursive(root, &mut raw_paths)
         .map_err(|e| format!("failed to scan Lean project '{}': {}", root.display(), e))?;
-    raw_paths.sort();
+    compact_sort(&mut raw_paths);
 
     let mut files = Vec::new();
     let mut solution_sources_owned: Vec<String> = Vec::new();
@@ -3926,6 +3957,67 @@ pub extern "C" fn wasm_dp_laplace_and_fairness_ok(
     dp_laplace_and_fairness_ok_i64(eps_milli, sens_milli, b_milli, rate_min_bps, rate_max_bps)
 }
 
+/// 80th WebAssembly C-ABI export: runs the 16-trap Transmission Power Grid Stability,
+/// Renewable Storage & Civilian Nuclear / Radiation Safety severe-testing battery.
+/// Returns `16` on pass or `-1`.
+#[no_mangle]
+pub extern "C" fn wasm_power_nuclear_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_power_nuclear_severe_testing_battery();
+    if !rep.all_ok || rep.traps_killed != rep.traps_total {
+        return -1;
+    }
+    rep.traps_killed as i32
+}
+
+/// 81st WebAssembly C-ABI export: exact `i128` swing-equation RoCoF stability check AND N-1
+/// transmission contingency criterion. Returns `1` safe, `0` violated, `-1` invalid.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn wasm_grid_rocof_and_n1_ok(
+    f0_mhz: i64,
+    dp_mw: i64,
+    h_deci_s: i64,
+    s_sys_mva: i64,
+    rocof_max_mhz_s: i64,
+    cap_total_mw: i64,
+    cap_largest_mw: i64,
+    peak_load_mw: i64,
+) -> i32 {
+    grid_rocof_and_n1_ok_i64(
+        f0_mhz,
+        dp_mw,
+        h_deci_s,
+        s_sys_mva,
+        rocof_max_mhz_s,
+        cap_total_mw,
+        cap_largest_mw,
+        peak_load_mw,
+    )
+}
+
+/// 82nd WebAssembly C-ABI export: exact integer HVL radiation shielding floor
+/// (`claimed_i * 2^hvl_count >= i0`), ICRP-103 public dose ceiling (`<= 1 mSv/yr`),
+/// and IAEA civilian LEU enrichment ceiling (`<= 20.00% U-235`).
+#[no_mangle]
+pub extern "C" fn wasm_radiation_shield_and_icrp_ok(
+    i0_usv_h: i64,
+    hvl_count: i32,
+    claimed_i_usv_h: i64,
+    public_usv_yr: i64,
+    u235_enrich_bps: i64,
+) -> i32 {
+    radiation_shield_and_icrp_ok_i64(
+        i0_usv_h,
+        hvl_count,
+        claimed_i_usv_h,
+        public_usv_yr,
+        u235_enrich_bps,
+    )
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4849,6 +4941,24 @@ mod physics_2026_tests {
         assert_eq!(wasm_dp_laplace_and_fairness_ok(1_000, 1_000, 200, 8_200, 10_000), 0);
         assert_eq!(wasm_dp_laplace_and_fairness_ok(1_000, 1_000, 1_000, 6_000, 10_000), 0);
         assert_eq!(wasm_dp_laplace_and_fairness_ok(0, 1_000, 1_000, 8_200, 10_000), -1);
+        assert_eq!(wasm_power_nuclear_selftest(0), 16);
+        assert_eq!(wasm_power_nuclear_selftest(1), -1);
+        assert_eq!(
+            wasm_grid_rocof_and_n1_ok(50_000, 500, 45, 10_000, 1_000, 12_000, 1_400, 10_200),
+            1
+        );
+        assert_eq!(
+            wasm_grid_rocof_and_n1_ok(50_000, 500, 8, 10_000, 1_000, 12_000, 1_400, 10_200),
+            0
+        );
+        assert_eq!(
+            wasm_grid_rocof_and_n1_ok(0, 500, 45, 10_000, 1_000, 12_000, 1_400, 10_200),
+            -1
+        );
+        assert_eq!(wasm_radiation_shield_and_icrp_ok(1_600, 4, 100, 120, 450), 1);
+        assert_eq!(wasm_radiation_shield_and_icrp_ok(1_600, 4, 40, 120, 450), 0);
+        assert_eq!(wasm_radiation_shield_and_icrp_ok(1_600, 4, 100, 120, 9_000), 0);
+        assert_eq!(wasm_radiation_shield_and_icrp_ok(0, 4, 100, 120, 450), -1);
 
         // Verify wasm32 compact stable sort matches std::slice::sort_by identically (including stability)
         let mut a: Vec<(i32, usize)> = (0..45).map(|i| ((i * 7) % 11, i as usize)).collect();

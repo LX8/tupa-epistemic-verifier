@@ -3,27 +3,27 @@ SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@g
 SPDX-License-Identifier: CC-BY-SA-4.0
 -->
 
-# Human-Readable Guide to All 295 Universal Proofs (`lean/`)
+# Human-Readable Guide to All 300 Universal Proofs (`lean/`)
 
 **What is this document?**  
-Formal mathematical proofs written in Lean 4 are rock-solid for computers, yet hard for most people to read. This plain-English guide explains **every family of universal solutions and proofs** in our public, zero-Mathlib Lean `4.34.1` library (**`295/295` machine-checked theorems**, **`62` depending on zero axioms at all**, **`0` `sorry`**, **`0` custom axioms**) — **what each law proves, why it matters for people and science, and what dangerous or fake claim it catches**.
+Formal mathematical proofs written in Lean 4 are rock-solid for computers, yet hard for most people to read. This plain-English guide explains **every family of universal solutions and proofs** in our public, zero-Mathlib Lean `4.34.1` library (**`300/300` machine-checked theorems**, **`63` depending on zero axioms at all**, **`0` `sorry`**, **`0` custom axioms**) — **what each law proves, why it matters for people and science, and what dangerous or fake claim it catches**.
 
 > **Public-Good IP Covenant:** This repository publishes **only universal scientific laws, open safety checks, and human-readable mathematical proofs** — never proprietary company software IP or private operational internals.  
 > **Strict Honesty Lock:** **`0/6` open Clay Millennium Prize Problems solved** · **`0/155` catalogued All-Sciences Open Questions closed** · **`0.5/11` Bipartite speculation freeze intact**. Software verification never substitutes for clinical judgment, certified physical engineering, or laboratory experiments.
 
 ---
 
-## How Anyone Can Verify All 295 Proofs Offline in `< 15 Seconds`
+## How Anyone Can Verify All 300 Proofs Offline in `< 15 Seconds`
 
 You do not need an account, cloud server, GPU, or multi-gigabyte Mathlib download:
 
 ```bash
 cd lean
-lake build                          # Official Lean 4.34.1 kernel checks all 295 proofs
+lake build                          # Official Lean 4.34.1 kernel checks all 300 proofs
 ! grep -rnE "\b(sorry|admit|axiom)\b" *.lean   # Confirms zero shortcuts or hidden axioms
 ```
 
-And to watch the companion Rust verifier (`tev`) catch **`517/517` planted cheats across `29/29` engines**:
+And to watch the companion Rust verifier (`tev`) catch **`533/533` planted cheats across `30/30` engines**:
 
 ```bash
 cargo run --release --bin tev -- check
@@ -56,10 +56,11 @@ cargo run --release --bin tev -- check
 
 ---
 
-## 3. Clean Energy, Quantum Materials, Superconductivity & Civilian Fusion (`30` Proofs)
+## 3. Clean Energy, Power Grids, Civilian Nuclear Safety, Superconductivity & Fusion (`35` Proofs)
 
 | Plain-English Law | What It Proves (No Jargon) | What Fake or Unsafe Claim It Catches | Lean Module & Key Proofs |
 | :--- | :--- | :--- | :--- |
+| **Transmission Grid Inertia (`RoCoF`), Civilian Nuclear Safety & Radiation Dosimetry** | Low-inertia grids fail when contingency swing exceeds `1.0 Hz/s` (`10 f0 dP <= 2 H S r_max`) or `N-1` reserve falls short of peak load; civilian reactors must remain sub-prompt-critical ($\rho < \beta_{\text{eff}}$) with negative temperature feedback ($\alpha_T < 0$), scram margin $k_{\text{eff}} \le 0.95$, containment pressure $\le 85\%$, and dry-air hydrogen $< 4.0\%$ LFL; radiation shielding cannot transmit less than $I_0 / 2^k$ after $k$ HVLs; public/occupational doses obey ICRP-103 (`1 / 20 mSv/yr`), and civilian enrichment stays strictly $\le 20\%\,^{235}\text{U}$ under IAEA safeguards. | Unstable zero-inertia grid plans, prompt-critical or positive-void reactor designs, hydrogen detonation risks, magic thin radiation shields, ICRP-103 dose breaches, or non-peaceful HEU proliferation. | `UniversalKnowledgeAndHumanity.lean` (`grid_swing_rocof_and_n_minus_1_contingency_gate`, `nuclear_sub_prompt_critical_feedback_and_scram_gate`, `containment_pressure_hydrogen_lfl_and_icrp103_gate`, `power_grid_nuclear_radiation_zero_axiom_witness`, `radiation_hvl_iaea_leu_and_peaceful_energy_firewall`) |
 | **Solar, Wind, Carnot & Microgrid Limits** | Single-junction solar cannot exceed the Shockley–Queisser `33.7%` limit; wind turbines cannot beat the Betz `16/27` (`59.3%`) limit; heat pumps and coolers cannot beat Carnot's Second Law; batteries never deliver more energy than put in ($\eta \le 100\%$); `48V LiFePO4` blocks sub-zero lithium plating; `N-1` backup covers hospital loads. | Perpetual-motion / over-unity energy claims, fire-prone sub-zero battery charging, or undersized clinic solar backup cables. | `HumanityEnvironmentInvariants.lean` (`battery_roundtrip_conservation`, `solar_single_junction_ceiling`, `renewable_grid_reserve_covers_contingency`), `OpenQuestionsPhysicsAndNature.lean` (`betz_wind_turbine_ceiling_exact`, `carnot_second_law_monotonicity`, `kirchhoff_microgrid_zero_phantom_energy`, `grid_inertia_rocof_monotone_safe`), `UniversalKnowledgeAndHumanity.lean` (`shockley_queisser_single_junction_ceiling_rejects_overclaim`, `carnot_heatpump_and_cooler_second_law_witness`, `lifepo4_subzero_charge_and_voltage_window_safety`, `microgrid_n_minus_one_reserve_covers_critical_load`, `dc_cable_voltage_drop_and_clean_grid_sovereignty_firewall`, `green_ammonia_electrochemical_thermodynamic_floor`) |
 | **Superconductivity (`LK-99`/BCS), DFT Crystals & Civilian D–T Fusion** | Genuine BCS superconductors require gap ratio $2\Delta_0/(k_B T_c) \ge 3.528$, zero DC resistance, and full Meissner diamagnetism ($\chi \le -0.80$); stable crystals require low convex-hull energy and zero imaginary phonon modes ($\omega^2 \ge 0$); net-electric fusion requires **wall-plug** gain $Q_{\text{eng}} = \eta_{\text{th}}\eta_{\text{driver}}(M Q_{\text{sci}} + 1) \ge 1$ and MHD stability ($\beta_N \le 3.5$); batteries cannot exceed Faraday's stoichiometric ceiling $C_{\text{th}} = nF/(3.6M)$. | `LK-99`-style partial-levitation/finite-resistance artifacts, dynamically unstable AI crystals, target-only $Q_{\text{sci}}$ fusion press releases hiding $0.8\%$ driver wall-plug losses, or impossible battery specs. | `UniversalKnowledgeAndHumanity.lean` (`bcs_supercond_gap_and_meissner_lk99_gate`, `dft_convex_hull_and_phonon_stability_gate`, `fusion_wallplug_q_engineering_and_mhd_gate`, `materials_fusion_and_legendre115_zero_axiom_witness`, `materials_fusion_peaceful_civilian_firewall`) |
 
@@ -118,7 +119,7 @@ cargo run --release --bin tev -- check
 
 ---
 
-## Complete Module Summary (`295` Theorems · `62` Zero-Axiom · `0` `sorry`)
+## Complete Module Summary (`300` Theorems · `63` Zero-Axiom · `0` `sorry`)
 
 | # | Lean Module | Proofs | Zero-Axiom | Plain-English Focus |
 |---:|---|---:|---:|---|
@@ -130,5 +131,5 @@ cargo run --release --bin tev -- check
 | 6 | [`OnlineLearningStatisticalBounds.lean`](./OnlineLearningStatisticalBounds.lean) | 28 | 1 | Safe testing, conformal prediction, fair aid & secret sharing |
 | 7 | [`SovereignSystemsContainment.lean`](./SovereignSystemsContainment.lean) | 18 | 0 | Consensus safety, local memory/inference bounds & anti-wireheading |
 | 8 | [`AlphaFoldCofoldingInvariants.lean`](./AlphaFoldCofoldingInvariants.lean) | 8 | 1 | AlphaFold 3, `ipSAE2`, AFDB `v6` & AlphaFold Kinome integrity |
-| 9 | [`UniversalKnowledgeAndHumanity.lean`](./UniversalKnowledgeAndHumanity.lean) | 95 | 18 | Health equity, disasters, maternal/pediatric, clean grids, PQC, math certifier, materials/fusion, quantum QEC/Bell, clinical biostats, orbital/space safety & info-theory/DP/AI fairness |
-| | **Total (`cd lean && lake build`)** | **295** | **62** | **Zero Mathlib · `0` `sorry` · `0` custom axioms · Zero proprietary IP** |
+| 9 | [`UniversalKnowledgeAndHumanity.lean`](./UniversalKnowledgeAndHumanity.lean) | 100 | 19 | Health equity, disasters, maternal/pediatric, clean grids, PQC, math certifier, materials/fusion, quantum QEC/Bell, clinical biostats, orbital/space safety, info-theory/DP/AI fairness & power-grid/civilian nuclear safety |
+| | **Total (`cd lean && lake build`)** | **300** | **63** | **Zero Mathlib · `0` `sorry` · `0` custom axioms · Zero proprietary IP** |

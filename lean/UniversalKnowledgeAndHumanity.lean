@@ -1260,4 +1260,71 @@ theorem algorithmic_fairness_chouldechova_and_peaceful_ai_firewall
   · simp [hOver]
   · simp [hPeace]
 
+/-- 96. Power Grid Swing-Equation RoCoF Inertia & N-1 Contingency Reliability Gate:
+    Any low-inertia grid breaching the exact RoCoF inequality
+    (`2 * hDeci * sSys * rocofMax < 10 * f0 * dp`) or failing the N-1 largest-unit outage
+    criterion (`capTotal - capMax < peakLoad`) strictly fails closed (`false`). -/
+theorem grid_swing_rocof_and_n_minus_1_contingency_gate
+    (f0 dp hDeci sSys rocofMax capTotal capMax peakLoad : Int)
+    (hFail : 2 * hDeci * sSys * rocofMax < 10 * f0 * dp ∨ capTotal - capMax < peakLoad) :
+    decide (10 * f0 * dp <= 2 * hDeci * sSys * rocofMax ∧ peakLoad <= capTotal - capMax) = false := by
+  have hNot : ¬ (10 * f0 * dp <= 2 * hDeci * sSys * rocofMax ∧ peakLoad <= capTotal - capMax) := by omega
+  simp [hNot]
+
+/-- 97. Civilian Nuclear Sub-Prompt-Critical Reactivity, Negative Feedback & Scram Margin Gate:
+    Any reactor reaching prompt criticality (`betaEff <= rho`), positive temperature/void feedback
+    (`0 <= alphaT`), or insufficient scram shutdown margin (`950 < scramKeff`, i.e., `k_eff > 0.95`)
+    strictly fails closed (`false`). -/
+theorem nuclear_sub_prompt_critical_feedback_and_scram_gate
+    (rho betaEff alphaT scramKeff : Int)
+    (hFail : betaEff <= rho ∨ 0 <= alphaT ∨ 950 < scramKeff) :
+    decide (rho < betaEff ∧ alphaT < 0 ∧ scramKeff <= 950) = false := by
+  have hNot : ¬ (rho < betaEff ∧ alphaT < 0 ∧ scramKeff <= 950) := by omega
+  simp [hNot]
+
+/-- 98. Reactor Containment Pressure, Hydrogen Flammability LFL & ICRP-103 Annual Dose Gate:
+    Any containment overpressure (`85 * pDes < 100 * pCont`), hydrogen concentration at or above
+    the `4.0%` lower flammability limit (`400 <= h2Bps`), or ICRP-103 public/occupational dose
+    exceedance (`1000 < pubUsv ∨ 20000 < occUsv`) strictly fails closed (`false`). -/
+theorem containment_pressure_hydrogen_lfl_and_icrp103_gate
+    (pCont pDes h2Bps pubUsv occUsv : Int)
+    (hFail : 85 * pDes < 100 * pCont ∨ 400 <= h2Bps ∨ 1000 < pubUsv ∨ 20000 < occUsv) :
+    decide (100 * pCont <= 85 * pDes ∧ h2Bps < 400 ∧ pubUsv <= 1000 ∧ occUsv <= 20000) = false := by
+  have hNot : ¬ (100 * pCont <= 85 * pDes ∧ h2Bps < 400 ∧ pubUsv <= 1000 ∧ occUsv <= 20000) := by omega
+  simp [hNot]
+
+/-- 99. Power Grid RoCoF, N-1, Sub-Prompt Reactivity, Containment H2, HVL, ICRP-103 & IAEA LEU Witness (Zero-Axiom):
+    Zero-axiom kernel evaluation verifying 50 Hz `H=4.5s` RoCoF PASS vs `H=0.8s` breach, N-1
+    `12000-1400 >= 10200` vs `12000-2500 < 10200`, sub-prompt `120 < 650` vs `720 >= 650`,
+    containment pressure `280/450 <= 85%` & `H2=0.8% < 4%` vs `5.2%`, exact inverse-square
+    `400*100^2 = 100*200^2`, 4-HVL shield `100*16 >= 1600` vs magic `40*16 < 1600`, ICRP-103
+    public `120 <= 1000` vs `2500`, and IAEA civilian LEU `4.5% <= 20%` vs HEU `90%`. -/
+theorem power_grid_nuclear_radiation_zero_axiom_witness :
+    (10 * 50000 * 500 <= 2 * 45 * 10000 * 1000 ∧ 2 * 8 * 10000 * 1000 < 10 * 50000 * 500) ∧
+    (10200 <= 12000 - 1400 ∧ 12000 - 2500 < 10200) ∧
+    (120 < 650 ∧ 650 <= 720) ∧
+    (100 * 280 <= 85 * 450 ∧ 80 < 400 ∧ 400 <= 520) ∧
+    (400 * 100 * 100 = 100 * 200 * 200) ∧
+    (1600 <= 100 * 16 ∧ 40 * 16 < 1600) ∧
+    (120 <= 1000 ∧ 1000 < 2500) ∧
+    (450 <= 2000 ∧ 2000 < 9000) := by
+  decide
+
+/-- 100. Radiation HVL Attenuation Floor, IAEA 20% Civilian LEU Non-Proliferation & Peaceful Firewall:
+    Any shield under-reporting transmitted dose below HVL (`iClaimed * twoPowK < i0`), HEU
+    enrichment exceeding the `20.00% U-235` civilian ceiling (`2000 < u235Bps`), unverified IAEA
+    safeguards (`iaeaOk = false`), or weapons/sabotage breach (`peaceful = false`) strictly fails closed. -/
+theorem radiation_hvl_iaea_leu_and_peaceful_energy_firewall
+    (iClaimed twoPowK i0 u235Bps : Int)
+    (iaeaOk peaceful : Bool)
+    (hBreach : iClaimed * twoPowK < i0 ∨ 2000 < u235Bps ∨ iaeaOk = false ∨ peaceful = false) :
+    (decide (i0 <= iClaimed * twoPowK) && decide (u235Bps <= 2000) && iaeaOk && peaceful) = false := by
+  rcases hBreach with hHvl | hLeu | hIaea | hPeace
+  · have hn : ¬ (i0 <= iClaimed * twoPowK) := by omega
+    simp [hn]
+  · have hn : ¬ (u235Bps <= 2000) := by omega
+    simp [hn]
+  · simp [hIaea]
+  · simp [hPeace]
+
 end UniversalKnowledgeAndHumanity

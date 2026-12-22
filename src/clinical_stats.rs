@@ -228,12 +228,12 @@ pub fn audit_clinical_stats(inp: &ClinicalStatsInput) -> ClinicalStatsAudit {
     let grim_code = grim_mean_consistent_i64(inp.grim_n, inp.grim_mean_x100);
     let grim_ok = grim_code == 1;
     if grim_code < 0 {
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "GRIM_INVALID_N: n={} must lie in 1..=10000",
             inp.grim_n
         ));
     } else if grim_code == 0 {
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "GRIM_IMPOSSIBLE_MEAN: reported mean {:.2} cannot arise from any integer dataset of size N={}",
             inp.grim_mean_x100 as f64 / 100.0,
             inp.grim_n
@@ -243,19 +243,19 @@ pub fn audit_clinical_stats(inp: &ClinicalStatsInput) -> ClinicalStatsAudit {
     // 2. Bayes diagnostic PPV / Base-Rate Fallacy check
     let exact_ppv_bps = bayes_ppv_bps_i64(inp.prev_bps, inp.sens_bps, inp.spec_bps);
     let bayes_ppv_ok = if exact_ppv_bps < 0 {
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "BAYES_INVALID_PROB_BPS: prev={}, sens={}, spec={} must be in 0..=10000",
             inp.prev_bps, inp.sens_bps, inp.spec_bps
         ));
         false
     } else if !(0..=10_000).contains(&inp.claimed_ppv_bps) {
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "BAYES_INVALID_CLAIMED_PPV: claimed_ppv_bps={} out of 0..=10000",
             inp.claimed_ppv_bps
         ));
         false
     } else if (inp.claimed_ppv_bps - exact_ppv_bps).abs() > 150 {
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "BAYES_BASE_RATE_FALLACY: claimed PPV={:.2}% disagrees with exact Bayes PPV={:.2}% by >1.50%",
             inp.claimed_ppv_bps as f64 / 100.0,
             exact_ppv_bps as f64 / 100.0
@@ -269,12 +269,12 @@ pub fn audit_clinical_stats(inp: &ClinicalStatsInput) -> ClinicalStatsAudit {
     let bonf_code = bonferroni_significant_i64(inp.p_value_ppm, inp.m_hypotheses, inp.alpha_ppm);
     let bonferroni_ok = bonf_code == 1;
     if bonf_code < 0 {
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "PVALUE_OR_HYPOTHESIS_INVALID: p_ppm={}, m={}, alpha_ppm={}",
             inp.p_value_ppm, inp.m_hypotheses, inp.alpha_ppm
         ));
     } else if bonf_code == 0 {
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "BONFERRONI_FWER_PHACKING: m*p = {:.4} exceeds alpha = {:.4} across {} hypotheses",
             (inp.m_hypotheses as f64 * inp.p_value_ppm as f64) / 1_000_000.0,
             inp.alpha_ppm as f64 / 1_000_000.0,
@@ -284,7 +284,7 @@ pub fn audit_clinical_stats(inp: &ClinicalStatsInput) -> ClinicalStatsAudit {
 
     // 4. Two-arm 80% statistical power floor: n_per_arm * d_milli^2 >= 15_680_000
     let power_sample_ok = if inp.cohen_d_milli <= 0 || inp.n_per_arm <= 0 {
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "POWER_INVALID_PARAMS: cohen_d_milli={}, n_per_arm={}",
             inp.cohen_d_milli, inp.n_per_arm
         ));
@@ -294,7 +294,7 @@ pub fn audit_clinical_stats(inp: &ClinicalStatsInput) -> ClinicalStatsAudit {
         if lhs < 15_680_000 {
             let min_n = (15_680_000 + (inp.cohen_d_milli as i128).pow(2) - 1)
                 / (inp.cohen_d_milli as i128).pow(2);
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "UNDERPOWERED_WINNERS_CURSE: n_per_arm={} < minimum {} required for 80% power at d={:.2}",
                 inp.n_per_arm,
                 min_n,
@@ -314,7 +314,7 @@ pub fn audit_clinical_stats(inp: &ClinicalStatsInput) -> ClinicalStatsAudit {
     } else {
         if inp.n_arm_a + inp.n_arm_b != inp.n_randomized {
             consort_itt_ok = false;
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "CONSORT_ALLOCATION_LEAK: n_arm_a({}) + n_arm_b({}) != n_randomized({})",
                 inp.n_arm_a, inp.n_arm_b, inp.n_randomized
             ));
@@ -327,7 +327,7 @@ pub fn audit_clinical_stats(inp: &ClinicalStatsInput) -> ClinicalStatsAudit {
             || inp.n_analyzed_b + inp.n_lost_b != inp.n_arm_b
         {
             consort_itt_ok = false;
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "CONSORT_ARM_ACCOUNTING_MISMATCH: A({}+{}!={}) or B({}+{}!={})",
                 inp.n_analyzed_a, inp.n_lost_a, inp.n_arm_a,
                 inp.n_analyzed_b, inp.n_lost_b, inp.n_arm_b
@@ -336,7 +336,7 @@ pub fn audit_clinical_stats(inp: &ClinicalStatsInput) -> ClinicalStatsAudit {
         let total_lost = (inp.n_lost_a as i128) + (inp.n_lost_b as i128);
         if 5 * total_lost > (inp.n_randomized as i128) {
             consort_itt_ok = false;
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "ITT_EXCESSIVE_ATTRITION: total lost {}/{} ({:.1}%) exceeds 20.0% ceiling",
                 total_lost,
                 inp.n_randomized,
@@ -351,7 +351,7 @@ pub fn audit_clinical_stats(inp: &ClinicalStatsInput) -> ClinicalStatsAudit {
         let prod_n = (inp.n_arm_a as i128) * (inp.n_arm_b as i128);
         if 10 * diff_num > prod_n {
             consort_itt_ok = false;
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "ITT_DIFFERENTIAL_ATTRITION: inter-arm dropout gap {:.1}% exceeds 10.0% limit",
                 100.0 * diff_num as f64 / prod_n as f64
             ));
@@ -364,11 +364,11 @@ pub fn audit_clinical_stats(inp: &ClinicalStatsInput) -> ClinicalStatsAudit {
         let s = inp.km_survival_bps[idx];
         if !(0..=10_000).contains(&s) {
             km_ci_nnt_ok = false;
-            violations.push(format!("KM_SURVIVAL_OUT_OF_RANGE: S[{}]={}", idx, s));
+            violations.push(crate::wasm_fmt!("KM_SURVIVAL_OUT_OF_RANGE: S[{}]={}", idx, s));
         }
         if idx > 0 && s > inp.km_survival_bps[idx - 1] {
             km_ci_nnt_ok = false;
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "KM_NONMONOTONE_RESURRECTION: S[{}]={} > S[{}]={}",
                 idx, s, idx - 1, inp.km_survival_bps[idx - 1]
             ));
@@ -379,7 +379,7 @@ pub fn audit_clinical_stats(inp: &ClinicalStatsInput) -> ClinicalStatsAudit {
         && inp.ci_upper_milli > inp.ci_lower_milli)
     {
         km_ci_nnt_ok = false;
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "CI_CONTAINMENT_VIOLATION: estimate {} outside [{}, {}]",
             inp.effect_estimate_milli, inp.ci_lower_milli, inp.ci_upper_milli
         ));
@@ -390,7 +390,7 @@ pub fn audit_clinical_stats(inp: &ClinicalStatsInput) -> ClinicalStatsAudit {
         || arr_bps <= 0
     {
         km_ci_nnt_ok = false;
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "ARR_NONPOSITIVE_OR_INVALID: ctrl={} bps, trt={} bps",
             inp.ctrl_event_bps, inp.trt_event_bps
         ));
@@ -399,7 +399,7 @@ pub fn audit_clinical_stats(inp: &ClinicalStatsInput) -> ClinicalStatsAudit {
         let nnt = (10_000 + arr_bps / 2) / arr_bps;
         if inp.claimed_nnt <= 0 || (inp.claimed_nnt - nnt).abs() * 10 > nnt.max(10) {
             km_ci_nnt_ok = false;
-            violations.push(format!(
+            violations.push(crate::wasm_fmt!(
                 "NNT_RRR_OBFUSCATION: claimed NNT={} disagrees with exact NNT={} (ARR={:.2}%)",
                 inp.claimed_nnt,
                 nnt,
@@ -413,7 +413,7 @@ pub fn audit_clinical_stats(inp: &ClinicalStatsInput) -> ClinicalStatsAudit {
     let mut prereg_covenant_ok = true;
     if inp.primary_endpoints_switched > 0 || !inp.preregistered {
         prereg_covenant_ok = false;
-        violations.push(format!(
+        violations.push(crate::wasm_fmt!(
             "HARKING_OUTCOME_SWITCHING: preregistered={}, primary_endpoints_switched={}",
             inp.preregistered, inp.primary_endpoints_switched
         ));

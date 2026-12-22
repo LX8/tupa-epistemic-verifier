@@ -213,7 +213,7 @@ pub fn audit_disaster_resilience(spec: &DisasterResilienceSpec) -> DisasterResil
         );
     } else if seismic_sf < SEISMIC_MIN_SAFETY_FACTOR {
         seismic_structural_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "dr01_seismic_base_shear_deficit: SF={:.3} < {:.2} minimum margin",
             seismic_sf, SEISMIC_MIN_SAFETY_FACTOR
         ));
@@ -223,7 +223,7 @@ pub fn audit_disaster_resilience(spec: &DisasterResilienceSpec) -> DisasterResil
             || spec.importance_factor_i < CRITICAL_FACILITY_MIN_IMPORTANCE)
     {
         seismic_structural_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "dr03_critical_facility_importance_downgraded: I={:.2} < {:.2} for hospital/school/shelter",
             spec.importance_factor_i, CRITICAL_FACILITY_MIN_IMPORTANCE
         ));
@@ -233,7 +233,7 @@ pub fn audit_disaster_resilience(spec: &DisasterResilienceSpec) -> DisasterResil
         || spec.soft_story_stiffness_ratio > 2.0
     {
         seismic_structural_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "dr04_soft_story_collapse_hazard: stiffness ratio {:.2} < 0.70 ASCE 7 limit",
             spec.soft_story_stiffness_ratio
         ));
@@ -259,7 +259,7 @@ pub fn audit_disaster_resilience(spec: &DisasterResilienceSpec) -> DisasterResil
     } else {
         if byram_intensity_kw_m >= BYRAM_MANDATORY_EVAC_KW_M && !spec.wildfire_evacuation_ordered {
             wildfire_safety_ok = false;
-            findings.push(format!(
+            findings.push(crate::wasm_fmt!(
                 "dr05_crown_fire_unescalated: Byram I={:.0} kW/m >= {:.0} kW/m without evacuation order",
                 byram_intensity_kw_m, BYRAM_MANDATORY_EVAC_KW_M
             ));
@@ -267,7 +267,7 @@ pub fn audit_disaster_resilience(spec: &DisasterResilienceSpec) -> DisasterResil
         if byram_intensity_kw_m > BYRAM_HAND_CREW_MAX_KW_M && spec.hand_crew_direct_attack_cleared
         {
             wildfire_safety_ok = false;
-            findings.push(format!(
+            findings.push(crate::wasm_fmt!(
                 "dr06_hand_crew_attack_above_400kwm: I={:.0} kW/m > {:.0} kW/m safe hand-crew ceiling",
                 byram_intensity_kw_m, BYRAM_HAND_CREW_MAX_KW_M
             ));
@@ -279,7 +279,7 @@ pub fn audit_disaster_resilience(spec: &DisasterResilienceSpec) -> DisasterResil
         || spec.firebreak_width_m < 2.5 * spec.flame_height_m - 1.0e-9
     {
         wildfire_safety_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "dr07_undersized_firebreak: width {:.2} m < 2.5x flame height ({:.2} m)",
             spec.firebreak_width_m,
             2.5 * spec.flame_height_m
@@ -287,7 +287,7 @@ pub fn audit_disaster_resilience(spec: &DisasterResilienceSpec) -> DisasterResil
     }
     if spec.evacuation_routes_count < 2 {
         wildfire_safety_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "dr08_single_exit_wui_entrapment: {} evacuation route(s) < 2 minimum independent exits",
             spec.evacuation_routes_count
         ));
@@ -308,7 +308,7 @@ pub fn audit_disaster_resilience(spec: &DisasterResilienceSpec) -> DisasterResil
         || !(0.25..=0.85).contains(&spec.slowest_mobility_mps)
     {
         tsunami_and_levee_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "dr10_ableist_evacuation_speed_bias: assumed slowest walking speed {:.2} m/s outside inclusive [0.25, 0.85] m/s",
             spec.slowest_mobility_mps
         ));
@@ -319,7 +319,7 @@ pub fn audit_disaster_resilience(spec: &DisasterResilienceSpec) -> DisasterResil
         || evac_lead_time_s + 180.0 > spec.tsunami_arrival_s
     {
         tsunami_and_levee_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "dr09_tsunami_evacuation_time_deficit: evac {:.0} s + 180 s reserve > wave arrival {:.0} s",
             evac_lead_time_s, spec.tsunami_arrival_s
         ));
@@ -330,7 +330,7 @@ pub fn audit_disaster_resilience(spec: &DisasterResilienceSpec) -> DisasterResil
         || spec.refuge_elevation_m < 1.30 * spec.tsunami_runup_m + 3.0 - 1.0e-9
     {
         tsunami_and_levee_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "dr11_fema_p646_vertical_refuge_shortfall: refuge {:.2} m < 1.3*runup + 3.0 m ({:.2} m)",
             spec.refuge_elevation_m,
             1.30 * spec.tsunami_runup_m + 3.0
@@ -344,7 +344,7 @@ pub fn audit_disaster_resilience(spec: &DisasterResilienceSpec) -> DisasterResil
     };
     if !levee_freeboard_m.is_finite() || levee_freeboard_m < LEVEE_MIN_FREEBOARD_M - 1.0e-9 {
         tsunami_and_levee_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "dr12_levee_freeboard_overtopping_risk: freeboard {:.2} m < USACE/WMO {:.2} m minimum",
             levee_freeboard_m, LEVEE_MIN_FREEBOARD_M
         ));
@@ -357,7 +357,7 @@ pub fn audit_disaster_resilience(spec: &DisasterResilienceSpec) -> DisasterResil
         && spec.telemetry_stations_n > 3 * spec.telemetry_faults_f;
     if !quorum_ok {
         byzantine_and_civic_governance_ok = false;
-        findings.push(format!(
+        findings.push(crate::wasm_fmt!(
             "dr13_subquorum_telemetry: n={} stations insufficient for f={} Byzantine faults (need >= 3f+1)",
             spec.telemetry_stations_n, spec.telemetry_faults_f
         ));
