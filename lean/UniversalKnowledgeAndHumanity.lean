@@ -1196,4 +1196,68 @@ theorem tsiolkovsky_reactionless_and_ost_1967_peaceful_space_firewall
   · simp [hOst]
   · simp [hAsat]
 
+/-- 91. Kraft–McMillan Prefix-Code Inequality & Nyquist–Shannon Anti-Aliasing Gate:
+    Any prefix-code length table exceeding Kraft's sum (`kraftCap < kraftSum`) or sampling rate
+    at or below twice the maximum signal frequency (`fSample <= 2 * fMax`) strictly fails closed. -/
+theorem kraft_mcmillan_and_nyquist_sampling_gate
+    (kraftCap kraftSum fSample fMax : Int)
+    (hFail : kraftCap < kraftSum ∨ fSample <= 2 * fMax) :
+    decide (kraftSum <= kraftCap ∧ 2 * fMax < fSample) = false := by
+  have hNot : ¬ (kraftSum <= kraftCap ∧ 2 * fMax < fSample) := by omega
+  simp [hNot]
+
+/-- 92. Shannon–Hartley Channel Capacity (`2^k <= 1 + SNR`) & Data Processing Inequality Gate:
+    Any claimed spectral efficiency exceeding Shannon–Hartley capacity (`onePlusSnr < twoPowK`)
+    or post-processing transform increasing mutual information (`miXY < miXZ`) strictly fails closed. -/
+theorem shannon_hartley_capacity_and_dpi_gate
+    (twoPowK onePlusSnr miXY miXZ : Int)
+    (hFail : onePlusSnr < twoPowK ∨ miXY < miXZ) :
+    decide (twoPowK <= onePlusSnr ∧ miXZ <= miXY) = false := by
+  have hNot : ¬ (twoPowK <= onePlusSnr ∧ miXZ <= miXY) := by omega
+  simp [hNot]
+
+/-- 93. Differential Privacy Laplace Scale Floor (`b * eps >= 1000 * sens`) & Composition Gate:
+    Any under-noised Laplace mechanism (`bEps < thousandSens`), under-reported sequential
+    composition (`epsTotal < epsComposed`), or privacy-theatre budget (`10000 < epsTotal`,
+    i.e., `eps > 10`) strictly fails closed (`false`). -/
+theorem differential_privacy_laplace_and_composition_gate
+    (bEps thousandSens epsTotal epsComposed : Int)
+    (hFail : bEps < thousandSens ∨ epsTotal < epsComposed ∨ 10000 < epsTotal) :
+    decide (thousandSens <= bEps ∧ epsComposed <= epsTotal ∧ epsTotal <= 10000) = false := by
+  have hNot : ¬ (thousandSens <= bEps ∧ epsComposed <= epsTotal ∧ epsTotal <= 10000) := by omega
+  simp [hNot]
+
+/-- 94. Information Theory, Differential Privacy & EEOC 4/5ths Fairness Witness (Zero-Axiom):
+    Zero-axiom kernel evaluation verifying tight Kraft code `[1,2,3,3]` vs impossible `[1,1,2]`,
+    audio Nyquist `44100 > 2*20000` vs aliased `32000`, Shannon–Hartley `2^4 <= 1+15` vs `2^5 > 16`,
+    Data Processing Inequality `1.4 <= 1.8` vs `2.4`, Laplace DP `b=2.0, eps=0.5, sens=1.0` vs
+    under-noised `b=0.4`, sequential DP composition `4*0.5 <= 2.0` vs under-reported `0.5 < 5.0`,
+    and EEOC 4/5ths fairness `82%/95% >= 80%` vs disparate impact `58%/95% < 80%`. -/
+theorem info_ai_safety_kraft_dp_fairness_zero_axiom_witness :
+    (4 + 2 + 1 + 1 <= 8 ∧ 4 < 2 + 2 + 1) ∧
+    (2 * 20000 < 44100 ∧ 32000 <= 2 * 20000) ∧
+    (16 <= 1 + 15 ∧ 1 + 15 < 32) ∧
+    (1400 <= 1800 ∧ 1800 < 2400) ∧
+    (1000 * 1000 <= 2000 * 500 ∧ 400 * 500 < 1000 * 1000) ∧
+    (4 * 500 <= 2000 ∧ 500 < 10 * 500) ∧
+    (4 * 9500 <= 5 * 8200 ∧ 5 * 5800 < 4 * 9500) := by
+  decide
+
+/-- 95. Algorithmic Fairness (EEOC 4/5ths), Zero Benchmark Contamination & Peaceful AI Firewall:
+    Any disparate-impact classifier (`5 * rateMin < 4 * rateMax`), non-zero train–test
+    contamination (`0 < overlapBps`), disabled human override (`humanOverride = false`), or
+    autonomous-weapon / mass-surveillance breach (`peacefulRights = false`) strictly fails closed. -/
+theorem algorithmic_fairness_chouldechova_and_peaceful_ai_firewall
+    (rateMin rateMax overlapBps : Int)
+    (humanOverride peacefulRights : Bool)
+    (hBreach : 5 * rateMin < 4 * rateMax ∨ 0 < overlapBps ∨ humanOverride = false ∨ peacefulRights = false) :
+    (decide (4 * rateMax <= 5 * rateMin) && decide (overlapBps = 0) && humanOverride && peacefulRights) = false := by
+  rcases hBreach with hFair | hContam | hOver | hPeace
+  · have hn : ¬ (4 * rateMax <= 5 * rateMin) := by omega
+    simp [hn]
+  · have hn : ¬ (overlapBps = 0) := by omega
+    simp [hn]
+  · simp [hOver]
+  · simp [hPeace]
+
 end UniversalKnowledgeAndHumanity

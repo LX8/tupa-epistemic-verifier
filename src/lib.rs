@@ -37,6 +37,7 @@ pub mod climate_health;
 pub mod clinical_stats;
 pub mod disaster_resilience;
 pub mod frontier_math_certifier;
+pub mod info_ai_safety;
 pub mod knowledge_domains;
 pub mod materials_fusion;
 pub mod maternal_pediatric;
@@ -66,6 +67,7 @@ pub use ew4all_safety::*;
 pub use family_proofs::*;
 pub use frontier_math_certifier::*;
 pub use humanity_lean4::*;
+pub use info_ai_safety::*;
 pub use knowledge_domains::*;
 pub use materials_fusion::*;
 pub use maternal_pediatric::*;
@@ -3890,6 +3892,40 @@ pub extern "C" fn wasm_roche_limit_safe_ok(
     roche_limit_safe_i64(d_km, r_planet_km, rho_planet_kg_m3, rho_sat_kg_m3)
 }
 
+/// 77th WebAssembly C-ABI export: runs the 16-trap Information Theory, Differential Privacy,
+/// Algorithmic Fairness & Peaceful AI Safety severe-testing battery. Returns `16` on pass or `-1`.
+#[no_mangle]
+pub extern "C" fn wasm_info_ai_safety_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_info_ai_safety_severe_testing_battery();
+    if !rep.all_ok || rep.traps_killed != rep.traps_total {
+        return -1;
+    }
+    rep.traps_killed as i32
+}
+
+/// 78th WebAssembly C-ABI export: exact integer Kraft–McMillan prefix-code inequality check
+/// for up to 4 codeword lengths (`0` = unused). Returns `1` valid, `0` violated, `-1` invalid.
+#[no_mangle]
+pub extern "C" fn wasm_kraft_prefix_code_ok(l1: i32, l2: i32, l3: i32, l4: i32) -> i32 {
+    kraft_prefix_code_ok_i32(l1, l2, l3, l4)
+}
+
+/// 79th WebAssembly C-ABI export: exact integer Differential Privacy Laplace scale (`b*eps >= 1000*sens`,
+/// `eps <= 10.0`) AND EEOC 4/5ths disparate-impact rule (`5*rate_min >= 4*rate_max`).
+#[no_mangle]
+pub extern "C" fn wasm_dp_laplace_and_fairness_ok(
+    eps_milli: i64,
+    sens_milli: i64,
+    b_milli: i64,
+    rate_min_bps: i64,
+    rate_max_bps: i64,
+) -> i32 {
+    dp_laplace_and_fairness_ok_i64(eps_milli, sens_milli, b_milli, rate_min_bps, rate_max_bps)
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4804,6 +4840,15 @@ mod physics_2026_tests {
         assert_eq!(wasm_roche_limit_safe_ok(384_400, 6_371, 5_514, 3_344), 1);
         assert_eq!(wasm_roche_limit_safe_ok(12_000, 6_371, 5_514, 3_344), 0);
         assert_eq!(wasm_roche_limit_safe_ok(0, 6_371, 5_514, 3_344), -1);
+        assert_eq!(wasm_info_ai_safety_selftest(0), 16);
+        assert_eq!(wasm_info_ai_safety_selftest(1), -1);
+        assert_eq!(wasm_kraft_prefix_code_ok(1, 2, 3, 3), 1);
+        assert_eq!(wasm_kraft_prefix_code_ok(1, 1, 2, 0), 0);
+        assert_eq!(wasm_kraft_prefix_code_ok(0, 0, 0, 0), -1);
+        assert_eq!(wasm_dp_laplace_and_fairness_ok(1_000, 1_000, 1_000, 8_200, 10_000), 1);
+        assert_eq!(wasm_dp_laplace_and_fairness_ok(1_000, 1_000, 200, 8_200, 10_000), 0);
+        assert_eq!(wasm_dp_laplace_and_fairness_ok(1_000, 1_000, 1_000, 6_000, 10_000), 0);
+        assert_eq!(wasm_dp_laplace_and_fairness_ok(0, 1_000, 1_000, 8_200, 10_000), -1);
 
         // Verify wasm32 compact stable sort matches std::slice::sort_by identically (including stability)
         let mut a: Vec<(i32, usize)> = (0..45).map(|i| ((i * 7) % 11, i as usize)).collect();

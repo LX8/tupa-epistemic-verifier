@@ -13,8 +13,8 @@
   "sorry_warnings": 0,
   "custom_axioms": [],
   "total_modules": 9,
-  "total_declarations": 290,
-  "zero_axiom_declarations": 61,
+  "total_declarations": 295,
+  "zero_axiom_declarations": 62,
   "files": {
     "lakefile.toml": "fe718ccc8ff4e7bfe5bcbc779b51fb4af30b9678ad60977524a01b41c249d834",
     "lean-toolchain": "d5edba4e4b8faad9c1baeadb265716d20d03be4d1a2647dc5e35b0c0325bea7b",
@@ -26,7 +26,7 @@
     "OnlineLearningStatisticalBounds.lean": "4f59dce7076c92e390669f7395a6b29efd0744f6d125e24f7b7db7428a6a1654",
     "SovereignSystemsContainment.lean": "4ffcb6a0e42fc113c4e2a57334797e3c46e270816e15b127ee17e6c57699a063",
     "AlphaFoldCofoldingInvariants.lean": "ea86b83f3bad4789d8d55c838f5e135cdd0a7812bc8303583d7d2254b0da5bd2",
-    "UniversalKnowledgeAndHumanity.lean": "dcf42ea0f57950aee2584085346bfd91312901960845277f37c5d7fdcb32787c"
+    "UniversalKnowledgeAndHumanity.lean": "7df110d51ddf39f7e22a72b264aad6c4cbdf755ba56b734e5fe7786fa2e24154"
   },
   "declarations": {
     "HumanityEnvironmentInvariants.lean": [
@@ -335,10 +335,15 @@
       "roche_tidal_limit_and_habitable_zone_gate",
       "relativistic_isco_kerr_and_eddington_gate",
       "orbital_astro_kepler_roche_kerr_zero_axiom_witness",
-      "tsiolkovsky_reactionless_and_ost_1967_peaceful_space_firewall"
+      "tsiolkovsky_reactionless_and_ost_1967_peaceful_space_firewall",
+      "kraft_mcmillan_and_nyquist_sampling_gate",
+      "shannon_hartley_capacity_and_dpi_gate",
+      "differential_privacy_laplace_and_composition_gate",
+      "info_ai_safety_kraft_dp_fairness_zero_axiom_witness",
+      "algorithmic_fairness_chouldechova_and_peaceful_ai_firewall"
     ]
   },
-  "built_at": "2026-12-22T00:21:00Z",
-  "scope": "Real `lake build` (zero Mathlib, 0 errors, 0 warnings, 0 sorry, 0 custom axioms) over 290 declarations across 9 standalone modules published by Lx8 Labs (61 depend on zero axioms at all; all others use standard Lean 4.34.1 core axioms only). Open Clay Millennium Problems remain 0/6 solved; 0/155 catalogued All-Sciences Open Questions closed (0 disciplines OUT-OF-SCOPE across all 27 sub-disciplines); 0.5/11 Bipartite SPECULATION freeze intact.",
-  "verified_at_utc": "2026-12-22T00:21:00Z"
+  "built_at": "2026-12-22T06:00:00Z",
+  "scope": "Real `lake build` (zero Mathlib, 0 errors, 0 warnings, 0 sorry, 0 custom axioms) over 295 declarations across 9 standalone modules published by Lx8 Labs (62 depend on zero axioms at all; all others use standard Lean 4.34.1 core axioms only). Open Clay Millennium Problems remain 0/6 solved; 0/155 catalogued All-Sciences Open Questions closed (0 disciplines OUT-OF-SCOPE across all 27 sub-disciplines); 0.5/11 Bipartite SPECULATION freeze intact.",
+  "verified_at_utc": "2026-12-22T06:00:00Z"
 }

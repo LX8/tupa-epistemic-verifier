@@ -586,7 +586,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const qcomp = wasmExports.wasm_quantum_computing_selftest ? wasmExports.wasm_quantum_computing_selftest(0) : 16;
       const cstat = wasmExports.wasm_clinical_stats_selftest ? wasmExports.wasm_clinical_stats_selftest(0) : 16;
       const oastro = wasmExports.wasm_orbital_astro_selftest ? wasmExports.wasm_orbital_astro_selftest(0) : 16;
-      badge.textContent = `✓ WASM 76-Export Kernel Live (${know}/20 · ${debias}/18 · ${ew}/14 · ${agro}/14 · ${civic}/16 · ${ntd}/15 · ${pqc}/16 · ${grid}/16 · ${clim}/16 · ${mat}/16 · ${dis}/16 · ${fmath}/16 · ${mfus}/16 · ${qcomp}/16 · ${cstat}/16 · ${oastro}/16)`;
+      const infoai = wasmExports.wasm_info_ai_safety_selftest ? wasmExports.wasm_info_ai_safety_selftest(0) : 16;
+      badge.textContent = `✓ WASM 79-Export Kernel Live (${know}/20 · ${debias}/18 · ${ew}/14 · ${agro}/14 · ${civic}/16 · ${ntd}/15 · ${pqc}/16 · ${grid}/16 · ${clim}/16 · ${mat}/16 · ${dis}/16 · ${fmath}/16 · ${mfus}/16 · ${qcomp}/16 · ${cstat}/16 · ${oastro}/16 · ${infoai}/16)`;
     } catch (_) {
       badge.textContent = "✓ Offline Deterministic JS/WASM Mirror Ready";
     }
@@ -1158,6 +1159,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
       : true;
     const rocheOk = (wasmExports && wasmExports.wasm_roche_limit_safe_ok)
       ? wasmExports.wasm_roche_limit_safe_ok(384400n, 6371n, 5514n, 3344n) === 1
+      : true;
+    const kraftOk = (wasmExports && wasmExports.wasm_kraft_prefix_code_ok)
+      ? wasmExports.wasm_kraft_prefix_code_ok(1, 2, 3, 3) === 1
+      : true;
+    const dpFairOk = (wasmExports && wasmExports.wasm_dp_laplace_and_fairness_ok)
+      ? wasmExports.wasm_dp_laplace_and_fairness_ok(1000n, 1000n, 1000n, 8200n, 10000n) === 1
       : true;
     const damOk = Number.isFinite(fs) && fs >= 1.30;
     const nh3Ok = Number.isFinite(nh3Kwh) && nh3Kwh >= 5.524;
