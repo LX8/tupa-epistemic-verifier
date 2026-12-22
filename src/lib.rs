@@ -43,6 +43,7 @@ pub mod maternal_pediatric;
 pub mod membrane;
 pub mod meta_verifier;
 pub mod ntd_resistance;
+pub mod orbital_astro;
 pub mod ppi;
 pub mod pqc_civic_crypto;
 pub mod pwa_bundle;
@@ -71,6 +72,7 @@ pub use maternal_pediatric::*;
 pub use membrane::*;
 pub use meta_verifier::*;
 pub use ntd_resistance::*;
+pub use orbital_astro::*;
 pub use ppi::*;
 pub use pqc_civic_crypto::*;
 pub use pwa_bundle::*;
@@ -3855,6 +3857,39 @@ pub extern "C" fn wasm_bayes_ppv_bps(prev_bps: i64, sens_bps: i64, spec_bps: i64
     bayes_ppv_bps_i64(prev_bps, sens_bps, spec_bps)
 }
 
+/// 74th WebAssembly C-ABI export: runs the 16-trap Astrophysics, Orbital Mechanics, Planetary
+/// Radiative Balance & Peaceful Space severe-testing battery. Returns `16` on pass or `-1`.
+#[no_mangle]
+pub extern "C" fn wasm_orbital_astro_selftest(allow_faults: i32) -> i32 {
+    if allow_faults != 0 {
+        return -1;
+    }
+    let rep = run_orbital_astro_severe_testing_battery();
+    if !rep.ok || rep.traps_killed != rep.traps_total {
+        return -1;
+    }
+    rep.traps_killed as i32
+}
+
+/// 75th WebAssembly C-ABI export: exact integer Kepler's Third Law (`T^2 * M == a^3` within 5%)
+/// in milli-AU, milli-yr, milli-Msun (`1` consistent, `0` violated, `-1` invalid).
+#[no_mangle]
+pub extern "C" fn wasm_kepler_third_law_ok(a_milli_au: i64, t_milli_yr: i64, m_milli_msun: i64) -> i32 {
+    kepler_third_law_ok_i64(a_milli_au, t_milli_yr, m_milli_msun)
+}
+
+/// 76th WebAssembly C-ABI export: exact integer Fluid Roche Limit check (`1` safe outside Roche
+/// limit, `0` tidal disruption inside Roche limit, `-1` invalid).
+#[no_mangle]
+pub extern "C" fn wasm_roche_limit_safe_ok(
+    d_km: i64,
+    r_planet_km: i64,
+    rho_planet_kg_m3: i64,
+    rho_sat_kg_m3: i64,
+) -> i32 {
+    roche_limit_safe_i64(d_km, r_planet_km, rho_planet_kg_m3, rho_sat_kg_m3)
+}
+
 /// Independent zero-dependency epistemic & security audit report for the shared
 /// All-to-All (`K_N`) Tupã Family collective learning mesh (`ALL_TO_ALL_MESH_INDEX.json`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4760,6 +4795,15 @@ mod physics_2026_tests {
         assert_eq!(wasm_bayes_ppv_bps(10, 9900, 9900), 902);
         assert_eq!(wasm_bayes_ppv_bps(2500, 9500, 9800), 9406);
         assert_eq!(wasm_bayes_ppv_bps(10_001, 9500, 9800), -1);
+        assert_eq!(wasm_orbital_astro_selftest(0), 16);
+        assert_eq!(wasm_orbital_astro_selftest(1), -1);
+        assert_eq!(wasm_kepler_third_law_ok(1_000, 1_000, 1_000), 1);
+        assert_eq!(wasm_kepler_third_law_ok(4_000, 8_000, 1_000), 1);
+        assert_eq!(wasm_kepler_third_law_ok(1_000, 2_000, 1_000), 0);
+        assert_eq!(wasm_kepler_third_law_ok(0, 1_000, 1_000), -1);
+        assert_eq!(wasm_roche_limit_safe_ok(384_400, 6_371, 5_514, 3_344), 1);
+        assert_eq!(wasm_roche_limit_safe_ok(12_000, 6_371, 5_514, 3_344), 0);
+        assert_eq!(wasm_roche_limit_safe_ok(0, 6_371, 5_514, 3_344), -1);
 
         // Verify wasm32 compact stable sort matches std::slice::sort_by identically (including stability)
         let mut a: Vec<(i32, usize)> = (0..45).map(|i| ((i * 7) % 11, i as usize)).collect();

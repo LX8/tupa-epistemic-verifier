@@ -806,6 +806,24 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         ),
     };
 
+    // 28. Astrophysics, Orbital Mechanics, Planetary Radiative Balance & Peaceful Space Falsifier
+    let oa_rep = crate::run_orbital_astro_severe_testing_battery();
+    let e_oa = VerifierMetaAuditEntry {
+        verifier_id: "orbital_astro_radiative_space_falsifier",
+        title: "Astrophysics & Peaceful Space: Kepler 3rd, Roche, T_eq/HZ, ISCO/Kerr, Tsiolkovsky & 5yr LEO",
+        positive_control_ok: oa_rep.ok && oa_rep.positive_control.ok,
+        mutants_killed: oa_rep.traps_killed,
+        mutants_total: oa_rep.traps_total,
+        passed: oa_rep.ok && oa_rep.traps_killed == oa_rep.traps_total,
+        summary: format!(
+            "Kepler/Vis-Viva, Roche, T_eq={:.1}K/HZ, ISCO>=3rs, |a*|<1, Tsiolkovsky dv={:.0}m/s & 5yr LEO; {}/{} traps killed.",
+            oa_rep.clean_t_eq_k,
+            oa_rep.clean_delta_v_m_s,
+            oa_rep.traps_killed,
+            oa_rep.traps_total
+        ),
+    };
+
     let verifiers = vec![
         e_cmi,
         e_struct,
@@ -834,6 +852,7 @@ pub fn run_verify_verifiers_meta_audit() -> MetaVerifierReport {
         e_mf,
         e_qc,
         e_cs,
+        e_oa,
     ];
     let verifiers_passed = verifiers.iter().filter(|v| v.passed).count();
     let verifiers_total = verifiers.len();
@@ -936,11 +955,11 @@ mod tests {
     #[test]
     fn test_meta_verifier_kills_all_adversarial_mutants() {
         let rep = run_verify_verifiers_meta_audit();
-        assert!(rep.all_verifiers_ok, "all 27 verifiers must pass meta-audit: {:?}", rep.verifiers);
-        assert_eq!(rep.verifiers_passed, 27);
-        assert_eq!(rep.verifiers_total, 27);
+        assert!(rep.all_verifiers_ok, "all 28 verifiers must pass meta-audit: {:?}", rep.verifiers);
+        assert_eq!(rep.verifiers_passed, 28);
+        assert_eq!(rep.verifiers_total, 28);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert_eq!(rep.mutants_total, 485, "expected 485 mutants, got {}", rep.mutants_total);
+        assert_eq!(rep.mutants_total, 501, "expected 501 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);

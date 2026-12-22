@@ -3,27 +3,27 @@ SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@g
 SPDX-License-Identifier: CC-BY-SA-4.0
 -->
 
-# Human-Readable Guide to All 285 Universal Proofs (`lean/`)
+# Human-Readable Guide to All 290 Universal Proofs (`lean/`)
 
 **What is this document?**  
-Formal mathematical proofs written in Lean 4 are rock-solid for computers, yet hard for most people to read. This plain-English guide explains **every family of universal solutions and proofs** in our public, zero-Mathlib Lean `4.34.1` library (**`285/285` machine-checked theorems**, **`60` depending on zero axioms at all**, **`0` `sorry`**, **`0` custom axioms**) — **what each law proves, why it matters for people and science, and what dangerous or fake claim it catches**.
+Formal mathematical proofs written in Lean 4 are rock-solid for computers, yet hard for most people to read. This plain-English guide explains **every family of universal solutions and proofs** in our public, zero-Mathlib Lean `4.34.1` library (**`290/290` machine-checked theorems**, **`61` depending on zero axioms at all**, **`0` `sorry`**, **`0` custom axioms**) — **what each law proves, why it matters for people and science, and what dangerous or fake claim it catches**.
 
 > **Public-Good IP Covenant:** This repository publishes **only universal scientific laws, open safety checks, and human-readable mathematical proofs** — never proprietary company software IP or private operational internals.  
 > **Strict Honesty Lock:** **`0/6` open Clay Millennium Prize Problems solved** · **`0/155` catalogued All-Sciences Open Questions closed** · **`0.5/11` Bipartite speculation freeze intact**. Software verification never substitutes for clinical judgment, certified physical engineering, or laboratory experiments.
 
 ---
 
-## How Anyone Can Verify All 285 Proofs Offline in `< 15 Seconds`
+## How Anyone Can Verify All 290 Proofs Offline in `< 15 Seconds`
 
 You do not need an account, cloud server, GPU, or multi-gigabyte Mathlib download:
 
 ```bash
 cd lean
-lake build                          # Official Lean 4.34.1 kernel checks all 285 proofs
+lake build                          # Official Lean 4.34.1 kernel checks all 290 proofs
 ! grep -rnE "\b(sorry|admit|axiom)\b" *.lean   # Confirms zero shortcuts or hidden axioms
 ```
 
-And to watch the companion Rust verifier (`tev`) catch **`485/485` planted cheats across `27/27` engines**:
+And to watch the companion Rust verifier (`tev`) catch **`501/501` planted cheats across `28/28` engines**:
 
 ```bash
 cargo run --release --bin tev -- check
@@ -74,10 +74,11 @@ cargo run --release --bin tev -- check
 
 ---
 
-## 5. Quantum Computing, Quantum Physics, Particle Symmetry & Relativistic Astrophysics (`33` Proofs)
+## 5. Quantum Computing, Quantum Physics, Particle Symmetry & Relativistic Astrophysics (`38` Proofs)
 
 | Plain-English Law | What It Proves (No Jargon) | What Fake or Unsafe Claim It Catches | Lean Module & Key Proofs |
 | :--- | :--- | :--- | :--- |
+| **Astrophysics, Orbital Mechanics & Peaceful Space Safety (`Kepler`, `Roche`, `ISCO`/`Kerr` & `OST 1967`)** | Exact Kepler's Third Law (`T^2 * M == a^3` ±5%) and Vis-Viva bound/escape boundary (`v^2 <= 2 mu / r`); fluid Roche tidal-disruption gate (`d^3 * rho_sat >= 15 * r_p^3 * rho_p`) and Kopparapu conservative habitable zone (`[0.35, 1.11] S_earth`); Schwarzschild ISCO (`r >= 3 r_s`), Kerr cosmic censorship (`|a*| < 1`), and Eddington radiation ceiling (`L <= L_Edd`); Tsiolkovsky propellant-conservation law (forbidding reactionless drives) and Outer Space Treaty (1967) zero-ASAT / FCC-ESA 5-year LEO de-orbit covenant. | Mismatched exoplanet periods, moons orbiting inside the Roche tidal-shredding zone, false "habitable" claims outside liquid-water insolation, super-extremal naked-singularity Kerr spins, reactionless EM-drive / perpetual-propellant hype, or orbital-debris / ASAT hazards. | `UniversalKnowledgeAndHumanity.lean` (`kepler_third_law_and_visviva_escape_gate`, `roche_tidal_limit_and_habitable_zone_gate`, `relativistic_isco_kerr_and_eddington_gate`, `orbital_astro_kepler_roche_kerr_zero_axiom_witness`, `tsiolkovsky_reactionless_and_ost_1967_peaceful_space_firewall`) |
 | **Fault-Tolerant Quantum Error Correction, Magic States, Holevo/BBBV & Qubit Physics** | Any `[[n,k,d]]` quantum error-correcting code must obey the exact Quantum Singleton bound `n - k >= 2(d - 1)` and `d >= 3` for single-qubit correction (passes Steane `[[7,1,3]]`, Laflamme `[[5,1,3]]`, and Bravyi gross `[[144,12,12]]`; rejects impossible `[[5,2,3]]`); below-threshold surface codes require `p_phys < p_th`; Bravyi–Kitaev 15-to-1 magic-state distillation suppresses noise only when `35 p_in^2 < 1`; quantum Bell correlations never exceed Tsirelson's `2*sqrt(2)`; `n` qubits without pre-shared entanglement carry at most `n` classical bits (Holevo); unstructured quantum search requires `16 T^2 >= N` (BBBV); qubit coherence obeys `T2 <= 2 T1` (Lindblad) and erasing a bit dissipates at least `k_B T ln 2` (Landauer). | Impossible "miracle" quantum codes violating Singleton, above-threshold hardware billed as fault-tolerant, super-quantum Bell hype (`|S| > 2.828`), super-Holevo quantum compression, exponential unstructured-search hype, unphysical `T2 > 2 T1` specs, or perpetual-motion sub-Landauer erasure. | `UniversalKnowledgeAndHumanity.lean` (`quantum_singleton_and_distance_gate`, `surface_code_threshold_and_magic_15to1_gate`, `chsh_tsirelson_and_holevo_bbbv_gate`, `quantum_qec_bell_landauer_zero_axiom_witness`, `quantum_computing_peaceful_civilian_firewall`) |
 | **Quantum No-Go Theorems & Error Correction** | Exhaustive 16-case proof that no local hidden-variable theory exceeds CHSH $|S| \le 2$; no classical assignment satisfies the Mermin–Peres magic square; unknown quantum states cannot be cloned; the 7-qubit Steane code corrects single errors and saturates the Knill–Laflamme Singleton bound. | Classical spoofing of Bell tests, claimed quantum cloning, or invalid error-correcting code parameters. | `TupaFamilyCoreInvariants.lean` (`chsh_lhv_exhaustive_16`), `OpenQuestionsPhysicsAndNature.lean` (`mermin_peres_no_classical_valuation_int`, `steane_css_and_logical_algebra`, `wootters_zurek_no_cloning_orthogonality`, `qec_singleton_bound_and_laflamme_saturation`) |
 | **Standard Model Gauge & Quark Conservation** | One generation of Standard Model fermions cancels all four chiral gauge anomalies identically to zero, gives exact integer proton ($+1$) and neutron ($0$) charges, conserves $B - L$, and proves tree-level Veltman quadratic cancellation fails at measured Higgs/top masses. | Unbalanced particle-physics models or fake tree-level fine-tuning cancellation claims. | `TupaFamilyCoreInvariants.lean` (`sm_gauge_anomaly_four_channel_zero`, `quark_charge_proton_neutron_exact`), `OpenQuestionsPhysicsAndNature.lean` (`pauli_clifford_vector_square_norm`, `standard_model_b_minus_l_conservation_and_mutant`, `sm_gauge_anomaly_cancellation_exact`, `sm_veltman_ew_noncancellation_exact`, `susy_quadratic_cancellation_and_little_hierarchy`, `ew_vacuum_metastability_threshold_monotone`) |
@@ -116,7 +117,7 @@ cargo run --release --bin tev -- check
 
 ---
 
-## Complete Module Summary (`285` Theorems · `60` Zero-Axiom · `0` `sorry`)
+## Complete Module Summary (`290` Theorems · `61` Zero-Axiom · `0` `sorry`)
 
 | # | Lean Module | Proofs | Zero-Axiom | Plain-English Focus |
 |---:|---|---:|---:|---|
@@ -128,5 +129,5 @@ cargo run --release --bin tev -- check
 | 6 | [`OnlineLearningStatisticalBounds.lean`](./OnlineLearningStatisticalBounds.lean) | 28 | 1 | Safe testing, conformal prediction, fair aid & secret sharing |
 | 7 | [`SovereignSystemsContainment.lean`](./SovereignSystemsContainment.lean) | 18 | 0 | Consensus safety, local memory/inference bounds & anti-wireheading |
 | 8 | [`AlphaFoldCofoldingInvariants.lean`](./AlphaFoldCofoldingInvariants.lean) | 8 | 1 | AlphaFold 3, `ipSAE2`, AFDB `v6` & AlphaFold Kinome integrity |
-| 9 | [`UniversalKnowledgeAndHumanity.lean`](./UniversalKnowledgeAndHumanity.lean) | 85 | 16 | Health equity, disasters, maternal/pediatric, clean grids, PQC, math certifier, materials/fusion, quantum QEC/Bell & clinical biostats (GRIM/Bayes/CONSORT) |
-| | **Total (`cd lean && lake build`)** | **285** | **60** | **Zero Mathlib · `0` `sorry` · `0` custom axioms · Zero proprietary IP** |
+| 9 | [`UniversalKnowledgeAndHumanity.lean`](./UniversalKnowledgeAndHumanity.lean) | 90 | 17 | Health equity, disasters, maternal/pediatric, clean grids, PQC, math certifier, materials/fusion, quantum QEC/Bell, clinical biostats (GRIM/Bayes/CONSORT) & orbital/astro/peaceful-space safety |
+| | **Total (`cd lean && lake build`)** | **290** | **61** | **Zero Mathlib · `0` `sorry` · `0` custom axioms · Zero proprietary IP** |

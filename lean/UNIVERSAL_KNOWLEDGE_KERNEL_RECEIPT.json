@@ -3,7 +3,7 @@
   "file": "UniversalKnowledgeAndHumanity.lean",
   "toolchain": "leanprover/lean4:v4.34.1",
   "lean_version": "Lean (version 4.34.1, x86_64-apple-darwin24.6.0, commit 5045d0056413266e57c625dcd7c365b10e377c52, Release)",
-  "file_sha256": "57282c9f48625ee98ec2b7092bfbbe711e4d1cec87844de6faa97a17485676bc",
+  "file_sha256": "dcf42ea0f57950aee2584085346bfd91312901960845277f37c5d7fdcb32787c",
   "mathlib_dependency": false,
   "exit_code": 0,
   "sorry_warnings": 0,
@@ -93,8 +93,13 @@
     "bayes_base_rate_ppv_and_power_floor_gate",
     "consort_allocation_conservation_and_itt_attrition_gate",
     "clinical_stats_grim_bayes_bonferroni_zero_axiom_witness",
-    "clinical_stats_preregistration_and_peaceful_firewall"
+    "clinical_stats_preregistration_and_peaceful_firewall",
+    "kepler_third_law_and_visviva_escape_gate",
+    "roche_tidal_limit_and_habitable_zone_gate",
+    "relativistic_isco_kerr_and_eddington_gate",
+    "orbital_astro_kepler_roche_kerr_zero_axiom_witness",
+    "tsiolkovsky_reactionless_and_ost_1967_peaceful_space_firewall"
   ],
-  "verified_at_utc": "2026-12-21T21:03:00Z",
-  "scope": "85 exact algebraic, combinatorial, domain-demarcation, scientific de-biasing, WMO EW4All civil/water-safety, cold-chain-free CRISPR/Aflatoxin/Solar-NH3, Civic MES/Archival/UNESCO SLM-Tutor, NTD Drug-Resistance ddG / Global-South CRISPR Guide, Post-Quantum NIST FIPS 203 ML-KEM / Shamir M31, Clean-Energy 48V LiFePO4 / Shockley-Queisser / Carnot Microgrid, Climate-Health WHO 2021 Air/Wells-Riley / ISO 7243 WBGT / WHO GDWQ Water / Ocean pH, Maternal/Neonatal PPH Shock Index / NICU / Pediatric Dual-Cap / ABO-Rh, Seismic/Wildfire/Tsunami/Levee Disaster-Resilience, Exact-i128 Frontier Math Certifier (kissing/Hadamard/BB(6) Antihydra/Golomb/Ramsey), Quantum Materials/Superconductivity (BCS/Meissner/LK-99)/DFT Hull-Phonon/Civilian D-T Fusion Wall-Plug Q_eng/Faraday Battery Ceiling, Fault-Tolerant Quantum Computing (Singleton [[n,k,d]], Surface-Code Threshold, Bravyi-Kitaev 15-to-1 Magic State, Bell-Tsirelson, Holevo/BBBV, Lindblad T2<=2T1 & Landauer), and Open-Science Biostatistics & Reproducibility (GRIM, Bayes Base-Rate PPV, Bonferroni FWER, 80% Power Floor, CONSORT/ITT Conservation & Anti-HARKing) theorems mirroring Engines #11-#27: 0 sorry, 0 custom axioms."
+  "verified_at_utc": "2026-12-22T00:21:00Z",
+  "scope": "90 exact algebraic, combinatorial, domain-demarcation, scientific de-biasing, WMO EW4All civil/water-safety, cold-chain-free CRISPR/Aflatoxin/Solar-NH3, Civic MES/Archival/UNESCO SLM-Tutor, NTD Drug-Resistance ddG / Global-South CRISPR Guide, Post-Quantum NIST FIPS 203 ML-KEM / Shamir M31, Clean-Energy 48V LiFePO4 / Shockley-Queisser / Carnot Microgrid, Climate-Health WHO 2021 Air/Wells-Riley / ISO 7243 WBGT / WHO GDWQ Water / Ocean pH, Maternal/Neonatal PPH Shock Index / NICU / Pediatric Dual-Cap / ABO-Rh, Seismic/Wildfire/Tsunami/Levee Disaster-Resilience, Exact-i128 Frontier Math Certifier (kissing/Hadamard/BB(6) Antihydra/Golomb/Ramsey), Quantum Materials/Superconductivity (BCS/Meissner/LK-99)/DFT Hull-Phonon/Civilian D-T Fusion Wall-Plug Q_eng/Faraday Battery Ceiling, Fault-Tolerant Quantum Computing (Singleton [[n,k,d]], Surface-Code Threshold, Bravyi-Kitaev 15-to-1 Magic State, Bell-Tsirelson, Holevo/BBBV, Lindblad T2<=2T1 & Landauer), Open-Science Biostatistics & Reproducibility (GRIM, Bayes Base-Rate PPV, Bonferroni FWER, 80% Power Floor, CONSORT/ITT Conservation & Anti-HARKing), and Astrophysics, Orbital Mechanics & Peaceful Space Safety (Kepler 3rd Law, Vis-Viva, Fluid Roche Limit, Habitable Zone, Schwarzschild ISCO, Kerr Cosmic Censorship, Eddington Ceiling, Tsiolkovsky & OST-1967 Zero-ASAT) theorems mirroring Engines #11-#28: 0 sorry, 0 custom axioms."
 }

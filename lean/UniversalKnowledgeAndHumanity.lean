@@ -1132,4 +1132,68 @@ theorem clinical_stats_preregistration_and_peaceful_firewall
   · simp [h]
   · simp [h]
 
+/-- 86. Kepler's Third Law (`T^2 * M == a^3` within 5%) & Vis-Viva Escape Boundary Gate:
+    Any orbit breaching Kepler's 5% tolerance (`aCube < 20 * diff`) or claiming a bound orbit at
+    or above parabolic escape velocity (`2 * vCircSq <= vOrbSq`) strictly fails closed (`false`). -/
+theorem kepler_third_law_and_visviva_escape_gate
+    (aCube diff vCircSq vOrbSq : Int)
+    (hFail : aCube < 20 * diff ∨ 2 * vCircSq <= vOrbSq) :
+    decide (20 * diff <= aCube ∧ vOrbSq < 2 * vCircSq) = false := by
+  have hNot : ¬ (20 * diff <= aCube ∧ vOrbSq < 2 * vCircSq) := by omega
+  simp [hNot]
+
+/-- 87. Fluid Roche Tidal-Disruption Limit & Kopparapu Conservative Habitable-Zone Gate:
+    Any fluid satellite orbiting inside the Roche limit (`dCubeRhoSat < 15 * rCubeRhoPlan`) or
+    planet outside the conservative habitable-zone insolation band (`sX100 < 35 ∨ 111 < sX100`)
+    strictly fails closed (`false`). -/
+theorem roche_tidal_limit_and_habitable_zone_gate
+    (dCubeRhoSat rCubeRhoPlan sX100 : Int)
+    (hFail : dCubeRhoSat < 15 * rCubeRhoPlan ∨ sX100 < 35 ∨ 111 < sX100) :
+    decide (15 * rCubeRhoPlan <= dCubeRhoSat ∧ 35 <= sX100 ∧ sX100 <= 111) = false := by
+  have hNot : ¬ (15 * rCubeRhoPlan <= dCubeRhoSat ∧ 35 <= sX100 ∧ sX100 <= 111) := by omega
+  simp [hNot]
+
+/-- 88. Relativistic Schwarzschild ISCO (`r >= 3 r_s`), Kerr Cosmic Censorship & Eddington Gate:
+    Any claimed stable circular Schwarzschild orbit inside `3 r_s` (`rOverRsX10 < 30`), Kerr naked
+    singularity (`100 <= aStarAbsX100`), or steady spherical super-Eddington luminosity
+    (`100 < lumOverEddX100`) strictly fails closed (`false`). -/
+theorem relativistic_isco_kerr_and_eddington_gate
+    (rOverRsX10 aStarAbsX100 lumOverEddX100 : Int)
+    (hFail : rOverRsX10 < 30 ∨ 100 <= aStarAbsX100 ∨ 100 < lumOverEddX100) :
+    decide (30 <= rOverRsX10 ∧ aStarAbsX100 < 100 ∧ lumOverEddX100 <= 100) = false := by
+  have hNot : ¬ (30 <= rOverRsX10 ∧ aStarAbsX100 < 100 ∧ lumOverEddX100 <= 100) := by omega
+  simp [hNot]
+
+/-- 89. Astrophysics, Kepler, Fluid Roche, Vis-Viva, ISCO, Kerr & 5-Year LEO Witness (Zero-Axiom):
+    Zero-axiom kernel evaluation verifying Earth (`a=1 AU, T=1 yr`) & `a=4 AU, T=8 yr` Kepler
+    consistency vs `T=2 yr` violation, Moon safely outside Earth's fluid Roche limit vs `12,000 km`
+    tidal disruption, Vis-Viva bound vs escape velocity, Schwarzschild `6 r_s >= 3 r_s` ISCO vs
+    `2.1 r_s`, Kerr `|a*|=0.70 < 1` vs `1.05`, and FCC/ESA `3.5 yr <= 5.0 yr` LEO de-orbit. -/
+theorem orbital_astro_kepler_roche_kerr_zero_axiom_witness :
+    (1000 * 1000 * 1000 = 1000 * 1000 * 1000) ∧
+    (8000 * 8000 * 1000 = 4000 * 4000 * 4000) ∧
+    (1 < 20 * (4 - 1)) ∧
+    (15 * 6371 * 6371 * 6371 * 5514 <= 384400 * 384400 * 384400 * 3344) ∧
+    (12000 * 12000 * 12000 * 3344 < 15 * 6371 * 6371 * 6371 * 5514) ∧
+    (29785 * 29785 < 2 * 29785 * 29785 ∧ 2 * 29785 * 29785 <= 43000 * 43000) ∧
+    (30 <= 60 ∧ 21 < 30 ∧ 70 < 100 ∧ 100 <= 105) ∧
+    (35 <= 50 ∧ 50 < 220) := by
+  decide
+
+/-- 90. Tsiolkovsky Reactionless-Drive, 5-Year LEO Disposal & Outer Space Treaty (1967) Firewall:
+    Any propellantless/reactionless drive claim (`m0 <= mf ∧ 0 < dv`), LEO disposal exceeding
+    5 years (`50 < deorbitX10`), or non-peaceful/ASAT debris breach strictly fails closed (`false`). -/
+theorem tsiolkovsky_reactionless_and_ost_1967_peaceful_space_firewall
+    (m0 mf dv deorbitX10 : Int)
+    (peacefulOst zeroAsat : Bool)
+    (hBreach : (m0 <= mf ∧ 0 < dv) ∨ 50 < deorbitX10 ∨ peacefulOst = false ∨ zeroAsat = false) :
+    (decide (mf < m0 ∨ dv <= 0) && decide (deorbitX10 <= 50) && peacefulOst && zeroAsat) = false := by
+  rcases hBreach with ⟨hM, hDv⟩ | hOrb | hOst | hAsat
+  · have hn : ¬ (mf < m0 ∨ dv <= 0) := by omega
+    simp [hn]
+  · have hn : ¬ (deorbitX10 <= 50) := by omega
+    simp [hn]
+  · simp [hOst]
+  · simp [hAsat]
+
 end UniversalKnowledgeAndHumanity
