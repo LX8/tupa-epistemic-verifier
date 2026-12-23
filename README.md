@@ -1,10 +1,10 @@
-# Tupã Epistemic Verifier (`tev` · `tupa-epistemic-verifier`)
+# Tupã Epistemic Verifier (`tupa-epistemic-verifier` · CLI `tev`)
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24476043.svg)](https://doi.org/10.5281/zenodo.24476043) [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Tup%C3%A3%20Epistemic%20Verifier-2ea44f?logo=github)](https://github.com/marketplace/actions/tupa-epistemic-verifier) [![ORCID](https://img.shields.io/badge/ORCID-0009--0009--0139--3700-A6CE39)](https://orcid.org/0009-0009-0139-3700) [![CI](https://github.com/LX8/tupa-epistemic-verifier/actions/workflows/ci.yml/badge.svg)](https://github.com/LX8/tupa-epistemic-verifier/actions/workflows/ci.yml) [![REUSE status](https://img.shields.io/badge/REUSE-3.3%20compliant-2563eb)](./REUSE.toml)
+[![Live Browser Verifier](https://img.shields.io/badge/Live_Playground-lx8labs.com%2Fverifier-0ea5e9)](https://lx8labs.com/verifier/) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24476043.svg)](https://doi.org/10.5281/zenodo.24476043) [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Tup%C3%A3%20Epistemic%20Verifier-2ea44f?logo=github)](https://github.com/marketplace/actions/tupa-epistemic-verifier) [![ORCID](https://img.shields.io/badge/ORCID-0009--0009--0139--3700-A6CE39)](https://orcid.org/0009-0009-0139-3700) [![CI](https://github.com/LX8/tupa-epistemic-verifier/actions/workflows/ci.yml/badge.svg)](https://github.com/LX8/tupa-epistemic-verifier/actions/workflows/ci.yml) [![REUSE status](https://img.shields.io/badge/REUSE-3.3%20compliant-2563eb)](./REUSE.toml)
 
 ```text
 ╔════════════════════════════════════════════════════════════════════════════════════╗
-║       ▄▄█▀▀▀▀              TUPÃ EPISTEMIC VERIFIER (`tev` v0.21.0) · LX8 LABS      ║
+║       ▄▄█▀▀▀▀              TUPÃ EPISTEMIC VERIFIER (`tev` v0.21.1) · Lx8 Labs      ║
 ║      ██                    Contraponto × Tupã Science × Uirapuru Verification Loop ║
 ║       ▀█▄▄  ▄██▀▀          ─────────────────────────────────────────────────────── ║
 ║        ▄▄██▀  ▀▀█▄         [PASS] 100% Offline · 0 External Crates · Pure std Rust ║
@@ -13,7 +13,10 @@
 ╚════════════════════════════════════════════════════════════════════════════════════╝
 ```
 
-**A fast, joyful, offline scientific fact-checker, anti-"leanslop" Lean 4 CI referee & zero-Mathlib Lean 4.34.1 theorem package (`tev`) running in pure Rust & WebAssembly — zero dependencies, zero cloud uploads, zero GPU required (`v0.21.0`, `GPL-3.0-or-later`).**
+**A fast, joyful, offline scientific fact-checker, anti-"leanslop" Lean 4 CI referee & zero-Mathlib Lean 4.34.1 theorem package (`tupa-epistemic-verifier`, CLI shorthand `tev`) running in pure Rust & WebAssembly — zero dependencies, zero cloud uploads, zero GPU required (`v0.21.1`, `GPL-3.0-or-later`).**
+
+> **Live Zero-Upload Website & Discoveries:** Try 20 client-side checks + all 30/30 SSOT engines in your browser at **[lx8labs.com/verifier/](https://lx8labs.com/verifier/)** (short alias `/tev/`) and browse all 12 audited open-science records at **[lx8labs.com/discoveries/](https://lx8labs.com/discoveries/)**.
+> **Name Disambiguation:** Canonical package name is **`tupa-epistemic-verifier`** (by **Lx8 Labs**); `tev` is strictly a local CLI alias and is **unrelated** to `Tom94/tev` (HDR image viewer), the crates.io `tev` Steam utility, biological TEV protease, or TeV physics.
 
 **Lokale Open-Source-Prüfbank gegen KI-Halluzinationen, Zitationsfälschungen, fehlerhafte Proteinstrukturen und nicht-reproduzierbare Datenanalysen — ohne Cloud-Zwang, ohne GPU und ohne Datenabfluss.**
 
