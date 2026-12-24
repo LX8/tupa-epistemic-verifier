@@ -451,6 +451,7 @@ fn is_known_canonical_command(cmd: &str) -> bool {
             | "verify-verifiers"
             | "status"
             | "why"
+            | "cosmos"
             | "audit-agro"
             | "audit-alphafold"
             | "audit-bias"
@@ -616,6 +617,7 @@ fn normalize_cli_args(raw: Vec<String>) -> Vec<String> {
         }
         "dashboard" | "health" => Some("status"),
         "about" | "good" | "story" => Some("why"),
+        "arcade" | "donut" | "play" => Some("cosmos"),
         _ => None,
     };
     if let Some(canonical) = mapped {
@@ -4906,6 +4908,140 @@ fn main() {
         }
         if !all_ok {
             std::process::exit(2);
+        }
+        return;
+    }
+
+    if args.len() >= 2 && args[1] == "cosmos" {
+        let scene_torus = args.iter().any(|a| a == "torus" || a == "donut" || a == "--torus")
+            || args.windows(2).any(|w| w[0] == "--scene" && (w[1] == "torus" || w[1] == "donut"));
+        let no_color = has_flag(&args, "--no-color");
+        let snapshot = has_flag(&args, "--snapshot") || !has_flag(&args, "--animate");
+        let frames: usize = if snapshot {
+            1
+        } else {
+            args.windows(2)
+                .find(|w| w[0] == "--frames")
+                .and_then(|w| w[1].parse::<usize>().ok())
+                .unwrap_or(28)
+                .clamp(1, 240)
+        };
+        let meta = tupa_epistemic_verifier::run_verify_verifiers_meta_audit();
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
+        let ramp: &[u8] = b".,-~:;=!*#$@";
+        let (w, h) = (68usize, 20usize);
+        for f in 0..frames {
+            let mut chars = vec![b' '; w * h];
+            let mut zbuf = vec![f32::NEG_INFINITY; w * h];
+            let a = 0.48_f32 + (f as f32) * 0.11;
+            let b = 0.30_f32 + (f as f32) * 0.06;
+            let (ca, sa, cb, sb) = (a.cos(), a.sin(), b.cos(), b.sin());
+            let (cx, cy, sx, sy) = (w as f32 * 0.5, h as f32 * 0.5, w as f32 * 0.42, h as f32 * 0.45);
+            for y in 0..h {
+                for x in 0..w {
+                    if (((x as u64).wrapping_mul(73856093) ^ (y as u64).wrapping_mul(19349663)) % 149) == 0 {
+                        chars[y * w + x] = b'.';
+                    }
+                }
+            }
+            let mut plot = |x3: f32, y3: f32, z3: f32, nx: f32, ny: f32, nz: f32| {
+                let dist = 4.6 + z3;
+                if dist <= 0.6 {
+                    return;
+                }
+                let ooz = 1.0 / dist;
+                let px = (cx + sx * ooz * x3 * 2.05) as isize;
+                let py = (cy + sy * ooz * y3 * 1.85) as isize;
+                if px >= 0 && py >= 0 && (px as usize) < w && (py as usize) < h {
+                    let idx = (py as usize) * w + (px as usize);
+                    if ooz > zbuf[idx] {
+                        zbuf[idx] = ooz;
+                        let lum = (nx * -0.35 + ny * -0.55 + nz * -0.76).clamp(-1.0, 1.0);
+                        let ri = ((((lum + 0.25) / 1.25).clamp(0.0, 1.0)) * (ramp.len() - 1) as f32) as usize;
+                        chars[idx] = ramp[ri.min(ramp.len() - 1)];
+                    }
+                }
+            };
+            if scene_torus {
+                let (r1, r2) = (0.60_f32, 1.32_f32);
+                let mut th = 0.0_f32;
+                while th < std::f32::consts::TAU {
+                    let (ct, st) = (th.cos(), th.sin());
+                    let mut ph = 0.0_f32;
+                    while ph < std::f32::consts::TAU {
+                        let (cp, sp) = (ph.cos(), ph.sin());
+                        let cx0 = r2 + r1 * ct;
+                        let cy0 = r1 * st;
+                        let x = cx0 * (cb * cp + sa * sb * sp) - cy0 * ca * sb;
+                        let y = cx0 * (sb * cp - sa * cb * sp) + cy0 * ca * cb;
+                        let z = ca * cx0 * sp + cy0 * sa;
+                        let nx = ct * (cb * cp + sa * sb * sp) - st * ca * sb;
+                        let ny = ct * (sb * cp - sa * cb * sp) + st * ca * cb;
+                        let nz = ca * ct * sp + st * sa;
+                        plot(x, y, z, nx, ny, nz);
+                        ph += 0.05;
+                    }
+                    th += 0.095;
+                }
+            } else {
+                let mut lat = -1.55_f32;
+                while lat <= 1.55 {
+                    let (cl, sl) = (lat.cos(), lat.sin());
+                    let mut lon = 0.0_f32;
+                    while lon < std::f32::consts::TAU {
+                        let (cn, sn) = (lon.cos(), lon.sin());
+                        let relief = (3.0 * lon).sin() * (2.0 * lat).cos()
+                            + 0.5 * (5.0 * lon + 1.0).cos() * (3.0 * lat).sin();
+                        let rad = if relief > 0.12 { 1.24 } else { 1.18 };
+                        let (x0, y0, z0) = (rad * cl * cn, rad * sl, rad * cl * sn);
+                        let (x1, z1) = (x0 * ca + z0 * sa, -x0 * sa + z0 * ca);
+                        let (y2, z2) = (y0 * cb - z1 * sb, y0 * sb + z1 * cb);
+                        let (nx1, nz1) = (cl * cn * ca + cl * sn * sa, -cl * cn * sa + cl * sn * ca);
+                        let (ny2, nz2) = (sl * cb - nz1 * sb, sl * sb + nz1 * cb);
+                        plot(x1, y2, z2, nx1, ny2, nz2);
+                        lon += 0.075;
+                    }
+                    lat += 0.085;
+                }
+                let mut phi = 0.0_f32;
+                while phi < std::f32::consts::TAU {
+                    let (rx, ry, rz) = (1.9 * phi.cos(), 0.24 * (2.0 * phi).sin(), 1.9 * phi.sin());
+                    let (x1, z1) = (rx * ca + rz * sa, -rx * sa + rz * ca);
+                    plot(x1, ry * cb - z1 * sb, ry * sb + z1 * cb, 0.0, -0.7, -0.7);
+                    phi += 0.09;
+                }
+            }
+            if frames > 1 && f > 0 {
+                print!("\x1b[H");
+            }
+            println!(
+                "=== TUPA SCIENCE (`tev` v{}) 3D ASCII COSMOS · {} ===",
+                VERSION,
+                if scene_torus { "LINUX 3D TORUS" } else { "OUR ROCK IN SPACE" }
+            );
+            for row in 0..h {
+                let s: String = chars[row * w..(row + 1) * w].iter().map(|&c| c as char).collect();
+                if no_color {
+                    println!("  {s}");
+                } else {
+                    println!("  \x1b[38;5;45m{s}\x1b[0m");
+                }
+            }
+            println!(
+                "  Mission: Uniting humanity to understand the universe, protect what is good, and build a future we truly want to live in."
+            );
+            println!(
+                "  Recalibrated Offline: {}/{} engines · {}/{} mutants caught (S_Mayo={:.4}) · {:.1} ms",
+                meta.verifiers_passed,
+                meta.verifiers_total,
+                meta.mutants_killed,
+                meta.mutants_total,
+                meta.mayo_severity,
+                elapsed_ms
+            );
+            if frames > 1 {
+                std::thread::sleep(std::time::Duration::from_millis(45));
+            }
         }
         return;
     }
