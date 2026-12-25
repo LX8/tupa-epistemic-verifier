@@ -107,7 +107,7 @@ jobs:
             if (gzBytes >= 420 * 1024) throw new Error("gzipped WASM exceeded 420 KiB mobile budget: " + gzBytes);
             WebAssembly.instantiate(bytes).then(({ instance }) => {
               const e = instance.exports;
-              if (e.wasm_verifier_version_hex() !== 0x00150000) throw new Error("version mismatch: got 0x" + e.wasm_verifier_version_hex().toString(16));
+              if (e.wasm_verifier_version_hex() !== 0x00150001) throw new Error("version mismatch: got 0x" + e.wasm_verifier_version_hex().toString(16));
               if (e.wasm_lean4_trust_boundary_selftest(0) !== 12) throw new Error("lean4 trust-boundary selftest mismatch");
               if (!(e.wasm_lean4_trust_boundary_selftest(1) < 0)) throw new Error("lean4 trust-boundary sabotage did not fail closed");
               if (e.wasm_frontier_humanity_universe_selftest(0) !== 18) throw new Error("frontier 6-pillar selftest mismatch");
