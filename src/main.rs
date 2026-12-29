@@ -648,6 +648,12 @@ fn print_help() {
         &format!("TUPÃ EPISTEMIC VERIFIER v{} · COMMAND GUIDE (`tev`)", VERSION),
         "100% Offline · Pure std Rust · Zero External Crates · AGPL-3.0-or-later",
     );
+    print_report_section("0. START HERE IN 30 SECONDS (BEGINNERS, STUDENTS & CLASSROOMS)");
+    print_report_row("tev why                                Plain-English 30-second tour");
+    print_report_row("tev check                              Prove 30/30 engines catch 533/533 cheats");
+    print_report_row("tev pwa --export ./classroom-app       Export 6-language offline phone/school app");
+    print_report_row("tev <any .lean | .cif | .wav | dir>    Auto-detects your file — no command needed!");
+    print_report_row("Browser (zero install):                https://lx8labs.com/verifier/");
     print_report_section("1. EVERYDAY SHORT COMMANDS (`tev` — AUTO-DETECTS FILES & FOLDERS)");
     print_report_row("tev why [-j]                           Why this open verifier exists & how it works");
     print_report_row("tev status [-j]                        Unified 30-engine & 300-proof dashboard");
