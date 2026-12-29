@@ -1,6 +1,6 @@
 version = 1
 SPDX-PackageName = "tupa-epistemic-verifier"
-SPDX-PackageSupplier = "Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>"
+SPDX-PackageSupplier = "Lx8 Labs <alexei@lx8labs.com>"
 SPDX-PackageDownloadLocation = "https://github.com/LX8/tupa-epistemic-verifier"
 
 [[annotations]]
@@ -36,6 +36,7 @@ SPDX-License-Identifier = "CC-BY-4.0"
 path = [
     "README.md",
     "CHANGELOG.md",
+    "CODE_OF_CONDUCT.md",
     "CONTRIBUTING.md",
     "SECURITY.md",
     "ETHICS.md",
