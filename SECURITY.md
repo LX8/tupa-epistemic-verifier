@@ -1,5 +1,5 @@
 <!--
-SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
+SPDX-FileCopyrightText: 2026 Lx8 Labs <alexei@lx8labs.com>
 SPDX-License-Identifier: CC-BY-SA-4.0
 -->
 
@@ -9,7 +9,7 @@ SPDX-License-Identifier: CC-BY-SA-4.0
 
 If you discover a security vulnerability, numerical inaccuracy, silent pass-fabricating fallback (`S_Mayo < 1.0`), Lean 4 soundness-scanner bypass, or biomolecular coordinate/clash parsing defect in `tupa-epistemic-verifier`, please report it **privately** rather than opening a public GitHub issue:
 
-- **Email:** [ferreira.alexei@gmail.com](mailto:ferreira.alexei@gmail.com)
+- **Email:** [hi@lx8labs.com](mailto:hi@lx8labs.com) (or [alexei@lx8labs.com](mailto:alexei@lx8labs.com))
 - **Subject:** `[security][tupa-epistemic-verifier] <one-line summary>`
 - **Please include:** affected module/subcommand, minimal offline reproducer (input, expected exit code/output, observed output), and severity assessment.
 - **Coordinated disclosure timeline:** Default **90 days** from acknowledgement (shorter for low-impact defects; negotiable for complex parser/verification issues).

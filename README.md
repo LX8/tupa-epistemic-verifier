@@ -2,7 +2,7 @@
 
 [![Live Browser Verifier](https://img.shields.io/badge/Live_Playground-lx8labs.com%2Fverifier-0ea5e9)](https://lx8labs.com/verifier/) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24476043.svg)](https://doi.org/10.5281/zenodo.24476043) [![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Tup%C3%A3%20Epistemic%20Verifier-2ea44f?logo=github)](https://github.com/marketplace/actions/tupa-epistemic-verifier) [![ORCID](https://img.shields.io/badge/ORCID-0009--0009--0139--3700-A6CE39)](https://orcid.org/0009-0009-0139-3700) [![CI](https://github.com/LX8/tupa-epistemic-verifier/actions/workflows/ci.yml/badge.svg)](https://github.com/LX8/tupa-epistemic-verifier/actions/workflows/ci.yml) [![REUSE status](https://img.shields.io/badge/REUSE-3.3%20compliant-2563eb)](./REUSE.toml) [![Code of Conduct](https://img.shields.io/badge/Code_of_Conduct-Contributor_Covenant_2.1-6366f1)](./CODE_OF_CONDUCT.md)
 
-**Read this documentation in Asian & global languages:** **English** · [中文 (Mandarin)](./docs/i18n/README.zh.md) · [हिन्दी (Hindi)](./docs/i18n/README.hi.md) · [Bahasa Indonesia](./docs/i18n/README.id.md) · [日本語 (Japanese)](./docs/i18n/README.ja.md) · [Plain-English Website Guide (EN / PT-BR / DE / 中文)](https://lx8labs.com/guide/)
+**Read this documentation in Asian & global languages:** **English** · [中文 (Mandarin)](./docs/i18n/README.zh.md) · [हिन्दी (Hindi)](./docs/i18n/README.hi.md) · [Bahasa Indonesia](./docs/i18n/README.id.md) · [日本語 (Japanese)](./docs/i18n/README.ja.md) · [한국어 (Korean)](./docs/i18n/README.ko.md) · [Plain-English Website Guide (EN / PT-BR / DE / 中文 / ES / FR)](https://lx8labs.com/guide/)
 
 ```text
 ╔════════════════════════════════════════════════════════════════════════════════════╗
