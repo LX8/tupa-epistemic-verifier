@@ -9,7 +9,7 @@
 - **Public Certified Solutions:** `165` (`1207` verified proofs, safety tests & checks; `3` internal-only operator entries withheld per privacy policy)
 - **Epistemic Breakdown:** `PROVEN=73` (zero-axiom Lean 4.34.1) · `VERIFIED=87` (exact-i128 & deterministic physics) · `FALSIFIABLE=3` (public telescope data) · `OPEN_FRONTIER=2` (unsolved micro-steps)
 - **Strict Honesty Locks:** `0/6` Clay Millennium Problems solved · `0/155` open scientific questions closed · `0.5/11` cosmology promotion freeze · `0` clinical/medical advice claims
-- **Open-Science Verification Spec (GPL-3.0):** <https://github.com/LX8/tupa-epistemic-verifier>
+- **Open-Science Verification Spec (AGPL-3.0):** <https://github.com/LX8/tupa-epistemic-verifier>
 - **Interactive Physics Book & Labs:** <https://howweknow.lx8labs.com>
 - **SHA-256 Bundle Receipt:** `a470b10ef80f05ce695241c41b8ec0f3e41164432e07c990ca70f6f54d76e226`
 

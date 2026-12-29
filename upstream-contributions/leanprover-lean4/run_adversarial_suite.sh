@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com> (Lx8 Labs)
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Runs the Lx8 Labs adversarial Lean 4 trust-boundary regression suite against
 # `tupa-epistemic-verifier` (and official `lean` on CleanControl.lean).

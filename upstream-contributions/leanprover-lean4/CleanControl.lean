@@ -1,6 +1,6 @@
 /-
 SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com> (Lx8 Labs)
-SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-License-Identifier: AGPL-3.0-or-later
 
 Positive clean control for the Lx8 Labs adversarial Lean 4 trust-boundary regression suite.
 Contains zero escape hatches, zero custom axioms, and builds cleanly under Lean 4.34.1.

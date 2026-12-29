@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! # Atmospheric Air-Quality (`WHO 2021`), `ISO 7243 WBGT` Heat-Stress, `WHO GDWQ` Water & Ocean `pH` Verifier (`climate_health`)
 //!

@@ -5,7 +5,7 @@
 
 [English](../../README.md) · [中文](./README.zh.md) · [हिन्दी](./README.hi.md) · [Bahasa Indonesia](./README.id.md) · [日本語](./README.ja.md) · **한국어** · [행동 강령 / Code of Conduct](../../CODE_OF_CONDUCT.md)
 
-**외부 크레이트 의존성 제로·완전 오프라인 오픈소스 과학 검증기 및 Lean 4 형식 증명 패키지 (`GPL-3.0-or-later` · 순수 Rust / WebAssembly · 클라우드 전송 0 KB · GPU 불필요).**
+**외부 크레이트 의존성 제로·완전 오프라인 오픈소스 과학 검증기 및 Lean 4 형식 증명 패키지 (`AGPL-3.0-or-later` · 순수 Rust / WebAssembly · 클라우드 전송 0 KB · GPU 불필요).**
 
 > **설치 없이 브라우저에서 바로 체험:**
 > - **오프라인 브라우저 검증기 (비행기 모드에서도 작동):** https://lx8labs.com/verifier/

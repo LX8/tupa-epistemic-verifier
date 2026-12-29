@@ -5,7 +5,7 @@
 
 [English](../../README.md) · [中文](./README.zh.md) · [हिन्दी](./README.hi.md) · **Bahasa Indonesia** · [日本語](./README.ja.md) · [Kode Etik / Code of Conduct](../../CODE_OF_CONDUCT.md)
 
-**Alat verifikasi ilmiah sumber terbuka, 100% offline, dan tanpa ketergantungan eksternal beserta pustaka bukti formal Lean 4 (`GPL-3.0-or-later` · Rust & WebAssembly murni · 0 unggahan cloud · tanpa login).**
+**Alat verifikasi ilmiah sumber terbuka, 100% offline, dan tanpa ketergantungan eksternal beserta pustaka bukti formal Lean 4 (`AGPL-3.0-or-later` · Rust & WebAssembly murni · 0 unggahan cloud · tanpa login).**
 
 > **Coba langsung di browser tanpa instalasi:**
 > - **Verifikator Browser Offline (bekerja dalam mode pesawat):** https://lx8labs.com/verifier/

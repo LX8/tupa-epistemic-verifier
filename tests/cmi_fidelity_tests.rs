@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 use tupa_epistemic_verifier::{
     audit_cmi_statement_fidelity, run_cmi_fidelity_severe_testing_battery,

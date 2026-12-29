@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! # Neglected-Disease Drug-Resistance $\Delta\Delta G$ & `CRISPR` Guide-RNA Conservation Verifier (`ntd_resistance`)
 //!
@@ -486,7 +486,7 @@ pub fn export_open_tropical_university_kit(out_dir: &Path) -> Result<String, Str
 
     let readme = concat!(
         "# Open Tropical University Neglected-Disease Structural Biology & Resistance Kit (Lx8 Labs)\n\n",
-        "100% Offline · Zero Cloud · Zero GPU · GPL-3.0-or-later · EN / PT-BR / ES / FR / Nheengatu / Kiswahili\n\n",
+        "100% Offline · Zero Cloud · Zero GPU · AGPL-3.0-or-later · EN / PT-BR / ES / FR / Nheengatu / Kiswahili\n\n",
         "## Quickstart (CLI + Browser)\n",
         "1. Run `tev ntd sample_pf_dhfr_s108n.json` to verify *P. falciparum* `S108N` pyrimethamine resistance (~102x Boltzmann IC50) and conserved Global-South `Cas12a` guide RNA.\n",
         "2. Run `tev ntd sample_tb_inha_s94a.json` to verify *M. tuberculosis* `InhA S94A` isoniazid-NADH resistance (~14.5x).\n",
@@ -544,7 +544,7 @@ pub fn export_open_tropical_university_kit(out_dir: &Path) -> Result<String, Str
         .as_bytes(),
     );
     let manifest = format!(
-        "{{\n  \"schema\": \"Lx8OpenTropicalUniversityKitV1\",\n  \"publisher\": \"Lx8 Labs\",\n  \"license\": \"GPL-3.0-or-later\",\n  \"offlineZeroCloud\": true,\n  \"targets\": [\"TB InhA P9WGR1\", \"Chagas Cruzipain P25779\", \"Leishmania PTR1 Q01782\", \"HAT TbPTR1 O76290\", \"Dengue NS2B-NS3 2FOM\", \"Malaria PfDHFR-TS P13922\"],\n  \"files\": [\"README.md\", \"sample_pf_dhfr_s108n.json\", \"sample_tb_inha_s94a.json\", \"pwa/index.html\", \"pwa/sw.js\", \"pwa/manifest.webmanifest\"],\n  \"bundleSha256\": \"{bundle_sha}\"\n}}\n"
+        "{{\n  \"schema\": \"Lx8OpenTropicalUniversityKitV1\",\n  \"publisher\": \"Lx8 Labs\",\n  \"license\": \"AGPL-3.0-or-later\",\n  \"offlineZeroCloud\": true,\n  \"targets\": [\"TB InhA P9WGR1\", \"Chagas Cruzipain P25779\", \"Leishmania PTR1 Q01782\", \"HAT TbPTR1 O76290\", \"Dengue NS2B-NS3 2FOM\", \"Malaria PfDHFR-TS P13922\"],\n  \"files\": [\"README.md\", \"sample_pf_dhfr_s108n.json\", \"sample_tb_inha_s94a.json\", \"pwa/index.html\", \"pwa/sw.js\", \"pwa/manifest.webmanifest\"],\n  \"bundleSha256\": \"{bundle_sha}\"\n}}\n"
     );
     fs::write(out_dir.join("kit_manifest.json"), manifest).map_err(|e| e.to_string())?;
     Ok(bundle_sha)

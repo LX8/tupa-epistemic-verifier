@@ -1,6 +1,6 @@
 (*
 SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com> (Lx8 Labs)
-SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-License-Identifier: AGPL-3.0-or-later
 
 STATUS: DRAFT_TEMPLATE — AWAITING NATIVE ISABELLE/HOL (`isabelle build`) REPLAY BEFORE AFP SUBMISSION.
 Cross-prover port of Lx8 Labs's Lean 4.34.1 verified Safe-Testing, Fixed-Share, Adaptive Conformal

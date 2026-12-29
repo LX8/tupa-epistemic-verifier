@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 use std::env;
 use std::fs;
@@ -646,7 +646,7 @@ fn print_help() {
     print_contraponto_banner("Contraponto × Tupã Science × Uirapuru Verification Loop");
     print_report_top(
         &format!("TUPÃ EPISTEMIC VERIFIER v{} · COMMAND GUIDE (`tev`)", VERSION),
-        "100% Offline · Pure std Rust · Zero External Crates · GPL-3.0-or-later",
+        "100% Offline · Pure std Rust · Zero External Crates · AGPL-3.0-or-later",
     );
     print_report_section("1. EVERYDAY SHORT COMMANDS (`tev` — AUTO-DETECTS FILES & FOLDERS)");
     print_report_row("tev why [-j]                           Why this open verifier exists & how it works");
@@ -778,7 +778,7 @@ fn main() {
 
     if args.len() >= 2 && (args[1] == "--version" || args[1] == "version") {
         println!(
-            "tupa-epistemic-verifier {} (short alias: tev · pure std Rust · 0 external crates · GPL-3.0-or-later)",
+            "tupa-epistemic-verifier {} (short alias: tev · pure std Rust · 0 external crates · AGPL-3.0-or-later)",
             VERSION
         );
         return;
@@ -4229,7 +4229,7 @@ fn main() {
             };
             print_report_top(
                 &format!("TUPÃ EPISTEMIC VERIFIER v{} · LEAN 4 PROOF ANTI-CHEAT REPORT", VERSION),
-                "Lx8 Labs · Offline · Zero Cloud · Pure Rust · GPL-3.0-or-later",
+                "Lx8 Labs · Offline · Zero Cloud · Pure Rust · AGPL-3.0-or-later",
             );
             print_report_kv("Overall Verdict", &format!("[{}] ({})", status_badge, rep.verdict.status));
             print_report_kv("Project Checked", &format!("{} ({} files · {} theorems)", rep.project_label, rep.files_scanned, rep.total_theorems_found));
@@ -4718,7 +4718,7 @@ fn main() {
             let badge = if rep.all_verifiers_ok { "PASS" } else { "FAIL" };
             print_report_top(
                 &format!("TUPÃ EPISTEMIC VERIFIER v{} · SELF-CHECK & RESULTS REPORT", VERSION),
-                "Lx8 Labs · Offline · Zero Cloud · Zero External Crates · GPL-3.0-or-later",
+                "Lx8 Labs · Offline · Zero Cloud · Zero External Crates · AGPL-3.0-or-later",
             );
             print_report_kv(
                 "Overall Result",
@@ -7197,7 +7197,7 @@ fn main() {
                 print_contraponto_banner("Open Tropical University NTD Teaching & Screening Kit");
                 print_report_top(
                     &format!("TUPÃ EPISTEMIC VERIFIER v{} · OPEN TROPICAL UNIVERSITY KIT", VERSION),
-                    "6/6 DNDi Targets · Offline 6-Language 8-Tab PWA · Zero Cloud · GPL-3.0",
+                    "6/6 DNDi Targets · Offline 6-Language 8-Tab PWA · Zero Cloud · AGPL-3.0",
                 );
                 print_report_kv("Export Directory", kit_dir);
                 print_report_kv("Bundle SHA-256", &bundle_sha);
@@ -8424,7 +8424,7 @@ fn main() {
     print_contraponto_banner("Contraponto × Tupã Science × Uirapuru Verification Loop");
     print_report_top(
         &format!("TUPÃ EPISTEMIC VERIFIER v{} · QUICK HEALTH CHECK", VERSION),
-        "Lx8 Labs · Offline · Zero Cloud · Pure Rust · GPL-3.0-or-later",
+        "Lx8 Labs · Offline · Zero Cloud · Pure Rust · AGPL-3.0-or-later",
     );
     print_report_kv(
         "Overall Status",

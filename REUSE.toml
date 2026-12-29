@@ -21,15 +21,15 @@ path = [
     ".github/**",
 ]
 precedence = "aggregate"
-SPDX-FileCopyrightText = "2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>"
-SPDX-License-Identifier = "GPL-3.0-or-later"
+SPDX-FileCopyrightText = "2026 Alexei Lemos Cavalcante Ferreira <alexei@lx8labs.com>"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 [[annotations]]
 path = [
     "paper/**",
 ]
 precedence = "aggregate"
-SPDX-FileCopyrightText = "2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>"
+SPDX-FileCopyrightText = "2026 Alexei Lemos Cavalcante Ferreira <alexei@lx8labs.com>"
 SPDX-License-Identifier = "CC-BY-4.0"
 
 [[annotations]]
@@ -46,7 +46,7 @@ path = [
     "upstream-contributions/**/*.md",
 ]
 precedence = "aggregate"
-SPDX-FileCopyrightText = "2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>"
+SPDX-FileCopyrightText = "2026 Alexei Lemos Cavalcante Ferreira <alexei@lx8labs.com>"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
@@ -66,5 +66,5 @@ path = [
     "upstream-contributions/**/lean-toolchain",
 ]
 precedence = "aggregate"
-SPDX-FileCopyrightText = "2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>"
+SPDX-FileCopyrightText = "2026 Alexei Lemos Cavalcante Ferreira <alexei@lx8labs.com>"
 SPDX-License-Identifier = "CC0-1.0"

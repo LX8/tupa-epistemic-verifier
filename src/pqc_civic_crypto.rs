@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! # Post-Quantum Civic Cryptography (`NIST FIPS 203 ML-KEM`) & `Shamir (t, n)` Threshold Verifier (`pqc_civic_crypto`)
 //!

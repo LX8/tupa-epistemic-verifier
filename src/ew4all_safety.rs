@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! # WMO Early Warnings for All (`EW4All`) — `3f+1` Byzantine Tailings-Dam, Landslide,
 //! # Gibbs–Candès `ACI` Flash-Flood & Municipal Drinking-Water Leak Edge Verifier (`ew4all_safety`)

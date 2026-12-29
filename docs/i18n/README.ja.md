@@ -5,7 +5,7 @@
 
 [English](../../README.md) · [中文](./README.zh.md) · [हिन्दी](./README.hi.md) · [Bahasa Indonesia](./README.id.md) · **日本語** · [行動規範 / Code of Conduct](../../CODE_OF_CONDUCT.md)
 
-**外部クレート依存ゼロ・完全オフラインで動作するオープンソース科学検証ツールおよび Lean 4 形式証明パッケージ（`GPL-3.0-or-later` · 純粋 Rust / WebAssembly · クラウド送信 0 KB · GPU 不要）。**
+**外部クレート依存ゼロ・完全オフラインで動作するオープンソース科学検証ツールおよび Lean 4 形式証明パッケージ（`AGPL-3.0-or-later` · 純粋 Rust / WebAssembly · クラウド送信 0 KB · GPU 不要）。**
 
 > **インストール不要・ブラウザでそのまま検証：**
 > - **オフライン・ブラウザ検証ツール（機内モードでも動作）：** https://lx8labs.com/verifier/

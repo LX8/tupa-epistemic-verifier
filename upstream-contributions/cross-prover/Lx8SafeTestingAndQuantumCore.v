@@ -1,6 +1,6 @@
 (*
 SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com> (Lx8 Labs)
-SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-License-Identifier: AGPL-3.0-or-later
 
 STATUS: DRAFT_TEMPLATE — AWAITING NATIVE ROCQ (`rocq c` / `coqc` + `rocq chk`) CI REPLAY BEFORE UPSTREAM PR.
 Cross-prover port of Lx8 Labs's Lean 4.34.1 verified theorems (LX8/tupa-epistemic-verifier/lean)

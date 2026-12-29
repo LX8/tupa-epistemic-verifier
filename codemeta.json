@@ -26,7 +26,7 @@
     "WASI"
   ],
   "license": [
-    "https://spdx.org/licenses/GPL-3.0-or-later",
+    "https://spdx.org/licenses/AGPL-3.0-or-later",
     "https://spdx.org/licenses/CC-BY-4.0",
     "https://spdx.org/licenses/CC-BY-SA-4.0",
     "https://spdx.org/licenses/CC0-1.0"
@@ -37,7 +37,7 @@
       "@id": "https://orcid.org/0009-0009-0139-3700",
       "givenName": "Alexei",
       "familyName": "Lemos Cavalcante Ferreira",
-      "email": "ferreira.alexei@gmail.com",
+      "email": "alexei@lx8labs.com",
       "affiliation": {
         "@type": "Organization",
         "name": "Lx8 Labs (Brazil · Berlin)"

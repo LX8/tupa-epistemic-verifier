@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! # Tupã Epistemic Verifier Core (`tupa-epistemic-verifier`)
 //!
@@ -2252,7 +2252,7 @@ elab "kexactB" t:term : tactic => do
         let ver = verify_manifest_parity(cargo_toml, citation_cff, codemeta_json)
             .expect("live Cargo.toml, CITATION.cff, and codemeta.json must match version, ORCID, and DOI invariants");
         assert_eq!(ver, env!("CARGO_PKG_VERSION"));
-        assert!(reuse_toml.contains("GPL-3.0-or-later") && reuse_toml.contains("CC-BY-4.0"));
+        assert!(reuse_toml.contains("AGPL-3.0-or-later") && reuse_toml.contains("CC-BY-4.0"));
         assert!(security_md.contains("EU MDR 2017/745") && security_md.contains("2024/2847"));
         assert!(ethics_md.contains("Layer 1") && ethics_md.contains("Layer 5"));
 
@@ -2738,7 +2738,7 @@ pub fn build_ro_crate_with_care_nagoya_json(
     }
 
     Ok(format!(
-        "{{\n  \"@context\": \"https://w3id.org/ro/crate/1.1/context\",\n  \"@graph\": [\n    {{\n      \"@type\": \"CreativeWork\",\n      \"@id\": \"ro-crate-metadata.json\",\n      \"conformsTo\": {{\"@id\": \"https://w3id.org/ro/crate/1.1\"}},\n      \"about\": {{\"@id\": \"./\"}}\n    }},\n    {{\n      \"@id\": \"./\",\n      \"@type\": \"Dataset\",\n      \"name\": \"{}\",\n      \"datePublished\": \"{}\",\n      \"license\": \"https://spdx.org/licenses/CC-BY-4.0\",\n      \"author\": {{\"@id\": \"https://orcid.org/{}\"}},\n      \"hasPart\": [{{\"@id\": \"{}\"}}]\n    }},\n    {{\n      \"@id\": \"{}\",\n      \"@type\": \"File\",\n      \"contentSize\": \"{}\",\n      \"sha256\": \"{}\",\n      \"encodingFormat\": \"application/octet-stream\"\n    }},\n    {{\n      \"@id\": \"https://orcid.org/{}\",\n      \"@type\": \"Person\",\n      \"name\": \"{}\"\n    }},\n    {{\n      \"@id\": \"https://doi.org/10.5281/zenodo.24476043\",\n      \"@type\": \"SoftwareApplication\",\n      \"name\": \"tupa-epistemic-verifier\",\n      \"version\": \"{}\",\n      \"license\": \"https://spdx.org/licenses/GPL-3.0-or-later\"\n    }},\n    {{\n      \"@id\": \"#verify-action\",\n      \"@type\": \"CreateAction\",\n      \"instrument\": {{\"@id\": \"https://doi.org/10.5281/zenodo.24476043\"}},\n      \"agent\": {{\"@id\": \"https://orcid.org/{}\"}},\n      \"object\": {{\"@id\": \"{}\"}},\n      \"endTime\": \"{}\",\n      \"actionStatus\": \"http://schema.org/CompletedActionStatus\"\n    }}{}\n  ]\n}}",
+        "{{\n  \"@context\": \"https://w3id.org/ro/crate/1.1/context\",\n  \"@graph\": [\n    {{\n      \"@type\": \"CreativeWork\",\n      \"@id\": \"ro-crate-metadata.json\",\n      \"conformsTo\": {{\"@id\": \"https://w3id.org/ro/crate/1.1\"}},\n      \"about\": {{\"@id\": \"./\"}}\n    }},\n    {{\n      \"@id\": \"./\",\n      \"@type\": \"Dataset\",\n      \"name\": \"{}\",\n      \"datePublished\": \"{}\",\n      \"license\": \"https://spdx.org/licenses/CC-BY-4.0\",\n      \"author\": {{\"@id\": \"https://orcid.org/{}\"}},\n      \"hasPart\": [{{\"@id\": \"{}\"}}]\n    }},\n    {{\n      \"@id\": \"{}\",\n      \"@type\": \"File\",\n      \"contentSize\": \"{}\",\n      \"sha256\": \"{}\",\n      \"encodingFormat\": \"application/octet-stream\"\n    }},\n    {{\n      \"@id\": \"https://orcid.org/{}\",\n      \"@type\": \"Person\",\n      \"name\": \"{}\"\n    }},\n    {{\n      \"@id\": \"https://doi.org/10.5281/zenodo.24476043\",\n      \"@type\": \"SoftwareApplication\",\n      \"name\": \"tupa-epistemic-verifier\",\n      \"version\": \"{}\",\n      \"license\": \"https://spdx.org/licenses/AGPL-3.0-or-later\"\n    }},\n    {{\n      \"@id\": \"#verify-action\",\n      \"@type\": \"CreateAction\",\n      \"instrument\": {{\"@id\": \"https://doi.org/10.5281/zenodo.24476043\"}},\n      \"agent\": {{\"@id\": \"https://orcid.org/{}\"}},\n      \"object\": {{\"@id\": \"{}\"}},\n      \"endTime\": \"{}\",\n      \"actionStatus\": \"http://schema.org/CompletedActionStatus\"\n    }}{}\n  ]\n}}",
         esc(summary),
         esc(date_iso),
         esc(author_orcid),

@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Wave 77 (`v0.16.0` — Modular Allosteric Communication & Residue Interaction Network Auditor):
 //! Zero-dependency, pure standard-library Rust implementation of:

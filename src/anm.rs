@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Wave 78 (`v0.17.0` — Modular 3D Anisotropic Network Model & Conformational Transition Auditor):
 //! Zero-dependency, pure standard-library Rust implementation of:

@@ -54,7 +54,7 @@ All projects below were audited for **public-interest open-source governance, ac
 | **Agda (`agda/agda`)** | **Chalmers University of Technology** & open PLT community | MIT · Open academic constructive math | Contribute purely constructive (0-axiom, 0-`Classical.choice`) fragments from `HumanityEnvironmentInvariants.lean` and `OnlineLearningStatisticalBounds.lean` as constructive proof benchmarks |
 | **Metamath & Metamath Zero (`metamath` / `mm0`)** | Open minimalist public-domain verification community | CC0 / Public Domain | Align our minimal zero-axiom theorems (`0` axioms in `#print axioms`) and independent kernel verification receipts with Metamath's minimal-TCB philosophy |
 | **Equational Theories (`teorth/equational_theories`) & `PrimeNumberTheoremAnd`** | Open collaborative public-interest math (Terence Tao, Alex Kontorovich & global volunteers) | Apache-2.0 · Open collaborative math | Offer zero-dependency Rust/WASM statement-fidelity & anti-`sorry` CI auditing (`tupa-epistemic-verifier audit-lean`) for large crowdsourced / AI-assisted PR queues |
-| **Open Global-Health & Reproducible Science (DNDi / JOSS / FSFE REUSE / W3C RO-Crate)** | Public-interest nonprofit & open-science standards bodies | GPL-3.0 / CC-BY / open standards | Continue publishing zero-dependency offline biophysics audits (6 neglected-disease targets), REUSE 3.3 manifests, and tamper-evident RO-Crate receipts |
+| **Open Global-Health & Reproducible Science (DNDi / JOSS / FSFE REUSE / W3C RO-Crate)** | Public-interest nonprofit & open-science standards bodies | AGPL-3.0 / CC-BY / open standards | Continue publishing zero-dependency offline biophysics audits (6 neglected-disease targets), REUSE 3.3 manifests, and tamper-evident RO-Crate receipts |
 
 ---
 

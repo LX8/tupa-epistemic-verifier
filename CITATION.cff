@@ -4,7 +4,7 @@ type: software
 title: "Tupã Epistemic Verifier: Zero-Dependency Rust/WebAssembly Severe Testing for Scientific Provenance, Formal Proofs, and Biomolecular Audits"
 version: "0.21.1"
 date-released: "2026-12-22"
-license: GPL-3.0-or-later
+license: AGPL-3.0-or-later
 repository-code: "https://github.com/LX8/tupa-epistemic-verifier"
 url: "https://doi.org/10.5281/zenodo.24476043"
 doi: "10.5281/zenodo.24476043"

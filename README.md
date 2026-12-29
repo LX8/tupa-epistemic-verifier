@@ -15,7 +15,7 @@
 ╚════════════════════════════════════════════════════════════════════════════════════╝
 ```
 
-**A fast, joyful, offline scientific fact-checker, anti-"leanslop" Lean 4 CI referee & zero-Mathlib Lean 4.34.1 theorem package (`tupa-epistemic-verifier`, CLI shorthand `tev`) running in pure Rust & WebAssembly — zero dependencies, zero cloud uploads, zero GPU required (`v0.21.1`, `GPL-3.0-or-later`).**
+**A fast, joyful, offline scientific fact-checker, anti-"leanslop" Lean 4 CI referee & zero-Mathlib Lean 4.34.1 theorem package (`tupa-epistemic-verifier`, CLI shorthand `tev`) running in pure Rust & WebAssembly — zero dependencies, zero cloud uploads, zero GPU required (`v0.21.1`, `AGPL-3.0-or-later`).**
 
 > **Live Zero-Upload Website & Discoveries:** Try 20 client-side checks + all 30/30 SSOT engines in your browser at **[lx8labs.com/verifier/](https://lx8labs.com/verifier/)** (short alias `/tev/`) and browse all 12 audited open-science records at **[lx8labs.com/discoveries/](https://lx8labs.com/discoveries/)**.
 > **Plain-English Certified Solutions Atlas (165 Solutions · 1,207 Checks · 73 Lean 4 Modules / 864 Zero-Axiom Theorems · 70/70 Live Kernels):** Read every machine-checked proof, exact-integer safety bound, everyday analogy, and honest scientific limit at **[lx8labs.com/solutions/](https://lx8labs.com/solutions/)** — or offline in [`docs/CERTIFIED_SOLUTIONS_ATLAS.md`](./docs/CERTIFIED_SOLUTIONS_ATLAS.md) and zero-CDN interactive [`docs/certified-solutions-atlas.html`](./docs/certified-solutions-atlas.html) (`SHA-256` `a470b10ef80f05ce`, `0/6` Clay Millennium solved, `0/155` open questions closed).
@@ -217,7 +217,7 @@ See [docs/USAGE.md](./docs/USAGE.md) for full CLI flags, exit-code semantics, an
 
 ## License, Legal Scope & Governance
 
-- **FSFE REUSE 3.3 Compliant ([REUSE.toml](./REUSE.toml)):** Executable Rust/WebAssembly code (`src/**`, `Cargo.toml`, `.github/**`) is licensed under **GNU General Public License v3.0 or later (`GPL-3.0-or-later`, [LICENSE](./LICENSE))**; the JOSS manuscript (`paper/**`) under `CC-BY-4.0`; documentation under `CC-BY-SA-4.0`; and metadata manifests ([CITATION.cff](./CITATION.cff), [codemeta.json](./codemeta.json)) under `CC0-1.0`.
+- **FSFE REUSE 3.3 Compliant ([REUSE.toml](./REUSE.toml)):** Executable Rust/WebAssembly code (`src/**`, `Cargo.toml`, `.github/**`) is licensed under **GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`, [LICENSE](./LICENSE))**; the JOSS manuscript (`paper/**`) under `CC-BY-4.0`; documentation under `CC-BY-SA-4.0`; and metadata manifests ([CITATION.cff](./CITATION.cff), [codemeta.json](./codemeta.json)) under `CC0-1.0`.
 - **Security, EU CRA & Non-Clinical Boundary:** See [SECURITY.md](./SECURITY.md) (90-day vulnerability disclosure, EU Cyber Resilience Act Recital 18 non-commercial open-source scope, non-clinical / non-MDR-2017/745 disclaimer, GPLv3 §§ 15–16 warranty notice).
 - **Five-Layer Ethics Scope:** See [ETHICS.md](./ETHICS.md).
 - **Contributing & DCO 1.1:** See [CONTRIBUTING.md](./CONTRIBUTING.md) for zero-dependency std Rust rules, `git commit -s` DCO sign-off, and AI-assisted contribution disclosure.

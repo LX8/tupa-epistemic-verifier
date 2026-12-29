@@ -1,5 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 //!
 //! # Engine #28 — Astrophysics, Orbital Mechanics, Planetary Radiative Balance & Peaceful Space Falsifier (`orbital_astro`)
 //!

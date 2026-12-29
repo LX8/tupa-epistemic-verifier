@@ -1,6 +1,6 @@
 /-
 SPDX-FileCopyrightText: 2026 Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com> (Lx8 Labs)
-SPDX-License-Identifier: GPL-3.0-or-later
+SPDX-License-Identifier: AGPL-3.0-or-later
 
 Upstream PR Candidate for `leanprover-community/mathlib4` (Apache-2.0 compatible upon upstream PR).
 Zero-dependency Lean 4.34.1 exact algebraic & inductive proofs in Proper Scoring Rules,

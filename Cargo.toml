@@ -3,8 +3,8 @@ name = "tupa-epistemic-verifier"
 version = "0.21.1"
 edition = "2021"
 default-run = "tupa-epistemic-verifier"
-license = "GPL-3.0-or-later"
-authors = ["Alexei Lemos Cavalcante Ferreira <ferreira.alexei@gmail.com>"]
+license = "AGPL-3.0-or-later"
+authors = ["Alexei Lemos Cavalcante Ferreira <alexei@lx8labs.com>"]
 description = "Zero-dependency local-first Rust/WebAssembly severe-testing verifier & CLI (`tev`): 30-engine 533/533 meta-verifier (82 WASM exports, <420 KiB gzip), Power Grid/RoCoF/Civilian Nuclear/ICRP-103/IAEA-LEU, Info-Theory/DP/EEOC-Fairness/AI-Safety, Astrophysics/Orbital/Space-Safety, Open-Science Biostatistics (GRIM/Bayes/CONSORT), Quantum QEC/Bell/Landauer, Quantum Materials/BCS/DFT/D-T Fusion/Battery, Exact-i128 Frontier Math Certifier, Lean 4 anti-leanslop & Challenge.lean auditor, 300 zero-Mathlib Lean 4.34.1 theorems, AlphaFold 3/AFDB v6/AF-Kinome/ipSAE2, Seismic/Wildfire/Tsunami/Levee, Maternal/Neonatal PPH/NICU/Pediatric triage, WHO Air/Water & ISO 7243 WBGT, Clean-Energy 48V LiFePO4/Carnot microgrids, Post-Quantum FIPS 203 ML-KEM + Shamir, NTD ddG/CRISPR, all 27 disciplines, EW4All, Agro-CRISPR, Civic MES/SLM-Tutor & 6-language offline PWA."
 repository = "https://github.com/LX8/tupa-epistemic-verifier"
 
