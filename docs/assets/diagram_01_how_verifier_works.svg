@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-labelledby="t1 d1">
+  <title id="t1">How the Offline Science Referee Works</title>
+  <desc id="d1">Three-step visual guide: 1. Bring any claim or file, 2. Offline math referee checks it with 30 self-tested engines catching 533 of 533 planted fake tricks and zero cloud uploads, 3. Get a clear honest verdict: Verified, Trick Caught, or Still Unsolved.</desc>
+  <defs>
+    <linearGradient id="bg1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090d1a"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#13162d"/>
+    </linearGradient>
+    <linearGradient id="accentBar1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="55%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+    <linearGradient id="cardGrad1" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#162038"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Canvas -->
+  <rect width="1200" height="630" rx="22" fill="url(#bg1)"/>
+  <rect x="1.5" y="1.5" width="1197" height="627" rx="21" fill="none" stroke="#334155" stroke-width="2"/>
+  <rect x="0" y="0" width="1200" height="6" rx="3" fill="url(#accentBar1)"/>
+
+  <!-- Header -->
+  <rect x="52" y="38" width="330" height="30" rx="15" fill="#172542" stroke="#38bdf8" stroke-width="1.2"/>
+  <text x="217" y="58" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1.4" fill="#7dd3fc">LX8 LABS · OFFLINE SCIENCE REFEREE</text>
+
+  <text x="52" y="116" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="38" font-weight="800" fill="#f8fafc">How the Offline Science Referee Works</text>
+  <text x="52" y="150" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" fill="#cbd5e1">Checks math proofs, 3D proteins, water &amp; engineering claims on your own device — 0 KB uploaded.</text>
+
+  <!-- Step 1 Card -->
+  <rect x="52" y="192" width="320" height="332" rx="18" fill="url(#cardGrad1)" stroke="#38bdf8" stroke-width="1.6"/>
+  <circle cx="96" cy="242" r="24" fill="#0c2b48" stroke="#38bdf8" stroke-width="2"/>
+  <text x="96" y="249" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="800" fill="#7dd3fc">1</text>
+  <!-- Document + Atom Icon -->
+  <rect x="148" y="220" width="42" height="50" rx="6" fill="none" stroke="#7dd3fc" stroke-width="2.2"/>
+  <line x1="157" y1="234" x2="181" y2="234" stroke="#7dd3fc" stroke-width="2.2" stroke-linecap="round"/>
+  <line x1="157" y1="245" x2="181" y2="245" stroke="#7dd3fc" stroke-width="2.2" stroke-linecap="round"/>
+  <line x1="157" y1="256" x2="173" y2="256" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round"/>
+  <circle cx="232" cy="245" r="14" fill="none" stroke="#a78bfa" stroke-width="2"/>
+  <circle cx="232" cy="245" r="4" fill="#38bdf8"/>
+  <circle cx="246" cy="233" r="4" fill="#fbbf24"/>
+
+  <text x="76" y="316" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#f8fafc">Bring Any Claim</text>
+  <text x="76" y="352" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#cbd5e1">Paste a number, a math</text>
+  <text x="76" y="376" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#cbd5e1">proof, a 3D protein file,</text>
+  <text x="76" y="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#cbd5e1">or an energy safety spec.</text>
+
+  <rect x="76" y="446" width="272" height="52" rx="12" fill="#0b1326" stroke="#1e3a5f" stroke-width="1.2"/>
+  <text x="212" y="470" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#7dd3fc">Runs in airplane mode</text>
+  <text x="212" y="489" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#94a3b8">Browser RAM or terminal · 9 languages</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="384" y1="358" x2="424" y2="358" stroke="#64748b" stroke-width="3" stroke-linecap="round"/>
+  <polygon points="422,349 438,358 422,367" fill="#7dd3fc"/>
+
+  <!-- Step 2 Card -->
+  <rect x="442" y="192" width="320" height="332" rx="18" fill="url(#cardGrad1)" stroke="#818cf8" stroke-width="1.8"/>
+  <circle cx="486" cy="242" r="24" fill="#1e1b4b" stroke="#a78bfa" stroke-width="2"/>
+  <text x="486" y="249" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="800" fill="#c4b5fd">2</text>
+  <!-- Balance Scale / Shield Icon -->
+  <path d="M565 218 L589 227 L589 247 C589 261 578 271 565 276 C552 271 541 261 541 247 L541 227 Z" fill="none" stroke="#c4b5fd" stroke-width="2.4"/>
+  <path d="M555 247 L562 254 L577 238" fill="none" stroke="#fbbf24" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <text x="466" y="316" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#f8fafc">Exact Math Checks It</text>
+  <text x="466" y="352" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#cbd5e1">30 offline rule engines</text>
+  <text x="466" y="376" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#cbd5e1">test real physical laws</text>
+  <text x="466" y="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#cbd5e1">with zero cloud AI guesses.</text>
+
+  <rect x="466" y="446" width="272" height="52" rx="12" fill="#171433" stroke="#4c1d95" stroke-width="1.2"/>
+  <text x="602" y="470" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#ddd6fe">533 / 533 fake tricks caught</text>
+  <text x="602" y="489" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" fill="#94a3b8">Self-tested before every check (v0.21.1)</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="774" y1="358" x2="814" y2="358" stroke="#64748b" stroke-width="3" stroke-linecap="round"/>
+  <polygon points="812,349 828,358 812,367" fill="#fbbf24"/>
+
+  <!-- Step 3 Card -->
+  <rect x="832" y="192" width="316" height="332" rx="18" fill="url(#cardGrad1)" stroke="#f59e0b" stroke-width="1.6"/>
+  <circle cx="876" cy="242" r="24" fill="#2d1e0a" stroke="#fbbf24" stroke-width="2"/>
+  <text x="876" y="249" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="20" font-weight="800" fill="#fde68a">3</text>
+
+  <text x="856" y="316" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="24" font-weight="700" fill="#f8fafc">Clear, Honest Answer</text>
+
+  <!-- 3 Clear Verdict Pills (Zero Green!) -->
+  <rect x="856" y="340" width="268" height="44" rx="10" fill="#0f2947" stroke="#38bdf8" stroke-width="1.4"/>
+  <text x="874" y="368" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#e0f2fe">✓  PASS — Numbers hold up</text>
+
+  <rect x="856" y="396" width="268" height="44" rx="10" fill="#3a1220" stroke="#fb7185" stroke-width="1.4"/>
+  <text x="874" y="424" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#ffe4e6">!  CAUGHT — Error or shortcut</text>
+
+  <rect x="856" y="452" width="268" height="44" rx="10" fill="#2d1f0a" stroke="#fbbf24" stroke-width="1.4"/>
+  <text x="874" y="480" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="16" font-weight="700" fill="#fef3c7">?  OPEN — Still unsolved</text>
+
+  <!-- Footer Honesty Strip -->
+  <line x1="52" y1="556" x2="1148" y2="556" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="52" y="592" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#fde68a">Honesty lock: 0 of 6 open Clay Millennium Problems solved · AGPL-3.0-or-later</text>
+  <text x="1148" y="592" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#7dd3fc">lx8labs.com/verifier/</text>
+</svg>

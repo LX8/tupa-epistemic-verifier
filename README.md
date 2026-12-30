@@ -4,18 +4,16 @@
 
 **Read this documentation in Asian & global languages:** **English** · [中文 (Mandarin)](./docs/i18n/README.zh.md) · [हिन्दी (Hindi)](./docs/i18n/README.hi.md) · [Bahasa Indonesia](./docs/i18n/README.id.md) · [日本語 (Japanese)](./docs/i18n/README.ja.md) · [한국어 (Korean)](./docs/i18n/README.ko.md) · [Plain-English Website Guide (9 languages: EN / PT-BR / DE / 中文 / ES / FR / Guaraní / हिन्दी / العربية)](https://lx8labs.com/guide/)
 
-```text
-╔════════════════════════════════════════════════════════════════════════════════════╗
-║       ▄▄█▀▀▀▀              TUPÃ EPISTEMIC VERIFIER (`tev` v0.21.1) · Lx8 Labs      ║
-║      ██                    Contraponto × Tupã Science × Uirapuru Verification Loop ║
-║       ▀█▄▄  ▄██▀▀          ─────────────────────────────────────────────────────── ║
-║        ▄▄██▀  ▀▀█▄         [PASS] 100% Offline · 0 External Crates · Pure std Rust ║
-║                  ██        30/30 Self-Tested Engines · 533/533 Fake Cheats Caught  ║
-║            ▄▄▄▄█▀▀         300 Lean 4.34.1 Proofs · De-Biased & Peaceful Science   ║
-╚════════════════════════════════════════════════════════════════════════════════════╝
-```
+**Catch hidden AI shortcuts in Lean 4 proofs (`~15 ms`), audit 3D AlphaFold proteins, and run 30 offline scientific safety checks — pure zero-dependency Rust & WebAssembly, zero cloud uploads, `533/533` planted cheats caught (`v0.21.1`, `AGPL-3.0-or-later`).**
 
-**A fast, joyful, offline scientific fact-checker, anti-"leanslop" Lean 4 CI referee & zero-Mathlib Lean 4.34.1 theorem package (`tupa-epistemic-verifier`, CLI shorthand `tev`) running in pure Rust & WebAssembly — zero dependencies, zero cloud uploads, zero GPU required (`v0.21.1`, `AGPL-3.0-or-later`).**
+![How Tupã Epistemic Verifier Works — 3-Step Offline Science Referee](./docs/assets/diagram_01_how_verifier_works.svg)
+
+<details>
+<summary><strong>Visual overview: 4 real-world safety domains checked offline</strong></summary>
+
+![4 Real-World Safety Domains Checked Offline](./docs/assets/diagram_02_real_world_science_shields.svg)
+
+</details>
 
 > **Live Zero-Upload Website & Discoveries:** Try 20 client-side checks + all 30/30 SSOT engines in your browser at **[lx8labs.com/verifier/](https://lx8labs.com/verifier/)** (short alias `/tev/`) and browse all 12 audited open-science records at **[lx8labs.com/discoveries/](https://lx8labs.com/discoveries/)**.
 > **Plain-English Certified Solutions Atlas (165 Solutions · 1,207 Checks · 73 Lean 4 Modules / 864 Zero-Axiom Theorems · 70/70 Live Kernels):** Read every machine-checked proof, exact-integer safety bound, everyday analogy, and honest scientific limit at **[lx8labs.com/solutions/](https://lx8labs.com/solutions/)** — or offline in [`docs/CERTIFIED_SOLUTIONS_ATLAS.md`](./docs/CERTIFIED_SOLUTIONS_ATLAS.md) and zero-CDN interactive [`docs/certified-solutions-atlas.html`](./docs/certified-solutions-atlas.html) (`SHA-256` `a470b10ef80f05ce`, `0/6` Clay Millennium solved, `0/155` open questions closed).

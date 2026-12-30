@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-labelledby="t2 d2">
+  <title id="t2">Real-World Science Checks Anyone Can Audit</title>
+  <desc id="d2">Four everyday science domains checked offline by Tupã Epistemic Verifier: Medicine and 3D proteins, Safe water air and heat, Bridges energy and disasters, and Honest math and AI proofs.</desc>
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#090d1a"/>
+      <stop offset="55%" stop-color="#11162b"/>
+      <stop offset="100%" stop-color="#18122b"/>
+    </linearGradient>
+    <linearGradient id="accentBar2" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#a78bfa"/>
+      <stop offset="50%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#fb7185"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="630" rx="22" fill="url(#bg2)"/>
+  <rect x="1.5" y="1.5" width="1197" height="627" rx="21" fill="none" stroke="#334155" stroke-width="2"/>
+  <rect x="0" y="0" width="1200" height="6" rx="3" fill="url(#accentBar2)"/>
+
+  <!-- Header -->
+  <rect x="52" y="38" width="370" height="30" rx="15" fill="#1e1b4b" stroke="#a78bfa" stroke-width="1.2"/>
+  <text x="237" y="58" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1.4" fill="#ddd6fe">LX8 LABS · PUBLIC-GOOD SCIENCE &amp; SAFETY</text>
+
+  <text x="52" y="114" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="37" font-weight="800" fill="#f8fafc">4 Real-World Safety Domains Checked Offline</text>
+  <text x="52" y="148" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="19" fill="#cbd5e1">Plain-English safety checks — no PhD, no cloud, no black box.</text>
+
+  <!-- Card 1: Medicine & 3D Proteins -->
+  <rect x="52" y="182" width="534" height="168" rx="16" fill="#131c33" stroke="#38bdf8" stroke-width="1.6"/>
+  <circle cx="106" cy="242" r="30" fill="#0c2b48" stroke="#38bdf8" stroke-width="2"/>
+  <!-- Molecule Icon -->
+  <circle cx="98" cy="236" r="6" fill="#7dd3fc"/>
+  <circle cx="116" cy="232" r="5" fill="#c4b5fd"/>
+  <circle cx="110" cy="252" r="6" fill="#fbbf24"/>
+  <line x1="102" y1="235" x2="112" y2="233" stroke="#e0f2fe" stroke-width="2"/>
+  <line x1="100" y1="241" x2="107" y2="248" stroke="#e0f2fe" stroke-width="2"/>
+  <text x="156" y="228" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="23" font-weight="700" fill="#f8fafc">Medicine &amp; 3D Proteins</text>
+  <text x="156" y="262" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#cbd5e1">Spots colliding atoms in 3D drug models</text>
+  <text x="156" y="286" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#cbd5e1">and checks malaria, TB &amp; vaccine storage.</text>
+  <text x="156" y="324" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#7dd3fc">AlphaFold 3D · Global health</text>
+
+  <!-- Card 2: Safe Water, Air & Heat -->
+  <rect x="614" y="182" width="534" height="168" rx="16" fill="#131c33" stroke="#a78bfa" stroke-width="1.6"/>
+  <circle cx="668" cy="242" r="30" fill="#1e1b4b" stroke="#a78bfa" stroke-width="2"/>
+  <!-- Water Droplet Icon -->
+  <path d="M668 220 C668 220 652 242 652 251 C652 260 659 266 668 266 C677 266 684 260 684 251 C684 242 668 220 668 220 Z" fill="none" stroke="#c4b5fd" stroke-width="2.6"/>
+  <text x="718" y="228" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="23" font-weight="700" fill="#f8fafc">Water, Air &amp; Climate Safety</text>
+  <text x="718" y="262" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#cbd5e1">Audits drinking-water purity, air quality,</text>
+  <text x="718" y="286" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#cbd5e1">safe heatwave limits &amp; forest soundscapes.</text>
+  <text x="718" y="324" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#ddd6fe">WHO safety bounds · Offline use</text>
+
+  <!-- Card 3: Bridges, Energy & Disasters -->
+  <rect x="52" y="370" width="534" height="168" rx="16" fill="#131c33" stroke="#fbbf24" stroke-width="1.6"/>
+  <circle cx="106" cy="430" r="30" fill="#2d1e0a" stroke="#fbbf24" stroke-width="2"/>
+  <!-- Bolt / Energy Icon -->
+  <polygon points="109,408 93,433 105,433 102,452 119,426 107,426" fill="#fde68a"/>
+  <text x="156" y="416" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="23" font-weight="700" fill="#f8fafc">Clean Energy, Bridges &amp; Disasters</text>
+  <text x="156" y="450" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#cbd5e1">Flags impossible wind claims (&gt;59.3%),</text>
+  <text x="156" y="474" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#cbd5e1">bridge, flood &amp; quake risks.</text>
+  <text x="156" y="512" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#fde68a">Exact physics · Solar &amp; safety</text>
+
+  <!-- Card 4: Honest Math & AI -->
+  <rect x="614" y="370" width="534" height="168" rx="16" fill="#131c33" stroke="#fb7185" stroke-width="1.6"/>
+  <circle cx="668" cy="430" r="30" fill="#3a1220" stroke="#fb7185" stroke-width="2"/>
+  <!-- Proof Check Icon -->
+  <rect x="654" y="416" width="28" height="28" rx="6" fill="none" stroke="#fda4af" stroke-width="2.4"/>
+  <path d="M661 430 L666 435 L676 423" fill="none" stroke="#fde68a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="718" y="416" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="23" font-weight="700" fill="#f8fafc">Honest Math &amp; AI Proofs</text>
+  <text x="718" y="450" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#cbd5e1">Catches AI proof shortcuts in ~15 ms &amp;</text>
+  <text x="718" y="474" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="17" fill="#cbd5e1">explains 300+ Lean 4 proofs plainly.</text>
+  <text x="718" y="512" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#fecdd3">Zero dependencies · Open source</text>
+
+  <!-- Footer -->
+  <line x1="52" y1="560" x2="1148" y2="560" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="52" y="594" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="600" fill="#cbd5e1">Peaceful open science · Zero tracking · Zero cloud</text>
+  <text x="1148" y="594" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#ddd6fe">lx8labs.com/solutions/</text>
+</svg>
