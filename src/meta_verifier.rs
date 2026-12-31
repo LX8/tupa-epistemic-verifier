@@ -993,7 +993,7 @@ mod tests {
         assert_eq!(rep.verifiers_passed, 30);
         assert_eq!(rep.verifiers_total, 30);
         assert_eq!(rep.mutants_killed, rep.mutants_total);
-        assert_eq!(rep.mutants_total, 533, "expected 533 mutants, got {}", rep.mutants_total);
+        assert_eq!(rep.mutants_total, 537, "expected 537 mutants, got {}", rep.mutants_total);
         assert_eq!(rep.exact_i128_checks_passed, 17);
         assert_eq!(rep.open_cmi_solved_by_lx8, 0);
         assert_eq!(rep.open_questions_closed, 0);

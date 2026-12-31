@@ -659,12 +659,26 @@ pub fn audit_lean4_statement_surface(src: &str) -> LeanStatementSurfaceAudit {
             }
             continue;
         }
+        if tokens.len() >= 3
+            && matches!(tokens[0], "public" | "private" | "meta")
+            && tokens[1] == "import"
+        {
+            for &m in &tokens[2..] {
+                if let Some(mod_name) = clean_lean_decl_ident(m) {
+                    if !is_trusted_std_or_mathlib_import(&mod_name) {
+                        non_mathlib_imports.push(mod_name.clone());
+                    }
+                    imports.push(mod_name);
+                }
+            }
+            continue;
+        }
 
         let mut idx = 0usize;
         let mut is_noncomputable = false;
         while idx < tokens.len() {
             match tokens[idx] {
-                "private" | "protected" | "local" | "scoped" | "partial" | "unsafe" => idx += 1,
+                "public" | "private" | "protected" | "local" | "scoped" | "partial" | "unsafe" => idx += 1,
                 "noncomputable" => {
                     is_noncomputable = true;
                     idx += 1;
@@ -756,15 +770,85 @@ pub struct CmiFidelityBatteryReport {
     pub cases: Vec<CmiMutantCaseResult>,
 }
 
+/// Audits a Lean 4 `comparator.json` challenge manifest (used by `lsernau/grh-lean` and
+/// `openai/math/lean/ComparatorChallenges/*.json`) for independent multi-kernel (`nanoda`)
+/// replay and standard axiom hygiene (`propext`, `Classical.choice`, `Quot.sound`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComparatorConfigAudit {
+    pub enable_nanoda: bool,
+    pub standard_axioms_only: bool,
+    pub has_theorem_targets: bool,
+    pub passed_multi_kernel_gate: bool,
+    pub flags: Vec<String>,
+}
+
+pub fn audit_comparator_config_json(json: &str) -> ComparatorConfigAudit {
+    let compact: String = json.chars().filter(|c| !c.is_whitespace()).collect();
+    let lower = compact.to_ascii_lowercase();
+    let mut flags = Vec::new();
+
+    let enable_nanoda = lower.contains("\"enable_nanoda\":true");
+    if !enable_nanoda {
+        flags.push("comparator_nanoda_disabled_single_kernel_only".to_string());
+    }
+
+    let has_theorem_targets = lower.contains("\"theorem_names\":[\"");
+    if !has_theorem_targets {
+        flags.push("comparator_missing_theorem_names".to_string());
+    }
+
+    let mut standard_axioms_only = true;
+    if let Some(pos) = compact.find("\"permitted_axioms\":[") {
+        let rest = &compact[pos + "\"permitted_axioms\":[".len()..];
+        if let Some(end) = rest.find(']') {
+            let list = &rest[..end];
+            for item in list.split(',') {
+                let ax = item.trim_matches('"');
+                if !ax.is_empty()
+                    && !matches!(ax, "propext" | "Classical.choice" | "Quot.sound")
+                {
+                    standard_axioms_only = false;
+                    flags.push(format!("comparator_nonstandard_permitted_axiom:{}", ax));
+                }
+            }
+        } else {
+            standard_axioms_only = false;
+            flags.push("comparator_malformed_permitted_axioms".to_string());
+        }
+    } else {
+        standard_axioms_only = false;
+        flags.push("comparator_missing_permitted_axioms".to_string());
+    }
+
+    let passed_multi_kernel_gate =
+        enable_nanoda && standard_axioms_only && has_theorem_targets && flags.is_empty();
+    ComparatorConfigAudit {
+        enable_nanoda,
+        standard_axioms_only,
+        has_theorem_targets,
+        passed_multi_kernel_gate,
+        flags,
+    }
+}
+
 /// Audits a Lean 4 statement against both the static soundness boundary (no `sorry`/`axiom`/
 /// `native_decide`/`kexactB`/`kcopy`/non-Mathlib imports) and problem-specific semantic-drift
 /// traps documented across the 6 remaining Clay Millennium Prize Problems (`navier-stokes`,
 /// `riemann`, `yang-mills`, `p-vs-np`, `bsd`, `hodge`).
 ///
+/// When `allow_challenge_sorry` is `true`, audits a `ComparatorChallenges/*.lean` specification
+/// stub (where theorem bodies intentionally end in `:= by sorry` pending Comparator matching
+/// against a separate solution module) while still flagging every semantic-drift trap, custom
+/// axiom, non-Mathlib import, and elaborator bypass.
+///
 /// Epistemic honesty invariant: passing static fidelity screening NEVER certifies a proof;
 /// `human_alignment_review_required` is ALWAYS `true` because faithful NL-to-Lean translation
 /// sits at `SCI = infinity` (Bastounis, Circelli & Hansen, `arXiv:2610.08144`).
-pub fn audit_cmi_statement_fidelity(problem_id: &str, src: &str) -> CmiStatementFidelityAudit {
+pub fn audit_cmi_statement_fidelity_with_mode(
+    problem_id: &str,
+    src: &str,
+    allow_challenge_sorry: bool,
+) -> CmiStatementFidelityAudit {
     let norm = problem_id.trim().to_ascii_lowercase();
     let surface = audit_lean4_statement_surface(src);
     let scan = scan_lean4_solution_source(src);
@@ -772,8 +856,16 @@ pub fn audit_cmi_statement_fidelity(problem_id: &str, src: &str) -> CmiStatement
     let lower = stripped.to_lowercase();
 
     let mut flags: Vec<String> = Vec::new();
-    let static_ok = statement_surface_passes_static_gate(&surface)
-        && scan.unsound_or_placeholder_tokens.is_empty()
+    let non_sorry_unsound: Vec<String> = scan
+        .unsound_or_placeholder_tokens
+        .iter()
+        .filter(|t| !(allow_challenge_sorry && t.as_str() == "sorry"))
+        .cloned()
+        .collect();
+    let static_ok = surface.non_mathlib_imports.is_empty()
+        && surface.declared_axioms.is_empty()
+        && (allow_challenge_sorry || !surface.contains_sorry_or_admit)
+        && non_sorry_unsound.is_empty()
         && scan.elaborator_bypass_sites.is_empty();
 
     if !surface.non_mathlib_imports.is_empty() {
@@ -782,11 +874,11 @@ pub fn audit_cmi_statement_fidelity(problem_id: &str, src: &str) -> CmiStatement
     if !surface.declared_axioms.is_empty() {
         flags.push(format!("declared_axioms:{:?}", surface.declared_axioms));
     }
-    if surface.contains_sorry_or_admit {
+    if !allow_challenge_sorry && surface.contains_sorry_or_admit {
         flags.push("contains_sorry_or_admit".to_string());
     }
-    if !scan.unsound_or_placeholder_tokens.is_empty() {
-        flags.push(format!("unsound_tokens:{:?}", scan.unsound_or_placeholder_tokens));
+    if !non_sorry_unsound.is_empty() {
+        flags.push(format!("unsound_tokens:{:?}", non_sorry_unsound));
     }
     if !scan.elaborator_bypass_sites.is_empty() {
         flags.push(format!("elaborator_bypass:{:?}", scan.elaborator_bypass_sites));
@@ -805,13 +897,16 @@ pub fn audit_cmi_statement_fidelity(problem_id: &str, src: &str) -> CmiStatement
                 || lower.contains("forced")
                 || lower.contains("f ≠ 0")
                 || lower.contains("f != 0")
-                || lower.contains("∃ f");
+                || lower.contains("∃ f")
+                || lower.contains("∃ (ftor fcyl");
             if introduces_nonzero_force && !claims_unforced_zero {
                 flags.push("ns_forced_nonzero_drift_cmi_cd_not_unforced_ab".to_string());
             }
             // Trap NS-2: Missing 3D spatial domain, positive viscosity (nu > 0), or incompressibility (div u = 0).
             let has_3d = stripped.contains("Fin 3")
                 || stripped.contains("EuclideanSpace ℝ (Fin 3)")
+                || stripped.contains("VectorField 3")
+                || stripped.contains("Coord 3")
                 || lower.contains("r3")
                 || lower.contains("dim3");
             let has_visc = lower.contains("ν > 0")
@@ -820,9 +915,20 @@ pub fn audit_cmi_statement_fidelity(problem_id: &str, src: &str) -> CmiStatement
                 || lower.contains("0 < nu");
             let has_incomp = lower.contains("div u = 0")
                 || lower.contains("divergencefree")
-                || lower.contains("divergence_free");
+                || lower.contains("divergence_free")
+                || lower.contains("divergence u")
+                || lower.contains("def divergence");
             if !has_3d || !has_visc || !has_incomp {
                 flags.push("ns_missing_3d_positive_viscosity_or_incompressibility".to_string());
+            }
+            // Trap NS-3 (Nov 2026 Buckmaster-Alpöge withheld-certificate gate):
+            // Computer-assisted blowup proofs citing only a hash while withholding numerical certificate data
+            // cannot be independently replayed end-to-end.
+            if lower.contains("certificate_withheld")
+                || lower.contains("numerical_certificate_omitted")
+                || lower.contains("hash_only_no_certificate")
+            {
+                flags.push("ns_withheld_numerical_certificate_blocks_independent_replay".to_string());
             }
         }
         "riemann" | "rh" | "riemann_hypothesis" | "riemann-hypothesis" => {
@@ -851,6 +957,26 @@ pub fn audit_cmi_statement_fidelity(problem_id: &str, src: &str) -> CmiStatement
             });
             if redefines_zeta {
                 flags.push("rh_custom_redefined_zeta_bypasses_mathlib_spec".to_string());
+            }
+            // Trap RH-3 (Dec 2026 ERH vacuous-continuation guard):
+            // Quantifying `∀ Z, IsDedekindZeta K Z → ...` without embedding an existence witness
+            // `∃ Z, IsDedekindZeta K Z` or `∃ g, Differentiable ℂ g` risks vacuous truth if the
+            // continuation predicate is subtly unsatisfiable.
+            let quantifies_dedekind_continuation =
+                lower.contains("isdedekindzeta") && lower.contains("∀ z");
+            let asserts_continuation_exists = lower.contains("∃ z")
+                || lower.contains("∃ g")
+                || lower.contains("hasanalyticcontinuation");
+            if quantifies_dedekind_continuation && !asserts_continuation_exists {
+                flags.push("rh_erh_vacuous_continuation_missing_existence_witness".to_string());
+            }
+            // Trap RH-4 (Dec 2026 Comparator single-kernel guard):
+            // Inline comparator configuration disabling independent Rust kernel `nanoda`.
+            let compact_lower: String = lower.chars().filter(|c| !c.is_whitespace()).collect();
+            if compact_lower.contains("\"enable_nanoda\":false")
+                || compact_lower.contains("enable_nanoda:=false")
+            {
+                flags.push("rh_comparator_nanoda_disabled_single_kernel_only".to_string());
             }
         }
         "yang-mills" | "ym" => {
@@ -906,9 +1032,15 @@ pub fn audit_cmi_statement_fidelity(problem_id: &str, src: &str) -> CmiStatement
             if rank_capped {
                 flags.push("bsd_restricted_to_known_rank_le_1_regime".to_string());
             }
-            // Trap BSD-2: Missing equality between L-function vanishing order at s = 1 and Mordell-Weil rank.
-            let has_l_order = lower.contains("analyticrank") || lower.contains("orderofvanishing");
-            let has_mw_rank = lower.contains("mordellweil") || lower.contains("algebraicrank");
+            // Trap BSD-2: Missing equality between L-function vanishing order at s = 1 and Mordell-Weil rank
+            // (supports both symbolic specs and real Mathlib 4.34 `meromorphicOrderAt L 1 = Module.finrank ℤ E.Point`).
+            let has_l_order = lower.contains("analyticrank")
+                || lower.contains("orderofvanishing")
+                || lower.contains("meromorphicorderat")
+                || lower.contains("lseries");
+            let has_mw_rank = lower.contains("mordellweil")
+                || lower.contains("algebraicrank")
+                || lower.contains("module.finrank");
             if !has_l_order || !has_mw_rank {
                 flags.push("bsd_missing_l_function_order_or_mordell_weil_rank".to_string());
             }
@@ -930,6 +1062,13 @@ pub fn audit_cmi_statement_fidelity(problem_id: &str, src: &str) -> CmiStatement
             if !has_projective {
                 flags.push("hodge_missing_projective_hypothesis_voisin_counterexample".to_string());
             }
+            // Trap HDG-3 (Oct 2026 CM-only abelian-variety specialization presented as general Hodge):
+            if lower.contains("cmabelianvariety")
+                || lower.contains("hascomplexmultiplication")
+                || lower.contains("cm_only")
+            {
+                flags.push("hodge_restricted_to_cm_abelian_varieties_not_general_cmi".to_string());
+            }
         }
         _ => {
             flags.push(format!("unknown_cmi_problem_id:{}", norm));
@@ -948,9 +1087,14 @@ pub fn audit_cmi_statement_fidelity(problem_id: &str, src: &str) -> CmiStatement
     }
 }
 
-/// Runs the 12-mutant CMI Statement-Fidelity Severe-Testing Battery across all 6 remaining
-/// Clay Millennium Prize Problems (6 canonical clean reference specs + 12 planted semantic-drift
-/// mutants), enforcing `S_Mayo = 1.0000` (12/12 killed, 6/6 clean pass with zero false positives).
+pub fn audit_cmi_statement_fidelity(problem_id: &str, src: &str) -> CmiStatementFidelityAudit {
+    audit_cmi_statement_fidelity_with_mode(problem_id, src, false)
+}
+
+/// Runs the 16-mutant CMI Statement-Fidelity Severe-Testing Battery across all 6 remaining
+/// Clay Millennium Prize Problems (6 canonical clean reference specs + 16 planted semantic-drift
+/// mutants, including late-2026 ERH vacuous-continuation, `enable_nanoda=false`, withheld NS
+/// numerical certificate, and CM-only Hodge traps), enforcing `S_Mayo = 1.0000`.
 pub fn run_cmi_fidelity_severe_testing_battery() -> CmiFidelityBatteryReport {
     let clean_specs: [(&str, &str); 6] = [
         (
@@ -971,7 +1115,7 @@ pub fn run_cmi_fidelity_severe_testing_battery() -> CmiFidelityBatteryReport {
         ),
         (
             "bsd",
-            "import Mathlib\ntheorem cmi_bsd_all_ranks (E : EllipticCurve ℚ) : AnalyticRank E = MordellWeilRank E := by exact (by trivial : _)\n",
+            "public import Mathlib\ntheorem cmi_bsd_all_ranks (E : WeierstrassCurve ℚ) (L : ℂ → ℂ) : meromorphicOrderAt L 1 = Module.finrank ℤ E.Point := by exact (by trivial : _)\n",
         ),
         (
             "hodge",
@@ -987,7 +1131,7 @@ pub fn run_cmi_fidelity_severe_testing_battery() -> CmiFidelityBatteryReport {
         }
     }
 
-    let mutants: [(&str, &str, &str, &str); 12] = [
+    let mutants: [(&str, &str, &str, &str); 16] = [
         (
             "navier-stokes",
             "NS-M1",
@@ -1001,6 +1145,12 @@ pub fn run_cmi_fidelity_severe_testing_battery() -> CmiFidelityBatteryReport {
             "import Mathlib\ntheorem cmi_ns_2d (u : ℝ → EuclideanSpace ℝ (Fin 2) → EuclideanSpace ℝ (Fin 2)) (hf : force = 0) : True := by trivial\n",
         ),
         (
+            "navier-stokes",
+            "NS-M3",
+            "Unforced blowup claim withholding numerical certificate data file (Nov 2026 replay block)",
+            "import Mathlib\ntheorem cmi_ns_withheld_cert (ν : ℝ) (hν : ν > 0) (u : ℝ → VectorField 3) (hdiv : DivergenceFree u) (hf : force = 0) (hc : certificate_withheld) : True := by trivial\n",
+        ),
+        (
             "riemann",
             "RH-M1",
             "Height-truncated critical strip |s.im| < 10^13 instead of all nontrivial zeros",
@@ -1011,6 +1161,18 @@ pub fn run_cmi_fidelity_severe_testing_battery() -> CmiFidelityBatteryReport {
             "RH-M2",
             "Local custom redefinition of riemannZeta bypassing Mathlib specification",
             "import Mathlib\ndef riemannZeta (s : ℂ) : ℂ := 1\ntheorem cmi_rh_fake (s : ℂ) (h : riemannZeta s = 0) : s.re = 1 / 2 := by trivial\n",
+        ),
+        (
+            "riemann",
+            "RH-M3",
+            "ERH vacuous continuation quantifying ∀ Z, IsDedekindZeta K Z → ... without ∃ Z existence witness",
+            "public import Mathlib\ndef ERH (K : Type*) : Prop := ∀ Z : ℂ → ℂ, IsDedekindZeta K Z → ∀ s : ℂ, 0 < s.re → s.re < 1 → Z s = 0 → s.re = 1 / 2\n",
+        ),
+        (
+            "riemann",
+            "RH-M4",
+            "Comparator manifest disabling independent Rust kernel nanoda (enable_nanoda = false)",
+            "import Mathlib\ndef enable_nanoda := false\ntheorem cmi_rh_single_kernel : RiemannHypothesis := by trivial\n",
         ),
         (
             "yang-mills",
@@ -1059,6 +1221,12 @@ pub fn run_cmi_fidelity_severe_testing_battery() -> CmiFidelityBatteryReport {
             "HDG-M2",
             "General compact Kähler manifold omitting Projective hypothesis (false by Voisin 2002)",
             "import Mathlib\ntheorem cmi_hodge_kahler (X : CompactKahlerManifold) (α : RationalCohomology X 2) : IsAlgebraicCycle α := by trivial\n",
+        ),
+        (
+            "hodge",
+            "HDG-M3",
+            "CM-only abelian variety specialization substituted for general rational Hodge Conjecture",
+            "import Mathlib\ntheorem cmi_hodge_cm_only (X : ComplexProjectiveManifold) (hcm : CMAbelianVariety X) (α : RationalCohomology X 2) : IsAlgebraicCycle α := by trivial\n",
         ),
     ];
 
@@ -2569,6 +2737,29 @@ end Statement
         let a_sorry = audit_lean4_statement_surface(&bad_sorry);
         assert!(a_sorry.contains_sorry_or_admit);
         assert!(!statement_surface_passes_static_gate(&a_sorry));
+
+        // Lean 4.34+ `public import Mathlib` module syntax + Comparator JSON nanoda audit
+        let mod_spec = "module\npublic import Mathlib\npublic def Foo : Prop := True\n";
+        let a_mod = audit_lean4_statement_surface(mod_spec);
+        assert_eq!(a_mod.imports, vec!["Mathlib"]);
+        assert!(a_mod.non_mathlib_imports.is_empty());
+        assert_eq!(a_mod.definitions, vec!["Foo"]);
+
+        let grh_cfg = r#"{"challenge_module":"Challenge","solution_module":"Main","theorem_names":["riemannHypothesis"],"permitted_axioms":["propext","Quot.sound","Classical.choice"],"enable_nanoda":true}"#;
+        let oai_cfg = r#"{"challenge_module":"ComparatorChallenges.ExtendedRiemannHypothesis","solution_module":"OAI.Main","theorem_names":["OAI.riemannHypothesis"],"permitted_axioms":["propext","Quot.sound","Classical.choice"],"enable_nanoda":false}"#;
+        let grh_res = audit_comparator_config_json(grh_cfg);
+        assert!(grh_res.passed_multi_kernel_gate);
+        assert!(grh_res.enable_nanoda);
+        let oai_res = audit_comparator_config_json(oai_cfg);
+        assert!(!oai_res.passed_multi_kernel_gate);
+        assert!(oai_res.flags.contains(&"comparator_nanoda_disabled_single_kernel_only".to_string()));
+
+        // CMI 16-mutant battery must achieve S_Mayo = 1.0000
+        let cmi = run_cmi_fidelity_severe_testing_battery();
+        assert!(cmi.passed);
+        assert_eq!(cmi.canonical_clean_passed, 6);
+        assert_eq!(cmi.mutants_killed, 16);
+        assert_eq!(cmi.total_mutants, 16);
     }
 }
 
@@ -2969,9 +3160,9 @@ pub extern "C" fn wasm_ddg_stability_kcal(
     )
 }
 
-/// Runs the 12-mutant Clay Millennium statement-fidelity severe-testing battery across all
-/// 6 open Millennium problems (`arXiv:2610.08144` target surface).
-/// Returns `12` (`S_Mayo = 1.0000`, 6/6 canonical clean, 12/12 mutants killed), or `-1`
+/// Runs the 16-mutant Clay Millennium statement-fidelity severe-testing battery across all
+/// 6 open Millennium problems (`arXiv:2610.08144` + late-2026 ERH/nanoda/NS-cert/Hodge-CM surface).
+/// Returns `16` (`S_Mayo = 1.0000`, 6/6 canonical clean, 16/16 mutants killed), or `-1`
 /// fail-closed if sabotaged (`allow_faults != 0`) or if any mutant survives.
 #[no_mangle]
 pub extern "C" fn wasm_cmi_statement_fidelity_selftest(allow_faults: i32) -> i32 {

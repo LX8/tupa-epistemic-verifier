@@ -1266,13 +1266,13 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let help_out = String::from_utf8_lossy(&help.stdout);
     assert!(help_out.contains("tev check"), "got: {}", help_out);
 
-    // 2. `tev check -j` == `verify-verifiers --json` (30/30 engines, 533/533 mutants)
+    // 2. `tev check -j` == `verify-verifiers --json` (30/30 engines, 537/537 mutants)
     let chk = Command::new(tev).args(["check", "-j"]).output().expect("tev check -j");
     assert!(chk.status.success(), "tev check -j failed: {}", String::from_utf8_lossy(&chk.stderr));
     let chk_out = String::from_utf8_lossy(&chk.stdout);
     assert!(chk_out.contains("\"allVerifiersOk\":true"), "got: {}", chk_out);
     assert!(chk_out.contains("\"verifiersPassed\":30"), "got: {}", chk_out);
-    assert!(chk_out.contains("\"mutantsKilled\":533"), "got: {}", chk_out);
+    assert!(chk_out.contains("\"mutantsKilled\":537"), "got: {}", chk_out);
 
     // 3. `tev earth -j` == `prove-humanity --json`
     let earth = Command::new(tev).args(["earth", "-j"]).output().expect("tev earth -j");
@@ -1341,7 +1341,7 @@ fn test_short_tev_binary_aliases_flags_and_autodetect() {
     let st = Command::new(tev).args(["status", "-j"]).output().expect("tev status -j");
     assert!(st.status.success(), "tev status -j failed: {}", String::from_utf8_lossy(&st.stderr));
     let st_out = String::from_utf8_lossy(&st.stdout);
-    assert!(st_out.contains("\"enginesPassed\":30") && st_out.contains("\"mutantsKilled\":533"), "got: {}", st_out);
+    assert!(st_out.contains("\"enginesPassed\":30") && st_out.contains("\"mutantsKilled\":537"), "got: {}", st_out);
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -1359,7 +1359,7 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(why_out.contains("▀█▄▄  ▄██▀▀"), "missing Contraponto central waist: {}", why_out);
     assert!(why_out.contains("5 REASONS PEOPLE TRUST & ENJOY USING `tev`"), "got: {}", why_out);
     assert!(why_out.contains("HOW OPEN DISCOVERY, ADVERSARIAL TESTING & PLAIN-ENGLISH PROOFS WORK"), "got: {}", why_out);
-    assert!(why_out.contains("533/533 Fake Cheats Caught"), "got: {}", why_out);
+    assert!(why_out.contains("537/537 Fake Cheats Caught"), "got: {}", why_out);
     assert!(!why_out.contains('…'), "unexpected truncation in tev why:\n{}", why_out);
 
     // 2. `--no-banner` suppresses the Contraponto ASCII emblem cleanly while keeping the report card
@@ -1380,7 +1380,7 @@ fn test_contraponto_ascii_banner_and_tev_why() {
     assert!(wj_out.contains("\"schema\":\"TupaWhyGoodAndSynergyV1\""), "got: {}", wj_out);
     assert!(wj_out.contains("\"brandEmblem\":\"Contraponto-180deg-Mobius\""), "got: {}", wj_out);
     assert!(wj_out.contains("\"enginesPassed\":30"), "got: {}", wj_out);
-    assert!(wj_out.contains("\"mutantsKilled\":533"), "got: {}", wj_out);
+    assert!(wj_out.contains("\"mutantsKilled\":537"), "got: {}", wj_out);
     assert!(wj_out.contains("\"wasmExports\":82"), "got: {}", wj_out);
     assert!(wj_out.contains("\"lean4ZeroMathlibTheorems\":300"), "got: {}", wj_out);
     assert!(wj_out.contains("\"externalCrates\":0"), "got: {}", wj_out);
@@ -2326,7 +2326,7 @@ fn test_cli_bioacoustics_wav_autodetect_and_offline_6lang_pwa_export() {
     assert!(
         ssot_out.contains("\"schema\":\"TupaEpistemicSsotManifestV1\"")
             && ssot_out.contains("\"enginesTotal\":30")
-            && ssot_out.contains("\"mutantsTotal\":533")
+            && ssot_out.contains("\"mutantsTotal\":537")
             && ssot_out.contains("\"wasmExports\":82")
             && ssot_out.contains("\"lean4ZeroMathlibTheorems\":300"),
         "unexpected SSOT manifest:\n{}",
