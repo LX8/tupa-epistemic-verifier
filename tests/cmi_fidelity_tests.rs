@@ -7,13 +7,13 @@ use tupa_epistemic_verifier::{
 };
 
 #[test]
-fn cmi_statement_fidelity_battery_kills_all_12_mutants_with_zero_false_positives() {
+fn cmi_statement_fidelity_battery_kills_all_16_mutants_with_zero_false_positives() {
     let rep = run_cmi_fidelity_severe_testing_battery();
     assert!(rep.passed, "CMI fidelity battery failed: {:?}", rep.cases);
     assert_eq!(rep.canonical_clean_passed, 6);
     assert_eq!(rep.canonical_clean_total, 6);
-    assert_eq!(rep.mutants_killed, 12);
-    assert_eq!(rep.total_mutants, 12);
+    assert_eq!(rep.mutants_killed, 16);
+    assert_eq!(rep.total_mutants, 16);
     assert!((rep.mayo_severity - 1.0).abs() < 1e-12);
     for c in &rep.cases {
         assert!(c.killed, "mutant {} ({}) survived", c.mutant_id, c.problem_id);
@@ -40,6 +40,6 @@ fn cmi_statement_fidelity_rejects_sorry_axiom_and_elaborator_bypasses() {
 
 #[test]
 fn wasm_cmi_statement_fidelity_selftest_passes_and_fails_closed_on_sabotage() {
-    assert_eq!(wasm_cmi_statement_fidelity_selftest(0), 12);
+    assert_eq!(wasm_cmi_statement_fidelity_selftest(0), 16);
     assert!(wasm_cmi_statement_fidelity_selftest(1) < 0);
 }
